@@ -91,42 +91,38 @@ def assert_draft_text(db, gid, lines):
 
 
 def test_jsonl_documents_match_their_database_records(db):
-    games = {r["game_id"]: r for r in db.execute("SELECT * FROM games")}
-    changes = {r["doc_id"]: r for r in db.execute("SELECT * FROM hero_changes")}
+    games = {r["game_id"]: r for r in db.execute("""
+        SELECT * FROM games
+        ORDER BY julianday(series_start) IS NULL, julianday(series_start), match_id,
+                 game_number IS NULL, game_number, game_id
+    """)}
+    assert not db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'hero_changes'").fetchall()
     lineup_heroes = values_by_game(db.execute("SELECT game_id, hero_id FROM lineups"))
     draft_heroes = values_by_game(db.execute(
         "SELECT game_id, hero_id FROM bp_actions WHERE hero_id IS NOT NULL"
     ))
     evidence = values_by_game(db.execute("SELECT game_id, evidence_id FROM bp_evidence"))
     video_urls = values_by_game(db.execute("SELECT game_id, video_url FROM bp_evidence WHERE video_url IS NOT NULL"))
-    expected = {f"game:{gid}:result" for gid in games} | set(changes)
-    expected.update(f"game:{gid}:bp" for gid, game in games.items()
-                    if game["bp_coverage"] not in {"blind_pick", "lineup_only"})
-    assert games and changes
+    expected = []
+    for gid, game in games.items():
+        expected.append(f"game:{gid}:result")
+        if game["bp_coverage"] not in {"blind_pick", "lineup_only"}:
+            expected.append(f"game:{gid}:bp")
+    assert games
 
-    seen = set()
     with CORPUS.open(encoding="utf-8") as stream:
-        for number, line in enumerate(stream, 1):
+        for number, (line, expected_id) in enumerate(zip(stream, expected, strict=True), 1):
             doc = json.loads(line)
             doc_id, kind, meta = doc["doc_id"], doc["kind"], doc["metadata"]
-            assert doc_id in expected and doc_id not in seen, (number, doc_id)
-            seen.add(doc_id)
+            assert doc_id == expected_id, (number, doc_id, expected_id)
             assert doc["text"].strip() and isinstance(doc["sources"], list), doc_id
-            if kind == "hero_change":
-                change = changes[doc_id]
-                assert change["change_text"] in doc["text"], doc_id
-                assert change["source_url"] in doc["sources"], doc_id
-                for key in ("announcement_id", "hero_key", "hero_id", "game_version"):
-                    assert meta[key] == change[key], (doc_id, key)
-                continue
-
             assert kind in {"result", "bp"}, doc_id
             gid = meta["game_id"]
             game = games[gid]
             assert doc_id == f"game:{gid}:{kind}"
             assert meta["usage"] == "retrospective", doc_id
             assert game["game_url"] in doc["sources"], doc_id
-            for key in ("league_id", "match_id", "game_number", "blue_team_id", "red_team_id",
+            for key in ("league_id", "match_id", "series_start", "game_number", "blue_team_id", "red_team_id",
                         "blue_team", "red_team", "bp_coverage", "is_peak_showdown"):
                 # 导出时省略值为 NULL 的字段，保留巅峰对决等标记的未知状态。
                 assert meta.get(key) == game[key], (doc_id, key)
@@ -138,7 +134,6 @@ def test_jsonl_documents_match_their_database_records(db):
                 assert_draft_text(db, gid, doc["text"].splitlines())
             else:
                 assert_lineup_text(db, gid, doc["text"].splitlines())
-    assert expected == seen
 
 
 def test_guide_links_and_replay_example():
