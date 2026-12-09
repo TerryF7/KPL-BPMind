@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data/raw/heroes"
 PUBLIC = ROOT / "web/public/hero-data"
 PAGES_CATALOG = ROOT / "web/pages/hero-data/catalog.json"

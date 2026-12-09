@@ -19,7 +19,7 @@
 先同步英雄图鉴，再安装前端依赖并启动开发服务器：
 
 ```sh
-uv run --no-project --python 3.12 scripts/sync_heroes.py
+uv run --no-project --python 3.12 web/scripts/sync_heroes.py
 cd web
 npm ci
 npm run dev
