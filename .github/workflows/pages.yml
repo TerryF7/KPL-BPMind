@@ -1,4 +1,4 @@
-name: 发布 GitHub Pages
+name: Deploy to GitHub Pages
 
 on:
   push:
@@ -31,12 +31,12 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: 读取站点路径
+      - name: Get the Pages base path
         id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - run: npm ci
       - run: npm test
-      - name: 构建静态站点
+      - name: Build the static site
         run: |
           npm run build -- --base="${PAGES_BASE_PATH%/}/"
           mkdir -p dist/hero-data
@@ -57,6 +57,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: 发布站点
+      - name: Deploy the site
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
