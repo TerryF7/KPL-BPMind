@@ -7,6 +7,7 @@ from contextlib import closing
 from pathlib import Path
 
 from .archive import Archive
+from .release.update import update_release
 from .snapshot.build import publish
 from .sources import matches, news
 
@@ -22,6 +23,11 @@ def main(argv=None):
     common.add_argument("--archive", type=Path, default=argparse.SUPPRESS, help="腾讯原始响应归档")
     commands = parser.add_subparsers(dest="command", required=True)
 
+    update = commands.add_parser("update", parents=[common], help="增量更新已发布的比赛 SQLite、JSONL 和介绍")
+    update.add_argument("--data-dir", type=Path, default=DATA_DIR, help="包含三个 kpl-data 文件的发布目录")
+    update.add_argument("--since-year", type=int, default=2026, help="扫描的起始赛事年份，默认 2026")
+    update.add_argument("--offline", action="store_true", help="仅使用归档中已有的腾讯响应")
+
     collect = commands.add_parser("collect", parents=[common], help="收集原始接口响应到本地归档")
     collect.add_argument("--only", choices=("matches", "news"))
     collect.add_argument("--refresh", action="store_true", help="重新检查接口数据")
@@ -34,6 +40,14 @@ def main(argv=None):
     raw.add_argument("url")
     raw.add_argument("--revision", type=int)
     args = parser.parse_args(argv)
+
+    if args.command == "update":
+        path = args.archive or args.data_dir / ARCHIVE_PATH
+        with closing(Archive(path, offline=args.offline)) as archive:
+            result = update_release(args.data_dir, archive, since_year=args.since_year)
+        print(f"新增小局 {result.added_games}，移出英雄改动 {result.removed_hero_changes}，"
+              f"更新文件 {', '.join(result.changed_files) or '无'}。")
+        return
 
     path = args.archive or DATA_DIR / ARCHIVE_PATH
     if args.command == "raw":
