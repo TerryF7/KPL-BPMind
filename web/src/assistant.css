@@ -212,8 +212,7 @@
 }
 .model-feedback { display: grid; gap: 4px; }
 .model-feedback:empty { display: none; }
-.model-message, .model-settings .error { margin: 0; font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
-.model-message { color: #d0d6e0; }
+.model-settings .error { margin: 0; font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
 .model-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .model-actions .primary { min-height: 40px; padding-inline: 16px; border-radius: 8px; font-size: .8125rem; }
 .model-actions .model-disconnect {

@@ -36,7 +36,6 @@ export function ModelSettings({ active, connection, onChange }: {
     ? savedKey : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
   const [urlTouched, setUrlTouched] = useState(false);
   const urlInvalid = urlTouched && !normalizedBaseUrl;
   const activeError = error || (restoreError && restoreError.id === restoreId ? restoreError.text : "");
@@ -60,7 +59,6 @@ export function ModelSettings({ active, connection, onChange }: {
   function edit(next: Draft) {
     setDraft(next);
     setError("");
-    setMessage("");
   }
 
   async function test(event: FormEvent<HTMLFormElement>) {
@@ -82,7 +80,6 @@ export function ModelSettings({ active, connection, onChange }: {
     pending.current = controller;
     setBusy(true);
     setError("");
-    setMessage("");
     try {
       const saved = await testModelConnection(candidate, controller.signal);
       if (!controller.signal.aborted) {
@@ -92,7 +89,6 @@ export function ModelSettings({ active, connection, onChange }: {
         }
         setUrlTouched(false);
         onChange(saved);
-        setMessage("连接已保存");
       }
     } catch (cause) {
       if (!controller.signal.aborted)
@@ -110,7 +106,6 @@ export function ModelSettings({ active, connection, onChange }: {
     pending.current = controller;
     setBusy(true);
     setError("");
-    setMessage("");
     try {
       await deleteConnection(connection, controller.signal);
       if (!controller.signal.aborted) {
@@ -188,7 +183,6 @@ export function ModelSettings({ active, connection, onChange }: {
     </div>
     <div className="model-footer">
       <div className="model-feedback" aria-live="polite">
-        {message && <p className="model-message">{message}</p>}
         {activeError && <p id={errorId} className="error" role="alert">{activeError}</p>}
       </div>
       <div className="model-actions">

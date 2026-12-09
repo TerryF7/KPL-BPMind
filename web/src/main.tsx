@@ -13,7 +13,7 @@ import {
 import { fetchCatalog, type Catalog, type Hero } from "./catalog";
 import { HeroPool } from "./HeroPool";
 import { DraftBoard } from "./DraftBoard";
-import { GamePicker } from "./GamePicker";
+import { GameBadge } from "./GameBadge";
 import { PeakBoard } from "./PeakBoard";
 import { SeriesControls } from "./SeriesControls";
 import { AiAssistant, DraftAssistantNotice } from "./AiAssistant";
@@ -324,7 +324,7 @@ function App() {
       <nav aria-label="主导航"><button type="button" className={tab === "draft" ? "active" : ""} aria-current={tab === "draft" ? "page" : undefined} onClick={() => navigate("draft")}><LayoutDashboard size={15} aria-hidden="true" />{pageName.draft}</button>
         <button type="button" className={tab === "ai" ? "active" : ""} aria-current={tab === "ai" ? "page" : undefined} onClick={() => navigate("ai")}><MessagesSquare size={15} aria-hidden="true"/>{pageName.ai}</button>
         <button type="button" className={tab === "heroes" ? "active" : ""} aria-current={tab === "heroes" ? "page" : undefined} onClick={() => navigate("heroes")}><Grid2X2 size={15} aria-hidden="true"/>{pageName.heroes}</button></nav>
-      <GamePicker season={catalog?.season} gameVersion={catalog?.gameVersion}/>
+      <GameBadge season={catalog?.season} gameVersion={catalog?.gameVersion}/>
     </div></header>
     <main id="content" className="workspace" tabIndex={-1}>
       <div className="page-heading"><h1>{pageName[tab]}</h1>
