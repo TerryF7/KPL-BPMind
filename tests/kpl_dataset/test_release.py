@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 
-DATA = Path(__file__).resolve().parents[1] / "data"
+DATA = Path(__file__).resolve().parents[2] / "data"
 DATABASE = DATA / "kpl-data.sqlite3"
 CORPUS = DATA / "kpl-data.jsonl"
 GUIDE = DATA / "kpl-data.md"

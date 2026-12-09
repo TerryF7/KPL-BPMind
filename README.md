@@ -57,7 +57,7 @@ uv run --locked pytest
 只验收仓库里的 KPL 发布数据时，在根目录运行以下命令。测试会将 JSONL 与 SQLite 逐条对照，并核对介绍中的样例。
 
 ```sh
-uv run --locked pytest -q tests/test_kpl_dataset_release.py
+uv run --locked pytest -q tests/kpl_dataset/test_release.py
 ```
 
 ## 数据与声明

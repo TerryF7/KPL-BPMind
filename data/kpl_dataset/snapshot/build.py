@@ -11,10 +11,11 @@ from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
-from . import dataset_matches, dataset_news, dataset_peak, dataset_versions
+from ..sources import matches, news
+from . import peak, versions
 
-ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES_SQL = Path(__file__).resolve().with_name("dataset_examples.sql")
+PACKAGE_DIR = Path(__file__).resolve().parents[1]
+EXAMPLES_SQL = Path(__file__).resolve().with_name("examples.sql")
 
 
 def export_csv(db, directory):
@@ -58,10 +59,10 @@ def write_snapshot(archive, directory):
     csv.field_size_limit(32_000_000)
     with closing(sqlite3.connect(directory / "dataset.sqlite3")) as db:
         db.execute("PRAGMA foreign_keys=ON")
-        dataset_matches.build(db, archive)
-        dataset_news.build(db, archive)
-        dataset_peak.build(db)
-        dataset_versions.build(db, archive)
+        matches.build(db, archive)
+        news.build(db, archive)
+        peak.build(db)
+        versions.build(db, archive)
         db.execute("""CREATE TABLE source_receipts (
             observation_id INTEGER PRIMARY KEY, url TEXT NOT NULL, fetched_at TEXT NOT NULL,
             sha256 TEXT, error TEXT
@@ -74,11 +75,12 @@ def write_snapshot(archive, directory):
             raise ValueError(f"SQLite 完整性检查失败：{bad_fk}")
         examples = verify_examples(db)
         counts = export_csv(db, directory / "csv")
-        sources = sorted((ROOT / "bpmind").glob("dataset*.py")) + [EXAMPLES_SQL]
+        sources = [*PACKAGE_DIR.glob("*.py"), *(PACKAGE_DIR / "sources").glob("*.py"),
+                   *EXAMPLES_SQL.parent.glob("*.py"), EXAMPLES_SQL]
         source_hashes = {}
-        for source in sources:
+        for source in sorted(sources):
             with source.open("rb") as file:
-                source_hashes[str(source.relative_to(ROOT))] = hashlib.file_digest(file, "sha256").hexdigest()
+                source_hashes[str(source.relative_to(PACKAGE_DIR.parents[1]))] = hashlib.file_digest(file, "sha256").hexdigest()
         metadata = {
             "archive_revision": archive.revision,
             "pipeline_sha256": source_hashes,

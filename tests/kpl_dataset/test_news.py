@@ -3,7 +3,7 @@
 import json
 import sqlite3
 
-from bpmind import dataset_news as news
+from data.kpl_dataset.sources import news
 
 
 class Archive:

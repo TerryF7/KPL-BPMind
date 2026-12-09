@@ -3,7 +3,7 @@
 import json
 import sqlite3
 
-from bpmind.dataset_matches import INDEX, build, collect, game_url, schedule_url
+from data.kpl_dataset.sources.matches import INDEX, build, collect, game_url, schedule_url
 
 
 class ArchiveFixture:
