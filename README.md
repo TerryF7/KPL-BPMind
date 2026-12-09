@@ -54,7 +54,13 @@ npm run build
 uv run --locked pytest
 ```
 
+只验收仓库里的 KPL 发布数据时，在根目录运行以下命令。测试会将 JSONL 与 SQLite 逐条对照，并核对介绍中的样例。
+
+```sh
+uv run --locked pytest -q tests/test_kpl_dataset_release.py
+```
+
 ## 数据与声明
 
-- 英雄本地资源（`web/public/hero-data/`）和历史赛事数据（`data/`）按需在本地获取，不纳入 Git；模型密钥保存在仓库外部。
+- 仓库收录 [KPL 数据集介绍](data/kpl-data.md)、[精简 SQLite](data/kpl-data.sqlite3) 和 [RAG 语料](data/kpl-data.jsonl)。原始响应、工作快照和本地生成的英雄资源保存在本机。模型密钥保存在仓库外部。
 - 王者荣耀与 KPL 相关游戏数据、英雄名称及美术素材归腾讯及相关权利方所有。BPMind 仅用于个人与团队的 BP 练习、复盘和研究。
