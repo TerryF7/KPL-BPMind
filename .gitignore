@@ -7,14 +7,12 @@ Thumbs.db
 *.swo
 *~
 
-# Local guides, internal docs & offline scripts
+# Local guides, internal docs & research
 AGENTS.md
 CLAUDE.md
 DESIGN.md
-ARCHITECTURE.md
 docs/
 research/
-scripts/kpl_*.py
 
 # Local environment & secrets
 .env

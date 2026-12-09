@@ -94,9 +94,9 @@ def _guide(cursor, counts, sample):
         "下载 [SQLite 数据库](kpl-data.sqlite3) 可按表浏览或统计，"
         "[RAG 语料](kpl-data.jsonl) 每行是一条 UTF-8 JSON 记录。", "",
         "## 赛事覆盖", "",
-        "表内按腾讯赛事 ID 分组，日期取该项赛事最早一场已收录系列赛的开赛日期。"
+        "下表按腾讯赛事 ID 分组，首场日期取该赛事最早一场已收录系列赛的开赛日期。"
         "系列赛按 `match_id` 去重，小局按 `game_id` 去重。"
-        "BP 局数包含历史录像补注和部分动作已知的小局。接口目录之外的比赛总数未知。", "",
+        "「有 BP 记录的小局数」包含历史录像补注及部分动作已知的小局；腾讯接口目录之外的比赛不在统计范围内。", "",
         "| 腾讯目录赛事名 | 首场日期 | 系列赛数 | 小局数 | 有 BP 记录的小局数 |",
         "|---|---|---:|---:|---:|",
     ]
@@ -109,23 +109,23 @@ def _guide(cursor, counts, sample):
         label = name.replace("|", "\\|").replace("\n", " ")
         sections.append(f"| {label} | {start or '未知'} | {series:,} | {num:,} | {bp_games:,} |")
     sections.extend([
-        "", "## 数据与检索", "",
-        f"JSONL 共 **{sum(counts.values()):,} 条**，其中 `result` 有 {counts['result']:,} 条，"
-        f"`bp` 有 {counts['bp']:,} 条。两类文档通过 `metadata.game_id` 关联。"
-        "`doc_id` 是稳定标识，`text` 是检索正文，`sources` 保存原始来源链接。", "",
-        "JSONL 按腾讯赛程的系列赛开赛时间（`series_start`）从早到晚排列。同时开赛的系列赛按 `match_id` 排序，"
-        "同一系列赛按局号（`game_number`）升序排列，局号相同时按 `game_id` 排序。"
+        "", "## 数据结构与检索口径", "",
+        f"JSONL 共 **{sum(counts.values()):,} 条**，含 {counts['result']:,} 条 `result` 和 "
+        f"{counts['bp']:,} 条 `bp`，两类记录通过 `metadata.game_id` 关联。"
+        "`doc_id` 是稳定主键，`text` 是检索正文，`sources` 保存原始来源链接。", "",
+        "文件按系列赛开赛时间（`series_start`）升序排列；同时开赛按 `match_id` 排序，"
+        "同系列赛按局号（`game_number`）升序、局号相同时按 `game_id` 排序。"
         "未知开赛时间排在文件末尾，未知局号排在所属系列赛末尾。"
-        "每局先写 `result`，有 BP 时紧接一条 `bp`。补收旧局会改变后续行号，可用 `doc_id` 持久引用记录。", "",
-        "已完赛小局的 `result` 可用于比较双方最终阵容与胜负。"
-        "做赛前或逐手推荐时，输入仅限决策当时已公开的信息，须排除当前局的最终阵容、胜方和后续禁选动作。", "",
-        "- `games` 记录赛事、赛段、系列赛、局号、当局蓝红方、胜方和时长。"
-        "`lineups` 每行是一名上场英雄，保存当局阵营、英雄及已知的选手和分路。",
-        "- `bp_actions` 每行是一手 Ban 或 Pick。`source_order` 从 1 开始，沿用腾讯数组顺序。"
-        "历史核验的手次或区间另见 `verified_order_from`、`verified_order_to` 和 `bp_evidence`。"
-        "双选区间内部的先后可能未知。逐局 BP 文档包含后续手次，适用于赛后复盘。",
-        f"- 已标记 {peaks:,} 局巅峰对决。`is_peak_showdown = 1` 表示双方直接选择阵容，允许镜像英雄。"
-        "这类比赛保留阵容与赛果，常规禁选过程为空。",
+        "每局先写 `result`，有 BP 时紧接 `bp`；后续补收旧局可能改变行号，长期引用请认准 `doc_id`。", "",
+        "做赛后复盘时可用 `result` 比较最终阵容与胜负；"
+        "做赛前或逐手推荐时，输入只能使用决策当时已公开的信息，必须排除当前局的最终阵容、胜方和后续禁选动作。", "",
+        "- `games` 记录赛事、赛段、系列赛、局号、当局蓝红方、胜方和时长；"
+        "`lineups` 每行是一名上场英雄，记录当局阵营、英雄以及已知选手和分路。",
+        "- `bp_actions` 每行是一手 Ban 或 Pick，`source_order`（从 1 开始）沿用腾讯接口数组顺序。"
+        "经历史录像核验的手次或区间见 `verified_order_from`、`verified_order_to` 和 `bp_evidence`"
+        "（同队双选窗口内的先后可能未知）。整局 `bp` 文档包含完整后续手次，仅适合赛后复盘。",
+        f"- 共标记 {peaks:,} 局巅峰对决（`is_peak_showdown = 1`），双方直接盲选阵容且允许镜像英雄。"
+        "这类对局保留阵容与赛果，常规禁选为空。",
         "", "## 最近一局常规禁选样例", "",
     ])
     if sample:
@@ -140,9 +140,9 @@ def _guide(cursor, counts, sample):
         sections.extend(["本版尚无开赛时间已知且有常规 BP 记录的小局。", ""])
     sections.extend([
         "## 更新比赛", "",
-        "在仓库根目录运行以下命令。脚本从腾讯公开赛事目录、赛程和小局详情获取最新比赛，"
-        "同步更新 SQLite、JSONL、赛事覆盖表和上面的样例。新比赛仅使用官方接口返回的内容。", "",
-        "```sh", "python -m data.kpl_dataset update", "```", "",
+        "在仓库根目录运行以下命令，即可从腾讯公开赛事目录、赛程和小局详情增量拉取新完赛比赛，"
+        "并同步更新 SQLite、JSONL、赛事覆盖表和上面的样例（新增比赛仅采用官方接口返回的数据）：", "",
+        "```sh", "uv run --locked python -m data.kpl_dataset update", "```", "",
     ])
     return "\n".join(sections)
 
