@@ -29,8 +29,8 @@
   .tile-recommendation { padding: 1px 3px; font-size: .5625rem; }
   .tile-recommendation svg { display: none; }
 }
-.draft-insights { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; }
-.draft-analysis-status {
+.bp-insights { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; }
+.bp-analysis-status {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
   padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px;
   background: var(--panel); color: var(--muted); font-size: .75rem;

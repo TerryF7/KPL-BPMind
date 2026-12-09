@@ -34,15 +34,15 @@ test("global picks follow team identity after a side change; bans last only for 
   assert.equal(unavailableReason(next, hero(585)), "对手用过不用禁");
   assert.throws(() => recordHero(next, hero(581)), /对手用过不用禁/);
   assert.equal(unavailableReason(next, hero(1006)), null);
-  let draft = recordHero(next, hero(1001));
-  assert.equal(unavailableReason(draft, hero(1006)), "对手用过不用禁");
-  for (const id of [2001, 2002, 2003]) draft = recordHero(draft, hero(id));
-  assert.equal(unavailableReason(draft, hero(1006)), "己方用过，不可选");
-  assert.throws(() => recordHero(draft, hero(1006)), /不可选/);
-  assert.equal(recordHero(draft, hero(585)).history.at(-1)?.heroId, "585");
-  draft = recordHero(draft, hero(3001));
-  assert.equal(unavailableReason(draft, hero(582)), "己方用过，不可选");
-  assert.deepEqual(restoreSeries(draft), draft);
+  let bpState = recordHero(next, hero(1001));
+  assert.equal(unavailableReason(bpState, hero(1006)), "对手用过不用禁");
+  for (const id of [2001, 2002, 2003]) bpState = recordHero(bpState, hero(id));
+  assert.equal(unavailableReason(bpState, hero(1006)), "己方用过，不可选");
+  assert.throws(() => recordHero(bpState, hero(1006)), /不可选/);
+  assert.equal(recordHero(bpState, hero(585)).history.at(-1)?.heroId, "585");
+  bpState = recordHero(bpState, hero(3001));
+  assert.equal(unavailableReason(bpState, hero(582)), "己方用过，不可选");
+  assert.deepEqual(restoreSeries(bpState), bpState);
 });
 
 test("local bans distinguish forms and match stable IDs; ordinary picks consume all forms", () => {
@@ -112,7 +112,7 @@ for (const bestOf of seriesFormats) {
   });
 }
 
-test("only global BO7 at 3–3 enters a blind mirror draft", () => {
+test("only global BO7 at 3–3 enters a blind-pick decider with mirror picks", () => {
   for (const bestOf of seriesFormats) {
     for (const globalBP of [false, true]) {
       const atTie = splitGames(newSeries(bestOf, globalBP), bestOf - 1);
@@ -199,27 +199,27 @@ test("ordinary double-pick blocks support atomic 1-or-2 hero commits and enforce
   assert.equal(consecutiveTurnCount(s), 0);
 
   // Start at turn 6 (index 5, Red double-pick).
-  let draft = newSeries(3, true);
-  for (let i = 0; i < 5; i++) draft = recordHero(draft, hero(3000 + i));
-  assert.equal(consecutiveTurnCount(draft), 2);
+  let bpState = newSeries(3, true);
+  for (let i = 0; i < 5; i++) bpState = recordHero(bpState, hero(3000 + i));
+  assert.equal(consecutiveTurnCount(bpState), 2);
   // Reject duplicate hero or two Yuanliu forms atomically.
-  assert.throws(() => recordHeroes(draft, [hero(581), hero(582)]), /本局已选/);
-  assert.throws(() => recordHeroes(draft, [hero(3100), hero(3100)]), /本局已选/);
-  assert.throws(() => recordHeroes(draft, [hero(3100), hero(3101), hero(3102)]), /最多连续操作 2/);
-  assert.equal(draft.history.length, 5);
+  assert.throws(() => recordHeroes(bpState, [hero(581), hero(582)]), /本局已选/);
+  assert.throws(() => recordHeroes(bpState, [hero(3100), hero(3100)]), /本局已选/);
+  assert.throws(() => recordHeroes(bpState, [hero(3100), hero(3101), hero(3102)]), /最多连续操作 2/);
+  assert.equal(bpState.history.length, 5);
 
   // Commit Red's 2 picks atomically -> jumps straight to index 7 (Blue double-pick).
-  draft = recordHeroes(draft, [hero(581), hero(3101)]);
-  assert.equal(draft.history.length, 7);
-  assert.equal(consecutiveTurnCount(draft), 2);
+  bpState = recordHeroes(bpState, [hero(581), hero(3101)]);
+  assert.equal(bpState.history.length, 7);
+  assert.equal(consecutiveTurnCount(bpState), 2);
   // Blue can still commit 1 hero first, leaving 1 remaining pick.
-  draft = recordHeroes(draft, [hero(3102)]);
-  assert.equal(draft.history.length, 8);
-  assert.equal(consecutiveTurnCount(draft), 1);
-  assert.throws(() => recordHeroes(draft, [hero(3103), hero(3104)]), /仅可操作 1 名/);
-  draft = recordHeroes(draft, [hero(3103)]);
-  assert.equal(draft.history.length, 9);
-  assert.deepEqual(restoreSeries(JSON.parse(JSON.stringify(draft))), draft);
+  bpState = recordHeroes(bpState, [hero(3102)]);
+  assert.equal(bpState.history.length, 8);
+  assert.equal(consecutiveTurnCount(bpState), 1);
+  assert.throws(() => recordHeroes(bpState, [hero(3103), hero(3104)]), /仅可操作 1 名/);
+  bpState = recordHeroes(bpState, [hero(3103)]);
+  assert.equal(bpState.history.length, 9);
+  assert.deepEqual(restoreSeries(JSON.parse(JSON.stringify(bpState))), bpState);
   // Peak mode rejects recordHeroes.
   assert.throws(() => recordHeroes(newPeakSeries(), [hero(100)]), /五人阵容锁定/);
 });

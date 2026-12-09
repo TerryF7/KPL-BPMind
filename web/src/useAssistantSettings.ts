@@ -16,7 +16,7 @@ function writePreference(key: string, value: boolean) {
   catch { /* Preferences remain active for this tab. */ }
 }
 
-export function useAssistantSettings(page: "draft" | "ai" | "heroes") {
+export function useAssistantSettings(page: "bp" | "ai" | "heroes") {
   const [enabled, setEnabled] = useState(() => readPreference("bpmind:ai-enabled", true));
   const [features, setFeatures] = useState<Features>(() => ({
     recommendations: readPreference("bpmind:ai-recommendations", false),

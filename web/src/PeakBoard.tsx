@@ -1,6 +1,6 @@
 import { EyeOff, Flag, Lock, RotateCcw, Swords, X } from "lucide-react";
 import type { Hero } from "./catalog";
-import type { Action } from "./draft";
+import type { Action } from "./bpRules";
 import { Portrait } from "./HeroPool";
 import { peakLineupSize, type Series, type Side, type Team } from "./series";
 import { SettingsSwitch } from "./SettingsSwitch";
@@ -9,10 +9,10 @@ import "./peak.css";
 type Props = {
   series: Pick<Series, "blueTeam" | "history">;
   heroes: Map<string, Hero>;
-  draft?: readonly Hero[];
+  pendingLineup?: readonly Hero[];
   revealLocked?: boolean;
   onToggleReveal?: (reveal: boolean) => void;
-  onRemoveDraft?: (heroId: string) => void;
+  onRemovePendingHero?: (heroId: string) => void;
   onReopenBlue?: () => void;
   recap?: boolean;
 };
@@ -97,10 +97,10 @@ function Lineup({
 export function PeakBoard({
   series,
   heroes,
-  draft = [],
+  pendingLineup = [],
   revealLocked = false,
   onToggleReveal,
-  onRemoveDraft,
+  onRemovePendingHero,
   onReopenBlue,
   recap = false,
 }: Props) {
@@ -116,11 +116,11 @@ export function PeakBoard({
 
   const blueItems: SlotItem[] = blueLocked
     ? bySide.blue.map(action => toSlotItem(action, heroes))
-    : draft.map(hero => ({ id: hero.id, name: hero.name, hero }));
+    : pendingLineup.map(hero => ({ id: hero.id, name: hero.name, hero }));
   const redItems: SlotItem[] = redLocked
     ? bySide.red.map(action => toSlotItem(action, heroes))
     : blueLocked
-      ? draft.map(hero => ({ id: hero.id, name: hero.name, hero }))
+      ? pendingLineup.map(hero => ({ id: hero.id, name: hero.name, hero }))
       : [];
 
   const mirrorIds = complete
@@ -136,7 +136,7 @@ export function PeakBoard({
 
   const status = complete
     ? (mirrorIds.size > 0 ? `双方阵容已揭晓 · ${mirrorIds.size} 处镜像` : "双方阵容已揭晓")
-    : `${sideNames[activeSide]}直选 5 人中 · 已选 ${draft.length} / ${peakLineupSize}`;
+    : `${sideNames[activeSide]}直选 5 人中 · 已选 ${pendingLineup.length} / ${peakLineupSize}`;
 
   return <section className="broadcast-board peak-board" aria-label="巅峰对决阵容">
     <header className="peak-head">
@@ -159,7 +159,7 @@ export function PeakBoard({
         mode={blueMode}
         mirrorIds={mirrorIds}
         recap={recap}
-        onRemove={blueMode === "picking" ? onRemoveDraft : undefined}
+        onRemove={blueMode === "picking" ? onRemovePendingHero : undefined}
         onReopen={!complete && blueLocked && revealLocked ? onReopenBlue : undefined}
       />
       <Lineup
@@ -169,7 +169,7 @@ export function PeakBoard({
         mode={redMode}
         mirrorIds={mirrorIds}
         recap={recap}
-        onRemove={redMode === "picking" ? onRemoveDraft : undefined}
+        onRemove={redMode === "picking" ? onRemovePendingHero : undefined}
       />
     </div>
     {!complete && !recap && <p className="peak-instruction">{

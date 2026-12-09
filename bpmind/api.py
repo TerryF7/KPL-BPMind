@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import model_store
-from .analysis import AnalysisRequest, DraftAnalysis, analyze
+from .analysis import AnalysisRequest, BPAnalysis, analyze
 from .candidate_tool import ChatAnswer
 from .coach import PROVIDER_URLS, ChatRequest, CoachError, ModelConnection, answer, normalize_base_url, probe_connection
 
@@ -92,8 +92,8 @@ def saved_connection(request: Request) -> ModelConnection:
     return model_store.current(request.headers.get("x-bpmind-connection")).connection
 
 
-@app.post("/api/ai/analysis")
-async def draft_analysis(request: Request, payload: AnalysisRequest) -> DraftAnalysis:
+@app.post("/api/ai/analysis", summary="BP Analysis")
+async def bp_analysis(request: Request, payload: AnalysisRequest) -> BPAnalysis:
     return await analyze(payload, saved_connection(request))
 
 

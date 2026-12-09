@@ -2,9 +2,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Ban, BookOpen, Check, ChevronLeft, ChevronRight, Grid2X2, Search, Undo2, X } from "lucide-react";
 import { snapshotDate, type Catalog, type Hero } from "./catalog";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
-import type { Action } from "./draft";
-import type { Recommendation } from "./draftAnalysis";
-import "./draft-insights.css";
+import type { Action } from "./bpRules";
+import type { Recommendation } from "./bpAnalysis";
+import "./bp-insights.css";
 
 export function Portrait({ hero, className = "", eager = false }: { hero: Hero; className?: string; eager?: boolean }) {
   const [failed, setFailed] = useState("");
@@ -132,7 +132,7 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
         {!browse && turnLabel && <span className="pool-turn">{turnLabel}</span>}
       </div>
     </div>
-    {hasMatches ? <div ref={grid} className={`hero-grid ${browse ? "catalog-grid" : "draft-grid"}`} role={browse || multiSelect ? "group" : "radiogroup"} aria-label={browse ? "查看英雄资料" : multiSelect ? `为${multiSelect.sideLabel}选择 ${multiSelect.max} 名英雄` : "选择本手英雄"}>
+    {hasMatches ? <div ref={grid} className={`hero-grid ${browse ? "catalog-grid" : "bp-grid"}`} role={browse || multiSelect ? "group" : "radiogroup"} aria-label={browse ? "查看英雄资料" : multiSelect ? `为${multiSelect.sideLabel}选择 ${multiSelect.max} 名英雄` : "选择本手英雄"}>
       {slice.map(({ hero: h, reason }) => {
         const used = !!reason;
         const pickOrder = pickedOrder?.get(h.id);
@@ -156,7 +156,7 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
               </span>)}</>;
         return browse ? <button type="button" key={h.id} className="hero-tile" aria-label={`查看${h.name}资料`} onClick={() => setDetail(h)}>{content}</button>
           : <label key={h.id} className={`hero-tile ${used ? "unavailable" : ""} ${lockedFull ? "peak-full-muted" : ""} ${suggestion ? "recommended" : ""} ${isSelected ? "selected" : ""}`} title={recommendationLabel}>
-              <input type={multiSelect ? "checkbox" : "radio"} name={multiSelect ? undefined : "draft-hero"} disabled={tileDisabled} checked={isSelected}
+              <input type={multiSelect ? "checkbox" : "radio"} name={multiSelect ? undefined : "bp-hero"} disabled={tileDisabled} checked={isSelected}
                 aria-label={reason ? `${h.name}，${reason}` : pickOrder !== undefined ? `${h.name}，已选第 ${pickOrder} 位` : h.name}
                 aria-description={recommendationLabel} onChange={() => multiSelect ? multiSelect.onToggle(h) : onSelect?.(h)}/>{content}</label>;
       })}

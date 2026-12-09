@@ -1,5 +1,5 @@
 .page-actions { flex-wrap: wrap; }
-.draft-workspace { margin-top: 14px; }
+.bp-workspace { margin-top: 14px; }
 .ai-workspace { display: grid; gap: 16px; }
 .ai-section { min-width: 0; padding: clamp(18px, 2.2vw, 24px); }
 .ai-workspace > .ai-section { display: flex; flex-direction: column; }
@@ -31,21 +31,21 @@
   color: var(--muted); font-size: .75rem; font-weight: 400; line-height: 1.45; text-wrap: pretty;
 }
 .ai-feature .settings-switch:has(:disabled) { opacity: .52; }
-.ai-draft-notice {
+.ai-bp-notice {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 10px 16px; margin-top: 12px; padding: 12px 16px;
 }
 .ai-setup-note { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .8125rem; }
 .ai-setup-note svg { color: var(--purple); }
-.draft-ai-dock:not([hidden]):has(> :not([hidden])) {
+.bp-ai-dock:not([hidden]):has(> :not([hidden])) {
   display: grid; gap: 14px; margin-top: 12px;
 }
-.draft-ai-dock:not(:has(> :not([hidden]))) { display: none; }
-.draft-chat-slot:not([hidden]) { display: flex; flex-direction: column; min-width: 0; }
-.draft-chat { display: flex; flex-direction: column; flex: 1; gap: 10px; padding: 16px 18px; }
-.draft-chat-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.draft-chat-head h2 { display: flex; align-items: center; gap: 8px; font-size: .9375rem; }
-.panel .draft-chat-head h2 svg { color: var(--purple); }
+.bp-ai-dock:not(:has(> :not([hidden]))) { display: none; }
+.bp-chat-slot:not([hidden]) { display: flex; flex-direction: column; min-width: 0; }
+.bp-chat { display: flex; flex-direction: column; flex: 1; gap: 10px; padding: 16px 18px; }
+.bp-chat-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.bp-chat-head h2 { display: flex; align-items: center; gap: 8px; font-size: .9375rem; }
+.panel .bp-chat-head h2 svg { color: var(--purple); }
 .ai-meta-pill {
   display: inline-flex; align-items: center;
   padding: 2px 9px; border-radius: 9999px;
@@ -123,7 +123,7 @@
   .ai-workspace { grid-template-columns: minmax(280px, 1fr) minmax(0, 1.15fr); }
 }
 @media (min-width: 900px) {
-  .draft-ai-dock:not([hidden]):has(> .draft-insights):has(> .draft-chat-slot:not([hidden])) {
+  .bp-ai-dock:not([hidden]):has(> .bp-insights):has(> .bp-chat-slot:not([hidden])) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   }
 }

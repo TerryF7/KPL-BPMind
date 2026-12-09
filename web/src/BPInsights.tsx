@@ -1,19 +1,19 @@
 import { ChartNoAxesColumn, RefreshCw } from "lucide-react";
 import { currentTurns, isPeak, teamOnSide, seriesWinner, type Series } from "./series";
-import type { DraftAnalysisView } from "./useDraftAnalysis";
-import "./draft-insights.css";
+import type { BPAnalysisView } from "./useBPAnalysis";
+import "./bp-insights.css";
 
 type Props = {
   series: Series;
-  analysis: DraftAnalysisView;
+  analysis: BPAnalysisView;
   recommendationsEnabled: boolean;
   winEstimateEnabled: boolean;
 };
 
-export function DraftInsights({ series, analysis, recommendationsEnabled, winEstimateEnabled }: Props) {
+export function BPInsights({ series, analysis, recommendationsEnabled, winEstimateEnabled }: Props) {
   if ((!recommendationsEnabled && !winEstimateEnabled) || seriesWinner(series)) return null;
   if (isPeak(series)) {
-    return <p className="draft-analysis-status">巅峰对决暂停 AI 局面分析。</p>;
+    return <p className="bp-analysis-status">巅峰对决暂停 AI 局面分析。</p>;
   }
   const activeTurn = series.history.length < currentTurns(series).length;
   const hasPicks = series.history.some(action => action.kind === "pick");
@@ -24,7 +24,7 @@ export function DraftInsights({ series, analysis, recommendationsEnabled, winEst
   const status = requestExpected ? (analysis.error || (analysis.loading ? "正在分析当前 BP…" : "")) : "";
 
   if (!winEstimateEnabled && !status) return null;
-  return <section className={winEstimateEnabled ? "panel draft-insights" : "draft-analysis-status"}
+  return <section className={winEstimateEnabled ? "panel bp-insights" : "bp-analysis-status"}
     aria-label={winEstimateEnabled ? "本局胜率预测" : "本手推荐状态"}>
     {winEstimateEnabled && <>
       <header className="estimate-heading"><h2><ChartNoAxesColumn size={16} aria-hidden="true"/>胜率预测</h2>

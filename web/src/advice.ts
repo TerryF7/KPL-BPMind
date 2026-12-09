@@ -1,6 +1,6 @@
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import type { Catalog } from "./catalog.ts";
-import { phaseNames } from "./draft.ts";
+import { phaseNames } from "./bpRules.ts";
 import { currentTurns, isPeak, teamOnSide, unavailableReason, type Series } from "./series.ts";
 
 export function adviceContext(series: Series, catalog: Catalog | null) {

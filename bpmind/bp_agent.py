@@ -43,22 +43,22 @@ register_harness_profile(
 
 
 @dataclass(frozen=True)
-class DraftTurn:
+class BPTurn:
     position: Context
     policy: Literal["required", "auto", "none"]
     requested_lanes: tuple[str, ...]
 
 
 @tool(TOOL_NAME, response_format="content_and_artifact")
-def list_legal_heroes(lane: Lane | None, runtime: ToolRuntime[DraftTurn]) -> tuple[str, CandidateEvidence]:
+def list_legal_heroes(lane: Lane | None, runtime: ToolRuntime[BPTurn]) -> tuple[str, CandidateEvidence]:
     """列出本手合法候选。lane 填图鉴分路，查询全部英雄时填 null。"""
     evidence = lookup(runtime.context.position, Lookup(lane=lane), runtime.tool_call_id)
     return evidence.model_dump_json(), evidence
 
 
 @wrap_model_call
-async def restrict_to_draft(request: ModelRequest, handler):
-    turn: DraftTurn = request.runtime.context
+async def restrict_to_bp_turn(request: ModelRequest, handler):
+    turn: BPTurn = request.runtime.context
     confirmation = isinstance(request.messages[-1], ToolMessage)
     if confirmation:
         scoped = request.override(
@@ -97,21 +97,21 @@ async def restrict_to_draft(request: ModelRequest, handler):
     return response
 
 
-async def run_draft_agent(request: ChatRequest, model: BaseChatModel) -> ChatAnswer:
+async def run_bp_agent(request: ChatRequest, model: BaseChatModel) -> ChatAnswer:
     question = request.messages[-1].content
-    turn = DraftTurn(
+    turn = BPTurn(
         request.context, lookup_policy(request.context, question), tuple(explicit_lanes(question_focus(question))),
     )
     agent = create_deep_agent(
-        model=model, tools=[list_legal_heroes], context_schema=DraftTurn,
+        model=model, tools=[list_legal_heroes], context_schema=BPTurn,
         middleware=[
             # Keep long snapshots and tool evidence inline. The harness requires read_file
             # in this middleware, and the profile excludes it from model and tool calls.
             FilesystemMiddleware(tools=["read_file"], human_message_token_limit_before_evict=None,
                                  tool_token_limit_before_evict=None),
-            restrict_to_draft,
+            restrict_to_bp_turn,
         ],
-        name="bpmind_draft",
+        name="bpmind_bp",
     )
     messages = [
         ("user", request.context.model_dump_json(by_alias=True)),

@@ -22,7 +22,7 @@ function EvidenceDetails({ evidence }: { evidence: LookupEvidence }) {
   </details>;
 }
 
-export function DraftChat({ active, connection, series, catalog }: {
+export function BPChat({ active, connection, series, catalog }: {
   active: boolean; connection: ModelConnection | null; series: Series; catalog: Catalog | null;
 }) {
   const inputId = useId();
@@ -69,8 +69,8 @@ export function DraftChat({ active, connection, series, catalog }: {
     : !catalog ? "正在读取英雄图鉴。"
     : !context ? "本局 BP 已完成。"
     : !context.legalHeroes.length ? "本手没有可操作的英雄。" : "";
-  return <section className="ai-section draft-chat panel" aria-labelledby="draft-chat-title">
-    <header className="draft-chat-head"><h2 id="draft-chat-title"><MessagesSquare size={16} aria-hidden="true"/>BP 聊天</h2>
+  return <section className="ai-section bp-chat panel" aria-labelledby="bp-chat-title">
+    <header className="bp-chat-head"><h2 id="bp-chat-title"><MessagesSquare size={16} aria-hidden="true"/>BP 聊天</h2>
       {label && <small className="ai-meta-pill">{label}</small>}
     </header>
     {notice && <p className="ai-notice">{notice}</p>}

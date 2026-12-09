@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyAction, isHeroUsed, phaseNames, restoreHistory, turns, type Action } from "../src/draft.ts";
+import { applyAction, isHeroUsed, phaseNames, restoreHistory, turns, type Action } from "../src/bpRules.ts";
 
 test("all 20 ordinary KPL actions follow the four rounds and survive storage replay", () => {
   const phases = phaseNames.map((_, phase) =>
@@ -18,7 +18,7 @@ test("all 20 ordinary KPL actions follow the four rounds and survive storage rep
   assert.throws(() => applyAction(history, { id: "21", name: "甲" }), /已完成/);
 });
 
-test("independent hero IDs 549 and 167 can be drafted together", () => {
+test("independent hero IDs 549 and 167 can be picked together", () => {
   const first = { id: "549", name: "心魔六耳" };
   const second = { id: "167", name: "孙悟空" };
   const before = applyAction([], first);

@@ -78,7 +78,7 @@ h1 { font-size: clamp(1.875rem, 3.2vw, 2.75rem); line-height: 1.12; font-weight:
 .quiet { min-height: 36px; padding: 0 13px; background: #191a1d; border: 1px solid #34353c; color: #d5d6de; font-size: 12px; }
 .quiet:hover:enabled, .icon-button:hover { background: #28292f; }
 .quiet:disabled, .text-button:disabled { color: #777b84; opacity: .75; }
-.draft-pool { margin-top: 14px; }
+.bp-pool { margin-top: 14px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-radius); min-width: 0; }
 .panel-heading { min-height: 56px; padding: 0 21px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .panel h2, dialog h2 { gap: 9px; font-size: 16px; line-height: 1.5; font-weight: 610; letter-spacing: -.02em; }
@@ -243,7 +243,7 @@ details:not([open])::details-content { block-size: 0; }
 .role-filters button:hover { color: var(--text); background: #202125; }
 .role-filters button[aria-pressed=true] { color: #dfe0ff; background: #282a3f; border-color: #484b67; }
 .hero-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(clamp(56px, 8vw, 72px),1fr)); gap: 9px; padding: 0 18px; }
-.draft-grid { padding-bottom: 14px; }
+.bp-grid { padding-bottom: 14px; }
 .hero-tile { display: block; position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 1; background: var(--raised); border: 1px solid #34353d; border-radius: 7px; cursor: pointer; padding: 0; text-align: left; }
 .portrait { display: block; object-fit: cover; }
 .portrait-fallback { display: grid; place-items: center; background: #323342; color: #c3c8ec; }
@@ -308,8 +308,8 @@ details:not([open])::details-content { block-size: 0; }
   .order-phase { padding-inline: 10px; }
 }
 @media (min-width: 681px) and (min-height: 480px) {
-  .draft-workspace .hero-pool .panel-heading { position: sticky; top: 12px; z-index: 3; background: var(--panel); border-radius: var(--panel-radius) var(--panel-radius) 0 0; }
-  .draft-grid input { scroll-margin-top: 80px; }
+  .bp-workspace .hero-pool .panel-heading { position: sticky; top: 12px; z-index: 3; background: var(--panel); border-radius: var(--panel-radius) var(--panel-radius) 0 0; }
+  .bp-grid input { scroll-margin-top: 80px; }
 }
 @media (max-width: 680px) {
   :root { --shell-gutter: 14px; --topbar-height: 56px; }
@@ -371,7 +371,7 @@ details:not([open])::details-content { block-size: 0; }
   .brand span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 }
 
-.draft-grid input { scroll-margin-bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
+.bp-grid input { scroll-margin-bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
 @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
   @supports (backdrop-filter: blur(1px)) {
     .selection-tray.has-choice { background: rgb(27 28 33 / 92%); backdrop-filter: blur(14px); }

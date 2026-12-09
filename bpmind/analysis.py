@@ -62,7 +62,7 @@ class WinEstimate(ModelEstimate):
     red: Percent
 
 
-class DraftAnalysis(WireModel):
+class BPAnalysis(WireModel):
     recommendations: list[Recommendation]
     win_estimate: WinEstimate | None
 
@@ -78,13 +78,13 @@ INSTRUCTIONS = (
 )
 
 
-async def analyze(request: AnalysisRequest, connection: ModelConnection) -> DraftAnalysis:
+async def analyze(request: AnalysisRequest, connection: ModelConnection) -> BPAnalysis:
     position = request.context
     candidates = {hero.id for hero in position.legal_heroes}
     recommend = request.recommendations and bool(candidates)
     estimate = request.win_estimate and any(action.kind == "pick" for action in position.history)
     if not (recommend or estimate):
-        return DraftAnalysis(recommendations=[], winEstimate=None)
+        return BPAnalysis(recommendations=[], winEstimate=None)
 
     # For a forecast alone the provider needs confirmed picks and bans, not the entire hero catalogue.
     snapshot = position.model_dump(by_alias=True, exclude=set() if recommend else {"legal_heroes"})
@@ -121,4 +121,4 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection) -> Draf
     if (forecast is not None) != estimate:
         raise CoachError(502, "模型返回的胜率与本次请求不符，请重试。")
     win = WinEstimate(blue=forecast.blue, red=100 - forecast.blue, reason=forecast.reason) if forecast else None
-    return DraftAnalysis(recommendations=result.recommendations, winEstimate=win)
+    return BPAnalysis(recommendations=result.recommendations, winEstimate=win)

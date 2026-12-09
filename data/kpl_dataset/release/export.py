@@ -105,9 +105,9 @@ def _guide(cursor, counts, sample):
                count(*), sum(EXISTS(SELECT 1 FROM bp_actions a WHERE a.game_id = g.game_id))
         FROM games g GROUP BY league_id ORDER BY min(series_start), league_id
     """)
-    for _, name, start, series, num, drafted in leagues_table:
+    for _, name, start, series, num, bp_games in leagues_table:
         label = name.replace("|", "\\|").replace("\n", " ")
-        sections.append(f"| {label} | {start or '未知'} | {series:,} | {num:,} | {drafted:,} |")
+        sections.append(f"| {label} | {start or '未知'} | {series:,} | {num:,} | {bp_games:,} |")
     sections.extend([
         "", "## 数据与检索", "",
         f"JSONL 共 **{sum(counts.values()):,} 条**，其中 `result` 有 {counts['result']:,} 条，"

@@ -1,4 +1,4 @@
-import { actionUsesHero, turns, validateHero, type Action, type Hero, type Side, type Turn } from "./draft.ts";
+import { actionUsesHero, turns, validateHero, type Action, type Hero, type Side, type Turn } from "./bpRules.ts";
 
 export type { Side };
 export type Team = "A" | "B";
@@ -116,8 +116,8 @@ export function unavailableReason(series: Series, hero: Hero): string | null {
   return turn.kind === "pick" ? "己方用过，不可选" : "对手用过不用禁";
 }
 
-export function peakLineupConflict(draft: readonly Hero[], hero: Hero): string | null {
-  for (const picked of draft) {
+export function peakLineupConflict(pendingLineup: readonly Hero[], hero: Hero): string | null {
+  for (const picked of pendingLineup) {
     if (picked.id === hero.id) return null;
     if (actionUsesHero({ side: "blue", kind: "pick", phase: 0, heroId: picked.id, hero: picked.name }, hero)) {
       return "己方已选其他形态";

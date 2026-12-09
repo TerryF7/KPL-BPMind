@@ -1,6 +1,6 @@
 import { Ban, Shield, Swords } from "lucide-react";
 import type { Hero } from "./catalog";
-import { isHeroUsed, phaseNames, turns, type Action } from "./draft";
+import { isHeroUsed, phaseNames, turns, type Action } from "./bpRules";
 import { Portrait } from "./HeroPool";
 import { peakLineupConflict, teamOnSide, type Team } from "./series";
 
@@ -76,7 +76,7 @@ function Slots({ side, kind, history, heroes, previews, consecutive, recap }: Pi
   </ol>;
 }
 
-export function DraftBoard({ history, heroes, blueTeam, previews = [], recapGame }: BoardProps) {
+export function BPBoard({ history, heroes, blueTeam, previews = [], recapGame }: BoardProps) {
   const recap = recapGame !== undefined;
   const current = recap ? undefined : turns[history.length];
   const upcoming = recap ? undefined : turns[history.length + 1];

@@ -8,7 +8,7 @@ export type AnalysisContext = AdviceContext | CompletedContext;
 export type AnalysisFeatures = { recommendations: boolean; winEstimate: boolean };
 export type Recommendation = { heroId: string; reason: string };
 export type WinEstimate = { blue: number; red: number; reason: string };
-export type DraftAnalysis = { recommendations: Recommendation[]; winEstimate: WinEstimate | null };
+export type BPAnalysis = { recommendations: Recommendation[]; winEstimate: WinEstimate | null };
 
 export function analysisContext(series: Series, catalog: Catalog | null): AnalysisContext | null {
   if (!catalog || isPeak(series) || seriesWinner(series)) return null;
@@ -33,7 +33,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function readDraftAnalysis(body: unknown, context: AnalysisContext, requested: AnalysisFeatures): DraftAnalysis {
+export function readBPAnalysis(body: unknown, context: AnalysisContext, requested: AnalysisFeatures): BPAnalysis {
   if (!isRecord(body) || !Array.isArray(body.recommendations)) throw new Error("模型未返回有效的 BP 分析。");
   const enabled = eligibleFeatures(context, requested);
   const legal = new Set(context.legalHeroes.map(hero => hero.id));
@@ -57,8 +57,8 @@ export function readDraftAnalysis(body: unknown, context: AnalysisContext, reque
   return { recommendations, winEstimate: { blue, red, reason: reason.trim() } };
 }
 
-export async function requestDraftAnalysis(context: AnalysisContext, requested: AnalysisFeatures,
-    connection: ModelConnection, signal: AbortSignal): Promise<DraftAnalysis> {
+export async function requestBPAnalysis(context: AnalysisContext, requested: AnalysisFeatures,
+    connection: ModelConnection, signal: AbortSignal): Promise<BPAnalysis> {
   const features = eligibleFeatures(context, requested);
   if (!features.recommendations && !features.winEstimate) return { recommendations: [], winEstimate: null };
   const response = await fetch("/api/ai/analysis", {
@@ -70,5 +70,5 @@ export async function requestDraftAnalysis(context: AnalysisContext, requested: 
   if (!response.ok) {
     throw new Error(isRecord(body) && typeof body.detail === "string" ? body.detail : "本手分析暂时不可用，请稍后重试。");
   }
-  return readDraftAnalysis(body, context, features);
+  return readBPAnalysis(body, context, features);
 }

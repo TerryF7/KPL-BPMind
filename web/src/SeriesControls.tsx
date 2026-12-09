@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, ChevronDown, Flag, History, Trophy } from "lucide-react";
 import type { Hero } from "./catalog";
-import { DraftBoard } from "./DraftBoard";
+import { BPBoard } from "./BPBoard";
 import { SettingsSwitch } from "./SettingsSwitch";
 import { PeakBoard } from "./PeakBoard";
 import {
@@ -36,7 +36,7 @@ function GameResults({ games, peakOnly, heroes }: Pick<Series, "games" | "peakOn
         <div className="series-recap">
           <p className="series-recap-label"><History size={13} aria-hidden="true"/>BP 回顾</p>
           {peak ? <PeakBoard series={game} heroes={heroes} recap/> :
-            <DraftBoard history={game.history} heroes={heroes} blueTeam={game.blueTeam} recapGame={gameNo}/>}
+            <BPBoard history={game.history} heroes={heroes} blueTeam={game.blueTeam} recapGame={gameNo}/>}
         </div>
       </details></li>;
     })}

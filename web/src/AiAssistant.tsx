@@ -44,9 +44,9 @@ export function AiAssistant({ settings, active }: { settings: AssistantSettings;
   </div>;
 }
 
-export function DraftAssistantNotice({ settings, onSettings }: { settings: AssistantSettings; onSettings: () => void }) {
+export function BPAssistantNotice({ settings, onSettings }: { settings: AssistantSettings; onSettings: () => void }) {
   if (settings.connection || !Object.values(settings.features).some(Boolean)) return null;
-  return <section className="ai-draft-notice panel" aria-label="AI 辅助连接提示">
+  return <section className="ai-bp-notice panel" aria-label="AI 辅助连接提示">
     <p className="ai-setup-note">
       <Settings2 size={15} aria-hidden="true"/>
       <span>{settings.statusError || "AI 辅助已开启，使用前请先连接模型。"}</span>

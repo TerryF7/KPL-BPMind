@@ -7,7 +7,7 @@ import {
 
 const defaultOpenAIModel = "gpt-6-luna";
 
-type Draft = { provider: Provider; model: string; baseUrl: string; apiKey?: string };
+type SettingsDraft = { provider: Provider; model: string; baseUrl: string; apiKey?: string };
 
 export function ModelSettings({ active, connection, onChange }: {
   active: boolean;
@@ -20,17 +20,17 @@ export function ModelSettings({ active, connection, onChange }: {
   const baseUrlId = `${fieldId}-baseurl`;
   const apiKeyId = `${fieldId}-apikey`;
   const errorId = `${fieldId}-error`;
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [settingsDraft, setSettingsDraft] = useState<SettingsDraft | null>(null);
   const [restored, setRestored] = useState<{ id: string; key: string } | null>(null);
   const [restoreError, setRestoreError] = useState<{ id: string; text: string } | null>(null);
-  const provider = draft?.provider ?? connection?.provider ?? "openai";
-  const model = draft?.model ?? connection?.model ?? defaultOpenAIModel;
-  const baseUrl = draft?.baseUrl ?? connection?.baseUrl ?? defaultBaseUrls[provider];
+  const provider = settingsDraft?.provider ?? connection?.provider ?? "openai";
+  const model = settingsDraft?.model ?? connection?.model ?? defaultOpenAIModel;
+  const baseUrl = settingsDraft?.baseUrl ?? connection?.baseUrl ?? defaultBaseUrls[provider];
   const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
   const showResetUrl = normalizedBaseUrl !== defaultBaseUrls[provider];
   const savedKey = connection?.provider === provider ? connection : null;
   const restoredKey = active && savedKey && restored?.id === savedKey.id ? restored.key : "";
-  const apiKey = draft?.apiKey ?? restoredKey;
+  const apiKey = settingsDraft?.apiKey ?? restoredKey;
   const restoreId = active && savedKey && restored?.id !== savedKey.id ? savedKey.id : undefined;
   const savedForTest = savedKey && savedKey.model === model.trim() && savedKey.baseUrl === normalizedBaseUrl
     ? savedKey : null;
@@ -56,8 +56,8 @@ export function ModelSettings({ active, connection, onChange }: {
     return () => controller.abort();
   }, [restoreId]);
 
-  function edit(next: Draft) {
-    setDraft(next);
+  function edit(next: SettingsDraft) {
+    setSettingsDraft(next);
     setError("");
   }
 
@@ -85,7 +85,7 @@ export function ModelSettings({ active, connection, onChange }: {
       if (!controller.signal.aborted) {
         if ("apiKey" in candidate) {
           setRestored({ id: saved.id, key: candidate.apiKey });
-          setDraft(null);
+          setSettingsDraft(null);
         }
         setUrlTouched(false);
         onChange(saved);
@@ -109,7 +109,7 @@ export function ModelSettings({ active, connection, onChange }: {
     try {
       await deleteConnection(connection, controller.signal);
       if (!controller.signal.aborted) {
-        setDraft(null);
+        setSettingsDraft(null);
         setUrlTouched(false);
         setRestored(null);
         setRestoreError(null);
@@ -151,14 +151,14 @@ export function ModelSettings({ active, connection, onChange }: {
           <label htmlFor={modelId}>模型 ID</label>
           <input id={modelId} name="model" required value={model} maxLength={160} spellCheck={false} autoCapitalize="none"
             placeholder={provider === "openai" ? defaultOpenAIModel : "例如 openai/gpt-4o-mini"} disabled={busy}
-            onChange={event => edit({ provider, model: event.target.value, baseUrl, apiKey: draft?.apiKey })}/>
+            onChange={event => edit({ provider, model: event.target.value, baseUrl, apiKey: settingsDraft?.apiKey })}/>
         </div>
       </div>
       <div className="model-field">
         <div className="model-field-head">
           <label htmlFor={baseUrlId}>API 地址</label>
           {showResetUrl && <button type="button" className="text-button model-reset-url" disabled={busy}
-            onClick={() => { setUrlTouched(false); edit({ provider, model, baseUrl: defaultBaseUrls[provider], apiKey: draft?.apiKey }); }}>
+            onClick={() => { setUrlTouched(false); edit({ provider, model, baseUrl: defaultBaseUrls[provider], apiKey: settingsDraft?.apiKey }); }}>
             恢复默认
           </button>}
         </div>
@@ -168,7 +168,7 @@ export function ModelSettings({ active, connection, onChange }: {
           aria-describedby={activeError ? errorId : undefined}
           placeholder={defaultBaseUrls[provider]}
           onBlur={() => setUrlTouched(true)}
-          onChange={event => edit({ provider, model, baseUrl: event.target.value, apiKey: draft?.apiKey })}/>
+          onChange={event => edit({ provider, model, baseUrl: event.target.value, apiKey: settingsDraft?.apiKey })}/>
       </div>
       <div className="model-field">
         <label htmlFor={apiKeyId}>API Key</label>

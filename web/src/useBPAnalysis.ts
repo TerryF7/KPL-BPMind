@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Catalog } from "./catalog.ts";
-import { analysisContext, eligibleFeatures, requestDraftAnalysis, type AnalysisFeatures, type DraftAnalysis } from "./draftAnalysis.ts";
+import { analysisContext, eligibleFeatures, requestBPAnalysis, type AnalysisFeatures, type BPAnalysis } from "./bpAnalysis.ts";
 import type { ModelConnection } from "./modelConnection.ts";
 import type { Series } from "./series.ts";
 
 type Options = AnalysisFeatures & {
   series: Series; catalog: Catalog | null; connection: ModelConnection | null; active: boolean; session: number;
 };
-export type DraftAnalysisView = DraftAnalysis & { loading: boolean; error: string; retry: () => void };
+export type BPAnalysisView = BPAnalysis & { loading: boolean; error: string; retry: () => void };
 
-export function useDraftAnalysis({ series, catalog, connection, active, session, recommendations, winEstimate }: Options): DraftAnalysisView {
+export function useBPAnalysis({ series, catalog, connection, active, session, recommendations, winEstimate }: Options): BPAnalysisView {
   const enabled = active && (recommendations || winEstimate);
   const context = useMemo(() => enabled ? analysisContext(series, catalog) : null, [enabled, series, catalog]);
   const eligible = eligibleFeatures(context, { recommendations, winEstimate });
@@ -17,7 +17,7 @@ export function useDraftAnalysis({ series, catalog, connection, active, session,
   const position = useMemo(() => context && connection && hasWork
     ? JSON.stringify([connection.id, session, series.blueTeam, context]) : "", [context, connection, hasWork, session, series.blueTeam]);
 
-  const [cache, setCache] = useState(() => new Map<string, Partial<DraftAnalysis>>());
+  const [cache, setCache] = useState(() => new Map<string, Partial<BPAnalysis>>());
   const [failure, setFailure] = useState<{ request: string; message: string } | null>(null);
   const pending = useRef<AbortController | null>(null);
   const entry = cache.get(position);
@@ -43,7 +43,7 @@ export function useDraftAnalysis({ series, catalog, connection, active, session,
     queueMicrotask(async () => {
       if (signal.aborted) return;
       try {
-        const result = await requestDraftAnalysis(context, { recommendations: needRecommendations, winEstimate: needEstimate }, connection, signal);
+        const result = await requestBPAnalysis(context, { recommendations: needRecommendations, winEstimate: needEstimate }, connection, signal);
         if (signal.aborted) return;
         setCache(previous => {
           const next = new Map(previous);

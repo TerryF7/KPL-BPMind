@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Catalog } from "../src/catalog.ts";
-import { analysisContext, eligibleFeatures, readDraftAnalysis, requestDraftAnalysis } from "../src/draftAnalysis.ts";
+import { analysisContext, eligibleFeatures, readBPAnalysis, requestBPAnalysis } from "../src/bpAnalysis.ts";
 import { finishGame, newPeakSeries, newSeries, recordHero } from "../src/series.ts";
 
 const heroes = Array.from({ length: 24 }, (_, i) => ({ id: String(100 + i), name: `样例${i}`, roles: ["测试职业"], lanes: ["测试分路"], avatar: "" }));
@@ -47,17 +47,17 @@ test("blind decider data stays local even after both hidden lineups are filled",
 test("a shortlist must match this turn's legal ids, required size and unique ordered choices", () => {
   const context = analysisContext(afterMoves(5), catalog)!;
   const picks = context.legalHeroes.slice(0, 3).map(h => ({ heroId: h.id, reason: " 入选原因 " }));
-  const result = readDraftAnalysis({ recommendations: picks, winEstimate: estimate }, context, all);
+  const result = readBPAnalysis({ recommendations: picks, winEstimate: estimate }, context, all);
   assert.deepEqual(result.recommendations.map(x => x.heroId), picks.map(x => x.heroId));
   assert.equal(result.recommendations[0].reason, "入选原因");
   for (const invalid of [picks.slice(0, 2), [...picks, ...picks], [picks[0], picks[1], picks[0]],
     [...picks.slice(0, 2), { ...picks[2], heroId: heroes[0].id }], [...picks.slice(0, 2), { ...picks[2], reason: " " }]]) {
-    assert.throws(() => readDraftAnalysis({ recommendations: invalid, winEstimate: estimate }, context, all));
+    assert.throws(() => readBPAnalysis({ recommendations: invalid, winEstimate: estimate }, context, all));
   }
   const small = { ...context, legalHeroes: context.legalHeroes.slice(0, 2) };
-  assert.equal(readDraftAnalysis({ recommendations: picks.slice(0, 2), winEstimate: estimate }, small, all).recommendations.length, 2);
+  assert.equal(readBPAnalysis({ recommendations: picks.slice(0, 2), winEstimate: estimate }, small, all).recommendations.length, 2);
   for (const invalid of [null, { ...estimate, blue: 101, red: -1 }, { ...estimate, red: 53 }, { ...estimate, reason: "" }])
-    assert.throws(() => readDraftAnalysis({ recommendations: picks, winEstimate: invalid }, context, all));
+    assert.throws(() => readBPAnalysis({ recommendations: picks, winEstimate: invalid }, context, all));
 });
 
 test("forecast-only requests omit unused candidates and never send a secret", async t => {
@@ -70,7 +70,7 @@ test("forecast-only requests omit unused candidates and never send a secret", as
     assert.deepEqual(body, { context: { ...context, legalHeroes: [] }, ...features });
     return Response.json({ recommendations: [], winEstimate: estimate });
   });
-  assert.deepEqual(await requestDraftAnalysis(context, features, saved, signal), { recommendations: [], winEstimate: estimate });
-  assert.deepEqual(await requestDraftAnalysis(analysisContext(newSeries(), catalog)!, features, saved, signal), { recommendations: [], winEstimate: null });
+  assert.deepEqual(await requestBPAnalysis(context, features, saved, signal), { recommendations: [], winEstimate: estimate });
+  assert.deepEqual(await requestBPAnalysis(analysisContext(newSeries(), catalog)!, features, saved, signal), { recommendations: [], winEstimate: null });
   assert.equal(fetch.mock.callCount(), 1);
 });

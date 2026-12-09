@@ -64,7 +64,7 @@ def assert_lineup_text(db, gid, lines):
         assert len(found) == 1 and sorted(found[0].split("，")) == sorted(sides[camp]), (gid, side)
 
 
-def assert_draft_text(db, gid, lines):
+def assert_bp_text(db, gid, lines):
     api = []
     video = defaultdict(list)
     for row in db.execute("SELECT * FROM bp_actions WHERE game_id = ? ORDER BY source_order", (gid,)):
@@ -98,7 +98,7 @@ def test_jsonl_documents_match_their_database_records(db):
     """)}
     assert not db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'hero_changes'").fetchall()
     lineup_heroes = values_by_game(db.execute("SELECT game_id, hero_id FROM lineups"))
-    draft_heroes = values_by_game(db.execute(
+    bp_heroes = values_by_game(db.execute(
         "SELECT game_id, hero_id FROM bp_actions WHERE hero_id IS NOT NULL"
     ))
     evidence = values_by_game(db.execute("SELECT game_id, evidence_id FROM bp_evidence"))
@@ -126,12 +126,12 @@ def test_jsonl_documents_match_their_database_records(db):
                         "blue_team", "red_team", "bp_coverage", "is_peak_showdown"):
                 # 导出时省略值为 NULL 的字段，保留巅峰对决等标记的未知状态。
                 assert meta.get(key) == game[key], (doc_id, key)
-            heroes = lineup_heroes[gid] if kind == "result" else draft_heroes[gid]
+            heroes = lineup_heroes[gid] if kind == "result" else bp_heroes[gid]
             assert sorted(meta["hero_ids"]) == sorted(heroes), doc_id
             if kind == "bp":
                 assert sorted(meta["evidence_ids"]) == sorted(evidence[gid]), doc_id
                 assert video_urls[gid].issubset(doc["sources"]), doc_id
-                assert_draft_text(db, gid, doc["text"].splitlines())
+                assert_bp_text(db, gid, doc["text"].splitlines())
             else:
                 assert_lineup_text(db, gid, doc["text"].splitlines())
 

@@ -177,13 +177,13 @@ async def probe_connection(connection: ModelConnection) -> None:
 
 
 async def answer(request: ChatRequest, connection: ModelConnection) -> ChatAnswer:
-    from .draft_agent import run_draft_agent
+    from .bp_agent import run_bp_agent
 
     try:
         with tracing_context(enabled=False):
             async with connection.client() as client:
                 model = connection.chat_model(client, max_tokens=1000)
-                return await run_draft_agent(request, model)
+                return await run_bp_agent(request, model)
     except APITimeoutError as error:
         raise CoachError(504, "模型回复超时，请稍后重试。") from error
     except APIError as error:
