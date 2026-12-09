@@ -44,6 +44,11 @@ build/
 dist/
 *.tsbuildinfo
 
-# Local datasets & generated assets
-data/
+# Published KPL dataset; raw archives and intermediate exports stay local
+/data/*
+!/data/kpl-data.sqlite3
+!/data/kpl-data.jsonl
+!/data/kpl-data.md
+
+# Generated assets
 web/public/hero-data/
