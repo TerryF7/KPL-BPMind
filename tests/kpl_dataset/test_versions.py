@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from bpmind.dataset_versions import build
+from data.kpl_dataset.snapshot.versions import build
 
 
 def test_scoped_builds_require_competition_evidence():

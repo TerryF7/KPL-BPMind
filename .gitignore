@@ -44,6 +44,13 @@ build/
 dist/
 *.tsbuildinfo
 
-# Local datasets & generated assets
-data/
+# KPL package and release files; raw archives and intermediate exports stay local
+/data/*
+!/data/__init__.py
+!/data/kpl_dataset/
+!/data/kpl-data.sqlite3
+!/data/kpl-data.jsonl
+!/data/kpl-data.md
+
+# Generated assets
 web/public/hero-data/

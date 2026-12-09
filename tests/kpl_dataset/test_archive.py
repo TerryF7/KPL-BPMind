@@ -3,7 +3,7 @@ from contextlib import closing
 
 import pytest
 
-from bpmind import dataset_archive
+from data.kpl_dataset import archive as dataset_archive
 
 
 def test_offline_revision_and_failed_refresh(tmp_path, monkeypatch):

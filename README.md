@@ -8,7 +8,17 @@
 - **系列赛与全局 BP**：支持 BO1 / BO3 / BO5 / BO7、按战队追踪的全局 BP、换边、对局回顾与 **BO7 第 7 局巅峰对决**——全英雄池解禁、双方各自直接盲选 5 名英雄并原子锁定，允许镜像重复并在揭晓后标注「镜像」，默认严格盲选隐藏已锁阵容，同时提供「显示已锁阵容」开关方便单人复盘，并支持顶部一键进入巅峰对决模拟。
 - **官方国服英雄图鉴**：一键同步国服官网英雄名单（含元流之子五形态等特殊条目）、职业分路与高清头像。
 - **本地 AI 辅助（可选）**：在独立「AI 辅助」页统一管理功能开关与模型连接（支持 OpenAI、OpenRouter 及自定义 OpenAI 兼容 API 地址），在模拟台按需开启每手 3–5 名合法英雄高亮（「推荐禁用」/「推荐选用」）、双方阵容胜率估计及可展开依据的同局聊天。手动模拟全程离线，无需 API 密钥；巅峰对决盲选数据仅留本机，不外发模型。
-- **本地 KPL 历史赛事库（可选）**：支持基于腾讯公开赛事与公告接口在本地离线构建 SQLite 与 CSV 数据集。
+- **KPL 比赛数据集**：提供逐局阵容、赛果、接口 BP 和历史核验记录，可通过腾讯公开接口增量更新 SQLite、RAG 语料和数据集介绍。
+
+## 项目结构
+
+| 目录 | 用途 |
+| --- | --- |
+| `web/` | BP 模拟器、英雄图鉴和 AI 辅助界面。`web/scripts/` 存放图鉴同步工具 |
+| `bpmind/` | 本地 AI 服务与问答命令 |
+| `data/` | 数据集工作区。根目录的 `kpl-data.sqlite3`、`kpl-data.jsonl` 和 `kpl-data.md` 分别是发布库、RAG 语料和介绍 |
+| `data/kpl_dataset/` | 数据集代码。`sources/` 读取腾讯接口，`snapshot/` 构建离线分析快照，`release/` 更新比赛发布包 |
+| `tests/app/`、`tests/kpl_dataset/` | 应用后端测试和数据集测试 |
 
 ## 快速开始
 
@@ -19,7 +29,7 @@
 先同步英雄图鉴，再安装前端依赖并启动开发服务器：
 
 ```sh
-uv run --no-project --python 3.12 scripts/sync_heroes.py
+uv run --no-project --python 3.12 web/scripts/sync_heroes.py
 cd web
 npm ci
 npm run dev
@@ -39,6 +49,16 @@ uv run uvicorn bpmind.api:app --host 127.0.0.1 --port 8000
 
 在模拟台提问「本手还能选哪些游走英雄？」，即可查看合法名单并展开本次工具查询依据。本机后端使用 Deep Agents 与 LangGraph 运行聊天 Agent，通过 LangChain 接入模型与只读候选工具；自动推荐与胜率估计在每手合并为一次结构化模型调用。
 
+### 3. 更新 KPL 比赛数据
+
+在仓库根目录运行以下命令。默认扫描 2026 年起的腾讯赛事目录与赛程，按官方小局 ID 获取尚未收录的比赛。脚本只使用赛事接口，新小局结算并公布双方阵容后入库。再次运行会重试暂缺详情的小局。
+
+```sh
+uv run --locked python -m data.kpl_dataset update
+```
+
+发布文件位于 `data/`。脚本保留已收录的比赛及其历史核验，自动更新局数、语料统计和最近一局常规禁选样例。使用 `--offline` 可从本地归档重新运行，`--archive` 可指定归档路径。
+
 ## 测试与构建
 
 前端单元测试与生产构建在 `web/` 目录下执行（构建产物输出至 `web/dist/`）：
@@ -48,13 +68,19 @@ npm test
 npm run build
 ```
 
-后端测试在仓库根目录执行（使用模拟服务商响应，不需要 API 密钥）：
+在仓库根目录运行以下命令，执行应用后端和数据集的全部 Python 测试。模型请求使用模拟响应。
 
 ```sh
 uv run --locked pytest
 ```
 
+数据集测试集中在 `tests/kpl_dataset/`。单独验收发布文件时，运行以下命令逐条对照 JSONL 与 SQLite，并核对介绍中的样例。
+
+```sh
+uv run --locked pytest -q tests/kpl_dataset/test_release.py
+```
+
 ## 数据与声明
 
-- 英雄本地资源（`web/public/hero-data/`）和历史赛事数据（`data/`）按需在本地获取，不纳入 Git；模型密钥保存在仓库外部。
+- 仓库收录 [KPL 数据集介绍](data/kpl-data.md)、[精简 SQLite](data/kpl-data.sqlite3) 和 [RAG 语料](data/kpl-data.jsonl)。原始响应、工作快照和本地生成的英雄资源保存在本机。模型密钥保存在仓库外部。
 - 王者荣耀与 KPL 相关游戏数据、英雄名称及美术素材归腾讯及相关权利方所有。BPMind 仅用于个人与团队的 BP 练习、复盘和研究。

@@ -5,8 +5,8 @@ from contextlib import closing
 
 import pytest
 
-from bpmind.dataset_matches import _SCHEMA
-from bpmind.dataset_peak import build
+from data.kpl_dataset.sources.matches import _SCHEMA
+from data.kpl_dataset.snapshot.peak import build
 
 
 def sample(db, *, rules="", bo=7, game=7, overlap=0, picks=0, bans=0, issue=None):
