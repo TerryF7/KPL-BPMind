@@ -21,6 +21,7 @@ import { BPChat } from "./BPChat";
 import { BPInsights } from "./BPInsights";
 import { useBPAnalysis } from "./useBPAnalysis";
 import { localAssistant, useAssistantSettings } from "./useAssistantSettings";
+import { useSlidingIndicator } from "./useSlidingIndicator";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
 import "./style.css";
 
@@ -57,6 +58,8 @@ function App() {
   const [persisted, setPersisted] = useState(true);
   const rules = useRef<HTMLDialogElement>(null);
   const reset = useRef<HTMLDialogElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const navGlide = useSlidingIndicator(navRef, tab, 'button[aria-current="page"]');
   const { history } = series;
   const schedule = currentTurns(series);
   const current = schedule[history.length];
@@ -321,21 +324,23 @@ function App() {
     <a className="skip" href="#content">跳至工作区</a>
     <header className="topbar"><div className="top-inner">
       <div className="brand"><img src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width="24" height="24" /><span>BPMind</span></div>
-      <nav aria-label="主导航"><button type="button" className={tab === "bp" ? "active" : ""} aria-current={tab === "bp" ? "page" : undefined} onClick={() => navigate("bp")}><LayoutDashboard size={14} aria-hidden="true" />{pageName.bp}</button>
+      <nav ref={navRef} data-glide-ready={navGlide.ready ? "true" : undefined} aria-label="主导航">
+        {navGlide.ready && <span className={`tab-glide${navGlide.animate ? " animate" : ""}`} style={navGlide.style} aria-hidden="true" />}
+        <button type="button" className={tab === "bp" ? "active" : ""} aria-current={tab === "bp" ? "page" : undefined} onClick={() => navigate("bp")}><LayoutDashboard size={14} aria-hidden="true" />{pageName.bp}</button>
         <button type="button" className={tab === "ai" ? "active" : ""} aria-current={tab === "ai" ? "page" : undefined} onClick={() => navigate("ai")}><MessagesSquare size={14} aria-hidden="true"/>{pageName.ai}</button>
         <button type="button" className={tab === "heroes" ? "active" : ""} aria-current={tab === "heroes" ? "page" : undefined} onClick={() => navigate("heroes")}><Grid2X2 size={14} aria-hidden="true"/>{pageName.heroes}</button></nav>
       <GameBadge season={catalog?.season} gameVersion={catalog?.gameVersion}/>
     </div></header>
     <main id="content" className="page-shell" tabIndex={-1}>
-      <div className="subnav"><div className="subnav-inner">
-        <h1>{pageName[tab]}</h1>
-        {tab === "bp" && <div className="page-actions">
-          {!peak && <button type="button" className="secondary-pill" onClick={startPeakSimulation}><Swords size={14} aria-hidden="true" />模拟巅峰对决</button>}
-          {series.peakOnly && !winner && <button type="button" className="secondary-pill" onClick={returnToRegular}><LayoutDashboard size={14} aria-hidden="true" />返回常规局</button>}
-          <button type="button" className="quiet" onClick={() => rules.current?.showModal()}><BookOpen size={14} aria-hidden="true" />规则说明</button>
-          <button type="button" className="quiet" disabled={!history.length && !series.games.length && !pendingLineup.length} onClick={() => { setRestartWith(null); reset.current?.showModal(); }}><RotateCcw size={14} aria-hidden="true" />重新开始</button></div>}
-      </div></div>
       <div className="workspace">
+        <div className="page-heading">
+          <h1>{pageName[tab]}</h1>
+          {tab === "bp" && <div className="page-actions">
+            {!peak && <button type="button" className="secondary-pill" onClick={startPeakSimulation}><Swords size={14} aria-hidden="true" />模拟巅峰对决</button>}
+            {series.peakOnly && !winner && <button type="button" className="secondary-pill" onClick={returnToRegular}><LayoutDashboard size={14} aria-hidden="true" />返回常规局</button>}
+            <button type="button" className="quiet" onClick={() => rules.current?.showModal()}><BookOpen size={14} aria-hidden="true" />规则说明</button>
+            <button type="button" className="quiet" disabled={!history.length && !series.games.length && !pendingLineup.length} onClick={() => { setRestartWith(null); reset.current?.showModal(); }}><RotateCcw size={14} aria-hidden="true" />重新开始</button></div>}
+        </div>
         {tab === "bp" && <SeriesControls series={series} heroes={heroes} onConfigure={configure} onChooseSide={chooseSide} onFinish={settle}/>}
         {tab === "bp" && !winner && (peak ? <PeakBoard series={series} heroes={heroes} pendingLineup={pendingLineup}
           revealLocked={peakRevealLocked} onToggleReveal={setPeakRevealLocked}
