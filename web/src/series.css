@@ -55,9 +55,9 @@
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.series-format:is(:hover, :active) {
-  background: #ebebef;
-}
+.series-format:disabled { cursor: default; }
+.series-format:disabled, .series-settings .settings-switch:has(input:disabled) { opacity: .65; }
+
 @supports (appearance: base-select) and selector(::picker(select)) {
   .branded-select,
   .branded-select::picker(select) {

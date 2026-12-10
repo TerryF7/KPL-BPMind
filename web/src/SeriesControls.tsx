@@ -73,11 +73,11 @@ export function SeriesControls({ series, heroes, onConfigure, onChooseSide, onFi
   return <section className="series-panel" aria-label="系列赛">
     <div className="series-toolbar">
       <div className="series-settings">
-        <select name="bestOf" className="series-format branded-select" aria-label="赛制" value={series.bestOf}
+        <select name="bestOf" className="series-format branded-select" aria-label="赛制" value={series.bestOf} disabled={series.peakOnly}
           onChange={event => onConfigure(Number(event.currentTarget.value) as BestOf, series.globalBP)}>
           {seriesFormats.map(format => <option key={format} value={format}>BO{format}</option>)}
         </select>
-        <SettingsSwitch label="全局 BP" checked={series.globalBP}
+        <SettingsSwitch label="全局 BP" checked={series.globalBP} disabled={series.peakOnly}
           onChange={enabled => onConfigure(series.bestOf, enabled)}/>
       </div>
       <div className="series-scoreline" role="group" aria-label="系列赛比分">
