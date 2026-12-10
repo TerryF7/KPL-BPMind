@@ -2,7 +2,6 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Ban, BookOpen, Check, ChevronLeft, ChevronRight, Grid2X2, Search, Undo2, X } from "lucide-react";
 import { snapshotDate, type Catalog, type Hero } from "./catalog";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
-import { useSlidingIndicator } from "./useSlidingIndicator";
 import type { Action } from "./bpRules";
 import type { Recommendation } from "./bpAnalysis";
 import "./bp-insights.css";
@@ -35,6 +34,7 @@ type Props = {
   browse?: boolean;
   unavailable?: (hero: Hero) => string | null;
   actionKind?: Action["kind"];
+  actionSide?: Action["side"];
   actionLabel?: string;
   turnLabel?: string;
   trayTurnLabel?: string;
@@ -53,7 +53,7 @@ function renderHeroName(name: string) {
   return <>{name.slice(0, paren)}<wbr/><span className="tile-name-suffix">{name.slice(paren)}</span></>;
 }
 
-export function HeroPool({catalog, browse = false, recommendations = [], unavailable, actionKind, actionLabel, turnLabel, trayTurnLabel, onConfirm, onUndo, selected, onSelect, multiSelect}: Props) {
+export function HeroPool({catalog, browse = false, recommendations = [], unavailable, actionKind, actionSide, actionLabel, turnLabel, trayTurnLabel, onConfirm, onUndo, selected, onSelect, multiSelect}: Props) {
   const searchId = useId();
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("全部");
@@ -64,8 +64,6 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
   const dialog = useRef<HTMLDialogElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
-  const roleFiltersRef = useRef<HTMLDivElement>(null);
-  const roleGlide = useSlidingIndicator(roleFiltersRef, role, 'button[aria-pressed="true"]');
   const pool = browse ? catalog.heroes : catalog.heroes.filter(h => !h.scopeNote);
   const term = query.normalize("NFKC").trim().toLowerCase();
   const entries = pool.map(hero => ({ hero, reason: browse ? null : unavailable?.(hero) }));
@@ -124,7 +122,7 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
       <button type="button" aria-label="下一页" disabled={page + 1 >= pages} onClick={() => changePage(page + 1, "next")}><ChevronRight size={15} aria-hidden="true"/></button>
     </div>
   </div>;
-  return <section className="panel hero-pool" data-action={browse ? undefined : actionKind} aria-label={browse ? "官方英雄图鉴" : "英雄池"}>
+  return <section className="panel hero-pool" data-action={browse ? undefined : actionKind} data-side={browse ? undefined : actionSide} aria-label={browse ? "官方英雄图鉴" : "英雄池"}>
     <header className="panel-heading">
       <h2><Grid2X2 size={18} aria-hidden="true"/>{browse ? "官方英雄图鉴" : "英雄池"}<span className="pool-count">{pool.length}</span></h2>
       {browse ? <span title={`本地采集：${snapshotDate(catalog.fetchedAt)}`}>官网图鉴 · {snapshotDate(catalog.sourceUpdatedAt || catalog.fetchedAt)}</span> :
@@ -145,8 +143,7 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
           onClick={() => { setQuery(""); changePage(0); searchBox.current?.focus(); }}><X size={14} aria-hidden="true"/></button>
       </div>
       <div className="pool-filter-row">
-        <div ref={roleFiltersRef} className="role-filters" data-glide-ready={roleGlide.ready ? "true" : undefined} role="group" aria-label="职业筛选">
-          {roleGlide.ready && <span className={`role-glide${roleGlide.animate ? " animate" : ""}`} style={roleGlide.style} aria-hidden="true" />}
+        <div className="role-filters" role="group" aria-label="职业筛选">
           {roles.map(r => <button type="button" key={r} aria-pressed={role === r}
             onClick={() => { setRole(r); changePage(0); }}>{r}</button>)}</div>
         {!browse && turnLabel && <span className="pool-turn">{turnLabel}</span>}

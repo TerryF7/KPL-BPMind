@@ -293,7 +293,7 @@ function App() {
     recommendations={bpAI && assistant.features.recommendations ? analysis.recommendations : undefined}
     unavailable={hero => peak && !peakComplete ? peakLineupConflict(pendingLineup, hero)
       : unavailableReason(series, hero) ?? (doublePick ? peakLineupConflict(selected, hero) : null)}
-    trayTurnLabel={actingTeam && `${actingTeam} · ${peak ? "盲选" : hand}`}
+    actionSide={actionSide} trayTurnLabel={actingTeam && `${actingTeam} · ${peak ? "盲选" : hand}`}
     actionKind={peak ? "pick" : current?.kind}
     actionLabel={!peak && !doublePick && current ? `确认${kindName[current.kind]}` : undefined}
     turnLabel={actingTeam && `${actingTeam}${peak ? "盲选 5 人" : doublePick ? "本轮 2 连选" : current?.kind === "ban" ? "禁用" : "选人"}`}
@@ -345,11 +345,18 @@ function App() {
             <button type="button" className="quiet" onClick={() => rules.current?.showModal()}><BookOpen size={14} aria-hidden="true" />规则说明</button>
             <button type="button" className="quiet" disabled={!history.length && !series.games.length && !pendingLineup.length} onClick={() => { setRestartWith(null); reset.current?.showModal(); }}><RotateCcw size={14} aria-hidden="true" />重新开始</button></div>}
         </div>
-        {tab === "bp" && <SeriesControls key={workspace.practice ? "practice" : "regular"} series={series} heroes={heroes} onConfigure={configure} onChooseSide={chooseSide} onFinish={settle} onCorrectWinner={correctResult}/>}
-        {tab === "bp" && !winner && (peak ? <PeakBoard series={series} heroes={heroes} pendingLineup={pendingLineup}
-          revealLocked={peakRevealLocked} onToggleReveal={setPeakRevealLocked}
-          onRemovePendingHero={removePeakHero} onReopenBlue={reopenPeakBlue}/> :
-          <BPBoard history={history} heroes={heroes} blueTeam={series.blueTeam} previews={selected}/>)}
+        {tab === "bp" && (
+          <SeriesControls key={workspace.practice ? "practice" : "regular"} series={series} heroes={heroes}
+            onConfigure={configure} onChooseSide={chooseSide} onFinish={settle} onCorrectWinner={correctResult}>
+            {peak ? (
+              <PeakBoard series={series} heroes={heroes} pendingLineup={pendingLineup}
+                revealLocked={peakRevealLocked} onToggleReveal={setPeakRevealLocked}
+                onRemovePendingHero={removePeakHero} onReopenBlue={reopenPeakBlue}/>
+            ) : (
+              <BPBoard history={history} heroes={heroes} blueTeam={series.blueTeam} previews={selected}/>
+            )}
+          </SeriesControls>
+        )}
         {tab === "heroes" && library}
         {bpAI && <BPAssistantNotice settings={assistant} onSettings={() => navigate("ai")}/>}
         <div className="bp-ai-dock" hidden={!showBPAI}>

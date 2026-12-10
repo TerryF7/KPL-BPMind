@@ -2,7 +2,7 @@ import { Ban, Shield, Swords } from "lucide-react";
 import type { Hero } from "./catalog";
 import { isHeroUsed, phaseNames, turns, type Action } from "./bpRules";
 import { Portrait } from "./HeroPool";
-import { peakLineupConflict, teamOnSide, type Team } from "./series";
+import { getScore, peakLineupConflict, teamOnSide, type Series, type Team } from "./series";
 
 type Side = Action["side"];
 type Kind = Action["kind"];
@@ -29,6 +29,22 @@ function TeamIdentity({ side, team }: { side: Side; team: Team }) {
     <span className="board-emblem" aria-hidden="true"><Shield size={20} /></span>
     <strong>{sideNames[side]} · {team} 队</strong>
   </div>;
+}
+
+export function ScoreHeader({ series }: { series: Series }) {
+  const blue = series.blueTeam;
+  const red = teamOnSide(blue, "red");
+  const score = getScore(series);
+  return <header className="broadcast-head">
+    <TeamIdentity side="blue" team={blue} />
+    <div className="board-score" role="status" aria-label="系列赛比分" aria-atomic="true">
+      <span className="visually-hidden">蓝方 {blue} 队 {score[blue]} 比 {score[red]} 红方 {red} 队</span>
+      <span aria-hidden="true">{score[blue]}</span>
+      <span className="score-colon" aria-hidden="true">:</span>
+      <span aria-hidden="true">{score[red]}</span>
+    </div>
+    <TeamIdentity side="red" team={red} />
+  </header>;
 }
 
 function Slots({ side, kind, history, heroes, previews, consecutive, recap }: Pick<BoardProps, "history" | "heroes"> & {
@@ -92,26 +108,10 @@ export function BPBoard({ history, heroes, blueTeam, previews = [], recapGame }:
       validPreviews.push(candidate);
     }
   }
-  const currentNumber = Math.min(history.length + 1, turns.length);
   return <section className="broadcast-board" aria-label={recap ? `第 ${recapGame} 局 BP 回顾` : "BP 对阵栏"}>
-    {!recap && <header className="broadcast-head">
-      <TeamIdentity side="blue" team={blueTeam} />
-      <div className="board-center" data-side={current?.side} data-kind={current?.kind} aria-live="polite" aria-atomic="true">
-        <strong>{current ? `${sideNames[current.side]} · ${phaseNames[current.phase]}` : "BP 已完成"}</strong>
-        <div className="board-turn-meta">
-          <small>{current
-            ? consecutive === 2
-              ? `第 ${String(currentNumber).padStart(2, "0")}–${String(currentNumber + 1).padStart(2, "0")} / ${turns.length} 手`
-              : `第 ${String(currentNumber).padStart(2, "0")} / ${turns.length} 手`
-            : `${turns.length} / ${turns.length} 手`}</small>
-          {consecutive === 2 && current ? <span className={`board-next-cue ${current.kind}`}>本轮 2 连选</span>
-            : upcoming ? <span className={`board-next-cue ${upcoming.kind}`}>
-                下一手 {sideNames[upcoming.side]}{actionWord[upcoming.kind]}
-              </span> : current ? <span className="board-next-cue final">本局最后一手</span> : null}
-        </div>
-      </div>
-      <TeamIdentity side="red" team={teamOnSide(blueTeam, "red")} />
-    </header>}
+    {!recap && <span className="visually-hidden" role="status">{current
+      ? `第 ${history.length + 1} 手，${sideNames[current.side]}，${phaseNames[current.phase]}`
+      : "BP 已完成"}</span>}
     <div className="board-wings">
       {sides.map(side => <section key={side} className={`board-wing ${side}`} aria-label={`${sideNames[side]}禁选`}>
         {recap && <TeamIdentity side={side} team={teamOnSide(blueTeam, side)} />}
@@ -127,9 +127,9 @@ export function BPBoard({ history, heroes, blueTeam, previews = [], recapGame }:
         const completed = history.filter(a => a.phase === phase).length;
         const active = current?.phase === phase;
         const nextPhase = !active && upcoming?.phase === phase;
-        return <li key={name} className={`order-phase ${kind}${active ? " active" : ""}${nextPhase ? " next-phase" : ""}`}>
+        return <li key={name} className={`order-phase${active ? " active" : ""}${nextPhase ? " next-phase" : ""}`}>
           <div className="order-title">
-            <strong><span className={`order-kind-dot ${kind}`} aria-hidden="true" />{name}</strong>
+            <strong>{kind === "ban" ? <Ban size={13} aria-hidden="true" /> : <Swords size={13} aria-hidden="true" />}{name}</strong>
             <span>{completed} / {steps.length}</span>
           </div>
           <div className="order-sides">{steps.map(step => {
@@ -138,7 +138,7 @@ export function BPBoard({ history, heroes, blueTeam, previews = [], recapGame }:
             const isNext = step.index === history.length + 1;
             const stepTitle = `${isCurrent ? "当前手：" : isNext ? "下一手：" : ""}${sideNames[step.side]}${actionWord[step.kind]}`;
             return <span key={step.index}
-              className={`order-step ${step.side} ${step.kind}${played ? " played" : ""}${isCurrent ? " current" : ""}${isNext ? " up-next" : ""}`}
+              className={`order-step ${step.side}${played ? " played" : ""}${isCurrent ? " current" : ""}${isNext ? " up-next" : ""}`}
               aria-current={isCurrent ? "step" : undefined} title={stepTitle}>
               {sideNames[step.side][0]}</span>;
           })}</div>

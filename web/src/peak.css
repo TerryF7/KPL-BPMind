@@ -74,14 +74,7 @@
 .peak-lineup {
   min-width: 0;
   padding: 16px 24px 18px;
-  --team-ink: var(--blue);
-  --team-line: rgba(0, 102, 204, 0.36);
   background: var(--canvas);
-}
-
-.peak-lineup.red {
-  --team-ink: var(--red);
-  --team-line: rgba(201, 42, 53, 0.36);
 }
 
 .peak-lineup.state-waiting {
@@ -140,14 +133,6 @@
   direction: ltr;
 }
 
-.peak-board .peak-lineup .pick-slot.on-clock {
-  border-color: var(--pick);
-  outline: 2px solid var(--pick);
-  outline-offset: -2px;
-  background: var(--pick-tint);
-  color: var(--pick);
-}
-
 .peak-lineup .pick-slot.filled::after {
   content: "";
   position: absolute;
@@ -157,8 +142,8 @@
 }
 
 .peak-board .peak-lineup .pick-slot.mirrored {
-  border-color: var(--primary);
-  outline: 2px solid var(--primary);
+  border-color: var(--muted);
+  outline: 2px solid var(--muted);
   outline-offset: -2px;
 }
 
@@ -214,7 +199,7 @@
   z-index: 2;
   padding: 2px 5px;
   border-radius: var(--radius-xs);
-  background: var(--primary);
+  background: var(--muted);
   color: #ffffff;
   font-size: 10px;
   font-weight: 600;
