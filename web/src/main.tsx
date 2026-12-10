@@ -261,7 +261,6 @@ function App() {
   useEffect(() => {
     const restorePage = () => {
       if (location.hash === "#content") return;
-      setSelectedIds([]);
       setTab(currentPage());
     };
     window.addEventListener("popstate", restorePage);
@@ -269,7 +268,6 @@ function App() {
   }, []);
 
   function navigate(next: typeof tab) {
-    setSelectedIds([]);
     if (tab !== next) window.history.pushState(null, "", "#" + next);
     setTab(next);
   }
@@ -287,18 +285,18 @@ function App() {
     (assistant.features.recommendations || assistant.features.winEstimate);
   const showBPAI = showInsights || chatOpen;
 
+  const actionSide = peak ? peakActiveSide ?? undefined : current?.side;
+  const actingTeam = actionSide && `${sideName[actionSide]} · ${teamOnSide(series.blueTeam, actionSide)} 队`;
+  const hand = doublePick ? `第 ${history.length + 1}–${history.length + 2} 手` : `第 ${history.length + 1} 手`;
   const library = catalog ? <HeroPool key={`${tab}-${series.games.length}-${series.peakOnly ? "peak" : "std"}-${peak ? (peakActiveSide ?? "done") : ""}`} catalog={catalog} browse={tab === "heroes"}
     selected={doublePick ? null : (selected[0] ?? null)} onSelect={hero => { setSelectedIds(hero ? [hero.id] : []); setError(""); }}
     recommendations={bpAI && assistant.features.recommendations ? analysis.recommendations : undefined}
     unavailable={hero => peak && !peakComplete ? peakLineupConflict(pendingLineup, hero)
       : unavailableReason(series, hero) ?? (doublePick ? peakLineupConflict(selected, hero) : null)}
+    trayTurnLabel={actingTeam && `${actingTeam} · ${peak ? "盲选" : hand}`}
     actionKind={peak ? "pick" : current?.kind}
     actionLabel={!peak && !doublePick && current ? `确认${kindName[current.kind]}` : undefined}
-    turnLabel={peak && peakActiveSide
-      ? `${sideName[peakActiveSide]} · ${teamOnSide(series.blueTeam, peakActiveSide)} 队盲选 5 人`
-      : doublePick && current
-        ? `${sideName[current.side]} · ${teamOnSide(series.blueTeam, current.side)} 队本轮 2 连选`
-        : current && `${sideName[current.side]} · ${teamOnSide(series.blueTeam, current.side)} 队${current.kind === "ban" ? "禁用" : "选人"}`}
+    turnLabel={actingTeam && `${actingTeam}${peak ? "盲选 5 人" : doublePick ? "本轮 2 连选" : current?.kind === "ban" ? "禁用" : "选人"}`}
     multiSelect={peak && peakActiveSide ? {
       picked: pendingLineup,
       max: peakLineupSize,

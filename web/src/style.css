@@ -758,6 +758,7 @@ details:not([open])::details-content { block-size: 0; }
 .selection-summary strong, .selection-summary small { display: block; }
 .selection-summary strong { color: var(--ink); font-weight: 600; font-size: 14px; }
 .selection-summary small { font-size: 12px; margin-top: 2px; color: var(--muted); letter-spacing: -0.12px; }
+.selection-summary .tray-turn { margin: 0 0 2px; font-size: 11px; font-weight: 600; }
 .selection-tray .primary { flex: none; }
 .hero-pool[data-action="ban"] .selection-tray .primary:enabled { background: var(--ban); color: #ffffff; }
 .hero-pool[data-action="ban"] .selection-tray .primary:hover:enabled { background: var(--ban-hover); }

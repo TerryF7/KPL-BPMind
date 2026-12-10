@@ -37,6 +37,7 @@ type Props = {
   actionKind?: Action["kind"];
   actionLabel?: string;
   turnLabel?: string;
+  trayTurnLabel?: string;
   onConfirm?: (hero: Hero) => void;
   onUndo?: () => void;
   selected?: Hero | null;
@@ -52,7 +53,7 @@ function renderHeroName(name: string) {
   return <>{name.slice(0, paren)}<wbr/><span className="tile-name-suffix">{name.slice(paren)}</span></>;
 }
 
-export function HeroPool({catalog, browse = false, recommendations = [], unavailable, actionKind, actionLabel, turnLabel, onConfirm, onUndo, selected, onSelect, multiSelect}: Props) {
+export function HeroPool({catalog, browse = false, recommendations = [], unavailable, actionKind, actionLabel, turnLabel, trayTurnLabel, onConfirm, onUndo, selected, onSelect, multiSelect}: Props) {
   const searchId = useId();
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("全部");
@@ -82,14 +83,15 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
   const pickedOrder = multiSelect ? new Map(multiSelect.picked.map((hero, index) => [hero.id, index + 1])) : null;
   const minRequired = multiSelect ? (multiSelect.min ?? multiSelect.max) : 0;
   const multiFull = !!multiSelect && multiSelect.picked.length >= multiSelect.max;
-  const selectedIndex = !multiSelect && selected ? ordered.findIndex(({ hero, reason }) => hero.id === selected.id && !reason) : -1;
-  const page = Math.min(Math.floor((selectedIndex >= 0 ? selectedIndex : pageOffset) / pageSize), pages - 1);
+  const page = Math.min(Math.floor(pageOffset / pageSize), pages - 1);
   const start = page * pageSize;
   const slice = ordered.slice(start, start + pageSize);
-  const choice = ordered[selectedIndex]?.hero;
-  const choiceSuggestion = choice && suggestions.get(choice.id);
+  const choice = canAct && !multiSelect && selected
+    ? entries.find(({ hero, reason }) => hero.id === selected.id && !reason)?.hero : undefined;
+  const picked = multiSelect ? multiSelect.picked : choice ? [choice] : [];
+  const single = picked.length === 1 && (!multiSelect || minRequired < multiSelect.max) ? picked[0] : undefined;
+  const singleSuggestion = single && suggestions.get(single.id);
   const recommendActionText = actionKind === "ban" ? "推荐禁用" : "推荐选用";
-
 
   useLayoutEffect(() => {
     const element = grid.current;
@@ -108,7 +110,6 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
   function changePage(n: number, dir?: "next" | "prev") {
     setPageOffset(n * pageSize);
     setPageTurn(dir ? prev => ({ dir, step: (prev?.step ?? 0) + 1 }) : null);
-    if (!multiSelect) onSelect?.(null);
   }
   const pageAnim = pageTurn ? `${pageTurn.dir}-${pageTurn.step % 2}` : undefined;
   function confirm() {
@@ -186,39 +187,33 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
     </div> : <div className="no-matches"><Search size={22} aria-hidden="true"/><strong>没有匹配的英雄</strong><button type="button" className="text-button"
       onClick={() => { setRole("全部"); setQuery(""); changePage(0); searchBox.current?.focus(); }}>清除筛选</button></div>}
     {browse && pagination}
-    {!browse && (multiSelect ? <div className={`selection-tray${multiSelect.picked.length > 0 ? " has-choice" : ""}`}>
-      <div className="selection-summary" aria-live="polite">
-        {multiSelect.picked.length === 1 && minRequired < multiSelect.max ? (() => {
-          const single = multiSelect.picked[0];
-          const singleSuggestion = suggestions.get(single.id);
-          return <><Portrait hero={single} eager/><div>
+    {!browse && <div className={`selection-tray${picked.length ? " has-choice" : ""}`}>
+      <div className="selection-summary" aria-live="polite" aria-atomic="true">
+        {single ? <Portrait hero={single} eager/> : picked.length > 0 ? <div className="peak-tray-avatars" aria-hidden="true">
+          {picked.map(hero => <Portrait key={hero.id} hero={hero} eager/>)}
+        </div> : <span className="selection-icon" aria-hidden="true"><Grid2X2 size={18}/></span>}
+        <div>
+          {trayTurnLabel && <small className="tray-turn">{trayTurnLabel}</small>}
+          {single ? <>
             <strong>{single.name}</strong>
-            <small>{singleSuggestion ? `${recommendActionText} · ${singleSuggestion.reason}（可再点 1 名连选）` : `${single.roles.join(" / ")}（可再点 1 名连选，或直接确认）`}</small>
-          </div></>;
-        })() : multiSelect.picked.length > 0 ? <>
-          <div className="peak-tray-avatars" aria-hidden="true">
-            {multiSelect.picked.map(hero => <Portrait key={hero.id} hero={hero} eager/>)}
-          </div>
-          <div>
-            <strong>{multiSelect.sideLabel} · 已选 {multiSelect.picked.length} / {multiSelect.max} 名</strong>
-            <small>{multiSelect.picked.map(h => h.name).join("、")}{multiSelect.picked.length < minRequired ? `（还需 ${minRequired - multiSelect.picked.length} 名）` : "（可点击确认）"}</small>
-          </div>
-        </> : <>
-          <span className="selection-icon" aria-hidden="true"><Grid2X2 size={18}/></span>
-          <span>{multiSelect.emptyPrompt ?? `请为${multiSelect.sideLabel}直接点选 ${multiSelect.max} 名英雄（允许与对方重复）`}</span>
-        </>}
+            <small>{singleSuggestion ? `${recommendActionText} · ${singleSuggestion.reason}` : single.roles.join(" / ")}
+              {multiSelect && "（可再点 1 名连选，或直接确认）"}</small>
+          </> : multiSelect && picked.length > 0 ? <>
+            <strong>已选 {picked.length} / {multiSelect.max} 名</strong>
+            <small>{picked.map(h => h.name).join("、")}{picked.length < minRequired && `（还需 ${minRequired - picked.length} 名）`}</small>
+          </> : <span>{multiSelect ? multiSelect.emptyPrompt ?? `请选择 ${multiSelect.max} 名英雄（允许与对方重复）`
+            : actionLabel ? "请选择本手英雄" : "本局 BP 已完成"}</span>}
+        </div>
       </div>
-      <div className="selection-tray-actions">
-        {multiSelect.picked.length > 0 && <button type="button" className="text-button" onClick={multiSelect.onClear}>清空</button>}
-        <button type="button" className="primary" disabled={multiSelect.picked.length < minRequired} onClick={multiSelect.onConfirmLineup}>
-          {multiSelect.confirmLabel}<ArrowRight size={15} aria-hidden="true"/>
+      {canAct && <div className="selection-tray-actions">
+        {picked.length > 0 && <button type="button" className="text-button"
+          onClick={multiSelect ? multiSelect.onClear : () => onSelect?.(null)}>{multiSelect ? "清空" : "取消选择"}</button>}
+        <button type="button" className="primary" disabled={multiSelect ? picked.length < minRequired : !choice}
+          onClick={multiSelect ? multiSelect.onConfirmLineup : confirm}>
+          {multiSelect ? multiSelect.confirmLabel : actionLabel}<ArrowRight size={15} aria-hidden="true"/>
         </button>
-      </div>
-    </div> : <div className={`selection-tray${choice ? " has-choice" : ""}`}>
-      <div className="selection-summary" aria-live="polite">{choice ? <><Portrait hero={choice} eager/><div><strong>{choice.name}</strong><small>{choiceSuggestion ? `${recommendActionText} · ${choiceSuggestion.reason}` : choice.roles.join(" / ")}</small></div></>
-        : <><span className="selection-icon" aria-hidden="true"><Grid2X2 size={18}/></span><span>{actionLabel ? "请选择本手英雄" : "本局 BP 已完成"}</span></>}</div>
-      {actionLabel && <button type="button" className="primary" disabled={!choice} onClick={confirm}>{actionLabel}<ArrowRight size={15} aria-hidden="true"/></button>}
-    </div>)}
+      </div>}
+    </div>}
     </div>
     <dialog className="hero-dialog" ref={dialog} aria-labelledby="detail-name" onClose={() => setDetail(null)} {...lightDismissProps} {...lightDismissHandlers()}>
       {detail && <div className="dialog-body"><div className="dialog-head"><span className="detail-eyebrow"><BookOpen size={14} aria-hidden="true"/>英雄资料</span>
