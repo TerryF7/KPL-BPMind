@@ -51,6 +51,6 @@ export function BPAssistantNotice({ settings, onSettings }: { settings: Assistan
       <Settings2 size={15} aria-hidden="true"/>
       <span>{settings.statusError || "AI 辅助已开启，使用前请先连接模型。"}</span>
     </p>
-    <button type="button" className="quiet" onClick={onSettings}>前往设置</button>
+    <button type="button" className="secondary-pill" onClick={onSettings}>前往设置</button>
   </section>;
 }

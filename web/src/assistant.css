@@ -17,7 +17,7 @@
 .ai-section .settings-switch { justify-content: space-between; }
 .ai-workspace .settings-switch {
   min-height: 52px; gap: 16px; padding: 2px 16px;
-  border-radius: 12px; background: var(--parchment); border-color: var(--hairline-soft);
+  border-radius: 14px; background: var(--parchment); border-color: var(--hairline-soft);
 }
 .settings-switch-copy {
   display: grid; gap: 3px; min-width: 0;
@@ -115,12 +115,15 @@
 
 .ai-compose {
   display: flex; gap: 8px; align-items: center; min-height: 44px;
-  border: 1px solid #d2d2d7; border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-pill);
   padding: 4px 5px 4px 16px;
-  margin-top: auto; background: var(--canvas);
+  margin-top: auto; background: var(--pearl);
 }
-.ai-compose:hover:not(:has(input:disabled)) { border-color: #a6a6ae; }
-.ai-compose:focus-within { outline: 2px solid var(--primary-focus); outline-offset: 1px; border-color: var(--primary-focus); }
+.ai-compose:hover:not(:has(input:disabled)) { border-color: rgba(15, 23, 42, 0.22); background: var(--canvas); }
+.ai-compose:focus-within {
+  outline: 2px solid var(--primary-focus); outline-offset: 1px;
+  border-color: var(--primary-focus); background: var(--canvas);
+}
 .ai-compose input {
   width: 100%; min-width: 0; background: transparent; border: 0; padding: 0;
   font: inherit; font-size: 14px; color: var(--ink);
@@ -129,13 +132,26 @@
 .ai-compose input:focus-visible { outline: none; }
 .ai-compose button {
   display: grid; place-items: center; width: 34px; height: 34px; flex: none;
-  background: var(--primary); color: #ffffff; border: 0; border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: #ffffff; border: 0; border-radius: var(--radius-pill);
 }
 .ai-compose button:hover:enabled { background: var(--primary-hover); }
 .ai-compose button:disabled { color: var(--ink-48); background: var(--parchment); }
 @media (prefers-reduced-motion: no-preference) {
-  .ai-compose button:enabled { transition: scale 120ms ease-out; }
-  .ai-compose button:enabled:active { scale: .95; transition-duration: 50ms; }
+  .ai-compose,
+  .model-settings input,
+  .model-settings select,
+  .model-secret-field {
+    transition: background-color 160ms var(--ease-apple), border-color 160ms var(--ease-apple);
+  }
+  .ai-compose button:enabled {
+    transition: scale 280ms var(--spring-snappy), background-color 160ms var(--ease-apple);
+  }
+  .ai-compose button:enabled:active {
+    scale: .92;
+    transition-duration: 70ms;
+    transition-timing-function: ease-out;
+  }
 }
 @media (min-width: 820px) {
   .ai-workspace { grid-template-columns: minmax(280px, 1fr) minmax(0, 1.15fr); }
@@ -186,17 +202,18 @@
 .model-field-head .model-reset-url { min-height: 22px; padding: 2px 8px; margin-block: -2px; font-size: 12px; line-height: 1.3; }
 .model-settings input, .model-settings select {
   width: 100%; min-width: 0; min-height: 42px; padding: 8px 14px;
-  border: 1px solid #d2d2d7; border-radius: var(--radius-md);
-  background: var(--canvas); color: var(--ink);
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-md);
+  background: var(--pearl); color: var(--ink);
   font-family: inherit; font-size: 14px; font-weight: 400; line-height: 1.4;
 }
 .model-settings input::placeholder { color: var(--ink-48); }
 .model-settings input:hover:not(:disabled),
-.model-settings select:hover:not(:disabled) { border-color: #a6a6ae; }
+.model-settings select:hover:not(:disabled) { border-color: rgba(15, 23, 42, 0.22); background: var(--canvas); }
 .model-settings input:focus-visible,
 .model-settings select:focus-visible,
 .model-secret-field:has(input:focus-visible) {
-  outline: 2px solid var(--primary-focus); outline-offset: 1px; border-color: var(--primary-focus);
+  outline: 2px solid var(--primary-focus); outline-offset: 1px;
+  border-color: var(--primary-focus); background: var(--canvas);
 }
 .model-settings input:is(:user-invalid, [aria-invalid="true"]),
 .model-secret-field:has(input:user-invalid) { border-color: var(--ban); }
@@ -204,9 +221,9 @@
 
 .model-secret-field {
   position: relative; display: flex; align-items: center; min-width: 0; min-height: 42px;
-  border: 1px solid #d2d2d7; border-radius: var(--radius-md); background: var(--canvas);
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); background: var(--pearl);
 }
-.model-secret-field:hover:not(:has(input:disabled)) { border-color: #a6a6ae; }
+.model-secret-field:hover:not(:has(input:disabled)) { border-color: rgba(15, 23, 42, 0.22); background: var(--canvas); }
 .model-secret-field:has(input:disabled) { opacity: .68; }
 .model-settings .model-api-key {
   width: 100%; min-width: 0; min-height: 40px; padding: 7px 36px 7px 14px;
@@ -245,10 +262,10 @@
 .model-actions .primary { min-height: 40px; padding-inline: 22px; border-radius: var(--radius-pill); font-size: 14px; }
 .model-actions .model-disconnect {
   min-height: 40px; padding-inline: 16px;
-  border-radius: var(--radius-pill); font-size: 13px; font-weight: 600;
+  border-radius: var(--radius-pill); font-size: 13px; font-weight: 400;
 }
 .model-actions .model-disconnect:enabled {
-  border: 1px solid var(--ban-border); background: var(--ban-tint); color: var(--ban);
+  border: 1px solid var(--ban); background: transparent; color: var(--ban);
 }
 .model-actions .model-disconnect:hover:enabled {
   border-color: var(--ban); background: var(--ban); color: #ffffff; text-decoration: none;

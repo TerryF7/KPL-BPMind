@@ -38,7 +38,8 @@ export function ModelSettings({ active, connection, onChange }: {
   const [error, setError] = useState("");
   const [urlTouched, setUrlTouched] = useState(false);
   const urlInvalid = urlTouched && !normalizedBaseUrl;
-  const activeError = error || (restoreError && restoreError.id === restoreId ? restoreError.text : "");
+  const urlFormatError = urlInvalid ? "请填写有效的 API 地址（以 http:// 或 https:// 开头，不含空格或查询参数）。" : "";
+  const activeError = error || urlFormatError || (restoreError && restoreError.id === restoreId ? restoreError.text : "");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
