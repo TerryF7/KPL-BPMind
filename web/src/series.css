@@ -351,7 +351,8 @@
   display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px;
   margin: 0; padding: 10px 24px; list-style: none; border-top: 1px solid var(--hairline);
 }
-.series-results > li { max-width: 100%; }
+.series-results > li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; max-width: 100%; }
+.series-results details[open] { width: 100%; }
 .series-results > li:has(details[open]) { flex: 1 0 100%; }
 .series-results summary {
   display: inline-flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%;

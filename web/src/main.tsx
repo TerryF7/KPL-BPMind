@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { phaseNames, turns } from "./bpRules";
 import {
-  consecutiveTurnCount, currentTurns, finishGame, isPeak, newPeakSeries, newSeries, peakLineupConflict, peakLineupSize,
+  consecutiveTurnCount, correctLastWinner, currentTurns, finishGame, isPeak, newPeakSeries, newSeries, peakLineupConflict, peakLineupSize,
   recordHero, recordHeroes, recordPeakLineup, restoreSeries, seriesWinner, teamOnSide, unavailableReason,
   type BestOf, type Series, type Side, type Team,
 } from "./series";
@@ -203,6 +203,16 @@ function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "无法确认本局胜方。"); }
   }
 
+  function correctResult(team: Team) {
+    const next = correctLastWinner(series, team);
+    if (isPeak(next) !== peak || seriesWinner(next) !== winner) {
+      setPendingLineup([]);
+      setPeakRevealLocked(false);
+      clearSelection();
+    }
+    setSeries(next);
+  }
+
   function toggleBPHero(hero: Hero) {
     setError("");
     if (selected.some(item => item.id === hero.id)) {
@@ -337,7 +347,7 @@ function App() {
             <button type="button" className="quiet" onClick={() => rules.current?.showModal()}><BookOpen size={14} aria-hidden="true" />规则说明</button>
             <button type="button" className="quiet" disabled={!history.length && !series.games.length && !pendingLineup.length} onClick={() => { setRestartWith(null); reset.current?.showModal(); }}><RotateCcw size={14} aria-hidden="true" />重新开始</button></div>}
         </div>
-        {tab === "bp" && <SeriesControls key={workspace.practice ? "practice" : "regular"} series={series} heroes={heroes} onConfigure={configure} onChooseSide={chooseSide} onFinish={settle}/>}
+        {tab === "bp" && <SeriesControls key={workspace.practice ? "practice" : "regular"} series={series} heroes={heroes} onConfigure={configure} onChooseSide={chooseSide} onFinish={settle} onCorrectWinner={correctResult}/>}
         {tab === "bp" && !winner && (peak ? <PeakBoard series={series} heroes={heroes} pendingLineup={pendingLineup}
           revealLocked={peakRevealLocked} onToggleReveal={setPeakRevealLocked}
           onRemovePendingHero={removePeakHero} onReopenBlue={reopenPeakBlue}/> :

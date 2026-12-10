@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  canChooseNextSide, consecutiveTurnCount, currentTurns, finishGame, getScore, isPeak, newPeakSeries, newSeries,
+  canChooseNextSide, consecutiveTurnCount, correctLastWinner, currentTurns, finishGame, getScore, isPeak, newPeakSeries, newSeries,
   peakLineupConflict, recordHero, recordHeroes, recordPeakLineup, restoreSeries, seriesFormats, seriesGameNumber,
   seriesWinner, unavailableReason, type BestOf, type Series, type Team,
 } from "../src/series.ts";
@@ -111,6 +111,42 @@ for (const bestOf of seriesFormats) {
     }
   });
 }
+
+test("correcting the last result preserves both teams' BP and never changes a game in progress", () => {
+  const initial = newSeries(3, true);
+  assert.throws(() => correctLastWinner(initial, "B"), /尚无/);
+  const tied = splitGames(initial, 2);
+  const next: Series = { ...tied, blueTeam: "B" };
+  assert.equal(correctLastWinner(next, "B"), next);
+  assert.throws(() => correctLastWinner(next, "C" as Team), /获胜队伍/);
+  assert.throws(() => correctLastWinner(recordHero(next, hero(8000)), "A"), /下一局已开始/);
+  const finished = correctLastWinner(next, "A");
+  assert.deepEqual(getScore(finished), { A: 2, B: 0 });
+  assert.equal(seriesWinner(finished), "A");
+  assert.equal(finished.blueTeam, tied.games[1].blueTeam);
+  assert.equal(finished.games[0], tied.games[0]);
+  assert.equal(finished.games[1].history, tied.games[1].history);
+  assert.equal(tied.games[1].winner, "B");
+  assert.deepEqual(restoreSeries(JSON.parse(JSON.stringify(finished))), finished);
+});
+
+test("correcting game six can reopen a BO7 into its blind decider", () => {
+  const tie = splitGames(newSeries(7, true), 6);
+  const closed = correctLastWinner(tie, "A");
+  assert.equal(seriesWinner(closed), "A");
+  const reopened = correctLastWinner(closed, "B");
+  assert.deepEqual(reopened, tie);
+  assert.equal(isPeak(reopened), true);
+  assert.equal(currentTurns(reopened).length, 10);
+  assert.deepEqual(restoreSeries(reopened), reopened);
+
+  const peak = finishGame(fillGame(newPeakSeries("B")), "A");
+  const corrected = correctLastWinner(peak, "B");
+  assert.deepEqual(getScore(corrected), { A: 3, B: 4 });
+  assert.equal(seriesWinner(corrected), "B");
+  assert.equal(corrected.games[0].history, peak.games[0].history);
+  assert.deepEqual(restoreSeries(corrected), corrected);
+});
 
 test("only global BO7 at 3–3 enters a blind-pick decider with mirror picks", () => {
   for (const bestOf of seriesFormats) {

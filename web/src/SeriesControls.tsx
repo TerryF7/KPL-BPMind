@@ -5,7 +5,7 @@ import { BPBoard } from "./BPBoard";
 import { SettingsSwitch } from "./SettingsSwitch";
 import { PeakBoard } from "./PeakBoard";
 import {
-  currentTurns, getScore, isPeak, seriesFormats, seriesGameNumber, seriesWinner, teamOnSide, type BestOf, type Series, type Team,
+  currentTurns, getScore, isPeak, otherTeam, seriesFormats, seriesGameNumber, seriesWinner, teamOnSide, type BestOf, type Series, type Team,
 } from "./series";
 import "./series.css";
 
@@ -15,13 +15,22 @@ type Props = {
   onConfigure: (bestOf: BestOf, globalBP: boolean) => void;
   onChooseSide: (blueTeam: Team) => void;
   onFinish: (winner: Team) => void;
+  onCorrectWinner: (winner: Team) => void;
 };
 
 const teams: readonly Team[] = ["A", "B"];
 
-function GameResults({ games, peakOnly, heroes }: Pick<Series, "games" | "peakOnly"> & Pick<Props, "heroes">) {
+type ResultsProps = Pick<Series, "games" | "peakOnly"> & Pick<Props, "heroes"> & {
+  onCorrectWinner?: Props["onCorrectWinner"];
+};
+
+function GameResults({ games, peakOnly, heroes, onCorrectWinner }: ResultsProps) {
+  const correction = useRef<HTMLDialogElement>(null);
+  const last = games[games.length - 1];
+  const lastGameNo = peakOnly ? 7 : games.length;
+  const correctedWinner = otherTeam(last.winner);
   const cumulative = peakOnly ? { A: 3, B: 3 } : { A: 0, B: 0 };
-  return <ul className="series-results" role="list" aria-label="已结束的小局">
+  return <><ul className="series-results" role="list" aria-label="已结束的小局">
     {games.map((game, index) => {
       cumulative[game.winner] += 1;
       const gameNo = peakOnly ? 7 : index + 1;
@@ -38,12 +47,30 @@ function GameResults({ games, peakOnly, heroes }: Pick<Series, "games" | "peakOn
           {peak ? <PeakBoard series={game} heroes={heroes} recap/> :
             <BPBoard history={game.history} heroes={heroes} blueTeam={game.blueTeam} recapGame={gameNo}/>}
         </div>
-      </details></li>;
+      </details>
+        {index === games.length - 1 && onCorrectWinner &&
+          <button type="button" className="text-button" aria-haspopup="dialog" aria-label={`更正第 ${gameNo} 局胜方`}
+            onClick={() => correction.current?.showModal()}>更正胜方</button>}
+      </li>;
     })}
-  </ul>;
+  </ul>
+    {onCorrectWinner && <dialog ref={correction} aria-labelledby="correction-title" aria-describedby="correction-description">
+      <div className="dialog-body">
+        <h2 id="correction-title">更正第 {lastGameNo} 局胜方</h2>
+        <p id="correction-description">当前登记为 {last.winner} 队获胜，是否改为 {correctedWinner} 队获胜？</p>
+        <div className="dialog-actions">
+          <button type="button" className="quiet" autoFocus onClick={() => correction.current?.close()}>取消</button>
+          <button type="button" className="primary" onClick={() => {
+            correction.current?.close();
+            onCorrectWinner(correctedWinner);
+          }}>改为 {correctedWinner} 队获胜</button>
+        </div>
+      </div>
+    </dialog>}
+  </>;
 }
 
-export function SeriesControls({ series, heroes, onConfigure, onChooseSide, onFinish }: Props) {
+export function SeriesControls({ series, heroes, onConfigure, onChooseSide, onFinish, onCorrectWinner }: Props) {
   const sideDialog = useRef<HTMLDialogElement>(null);
   const sideButton = useRef<HTMLButtonElement>(null);
   const [pendingBlueTeam, setPendingBlueTeam] = useState<Team | null>(null);
@@ -54,17 +81,25 @@ export function SeriesControls({ series, heroes, onConfigure, onChooseSide, onFi
   const awaitingResult = !winner && series.history.length === currentTurns(series).length;
   const gameNumber = seriesGameNumber(series);
   const canChooseSide = !winner && series.history.length === 0;
-  const previousGameNumber = useRef(gameNumber);
+  const completedGames = series.games.length;
+  const previousRound = useRef({ completedGames, winner, peakOnly: series.peakOnly });
   const previewBlueTeam = pendingBlueTeam ?? series.blueTeam;
 
+  function openSideDialog() {
+    setPendingBlueTeam(null);
+    sideDialog.current?.showModal();
+  }
+
   useEffect(() => {
-    const advanced = gameNumber === previousGameNumber.current + 1;
-    previousGameNumber.current = gameNumber;
-    if (advanced && canChooseSide) {
+    const previous = previousRound.current;
+    const advanced = completedGames === previous.completedGames + 1;
+    const reopened = previous.winner && !winner && completedGames === previous.completedGames;
+    previousRound.current = { completedGames, winner, peakOnly: series.peakOnly };
+    if (previous.peakOnly === series.peakOnly && (advanced || reopened) && canChooseSide) {
       sideButton.current?.focus({ preventScroll: true });
-      sideDialog.current?.showModal();
+      openSideDialog();
     }
-  }, [canChooseSide, gameNumber]);
+  }, [canChooseSide, completedGames, series.peakOnly, winner]);
 
   function confirmSide() {
     onChooseSide(previewBlueTeam);
@@ -132,6 +167,7 @@ export function SeriesControls({ series, heroes, onConfigure, onChooseSide, onFi
       <div className="series-winner-options">{teams.map(team => <button type="button" key={team}
         className={series.blueTeam === team ? "blue" : "red"} onClick={() => onFinish(team)}>{team} 队获胜</button>)}</div>
     </div>}
-    {series.games.length > 0 && <GameResults games={series.games} peakOnly={series.peakOnly} heroes={heroes}/>}
+    {series.games.length > 0 && <GameResults games={series.games} peakOnly={series.peakOnly} heroes={heroes}
+      onCorrectWinner={series.history.length === 0 ? onCorrectWinner : undefined}/>}
   </section>;
 }
