@@ -320,42 +320,45 @@ function App() {
   return <>
     <a className="skip" href="#content">跳至工作区</a>
     <header className="topbar"><div className="top-inner">
-      <div className="brand"><img src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width="32" height="32" /><span>BPMind</span></div>
-      <nav aria-label="主导航"><button type="button" className={tab === "bp" ? "active" : ""} aria-current={tab === "bp" ? "page" : undefined} onClick={() => navigate("bp")}><LayoutDashboard size={15} aria-hidden="true" />{pageName.bp}</button>
-        <button type="button" className={tab === "ai" ? "active" : ""} aria-current={tab === "ai" ? "page" : undefined} onClick={() => navigate("ai")}><MessagesSquare size={15} aria-hidden="true"/>{pageName.ai}</button>
-        <button type="button" className={tab === "heroes" ? "active" : ""} aria-current={tab === "heroes" ? "page" : undefined} onClick={() => navigate("heroes")}><Grid2X2 size={15} aria-hidden="true"/>{pageName.heroes}</button></nav>
+      <div className="brand"><img src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width="24" height="24" /><span>BPMind</span></div>
+      <nav aria-label="主导航"><button type="button" className={tab === "bp" ? "active" : ""} aria-current={tab === "bp" ? "page" : undefined} onClick={() => navigate("bp")}><LayoutDashboard size={14} aria-hidden="true" />{pageName.bp}</button>
+        <button type="button" className={tab === "ai" ? "active" : ""} aria-current={tab === "ai" ? "page" : undefined} onClick={() => navigate("ai")}><MessagesSquare size={14} aria-hidden="true"/>{pageName.ai}</button>
+        <button type="button" className={tab === "heroes" ? "active" : ""} aria-current={tab === "heroes" ? "page" : undefined} onClick={() => navigate("heroes")}><Grid2X2 size={14} aria-hidden="true"/>{pageName.heroes}</button></nav>
       <GameBadge season={catalog?.season} gameVersion={catalog?.gameVersion}/>
     </div></header>
-    <main id="content" className="workspace" tabIndex={-1}>
-      <div className="page-heading"><h1>{pageName[tab]}</h1>
+    <main id="content" className="page-shell" tabIndex={-1}>
+      <div className="subnav"><div className="subnav-inner">
+        <h1>{pageName[tab]}</h1>
         {tab === "bp" && <div className="page-actions">
-          {!peak && <button type="button" className="quiet" onClick={startPeakSimulation}><Swords size={15} aria-hidden="true" />模拟巅峰对决</button>}
-          {series.peakOnly && !winner && <button type="button" className="quiet" onClick={returnToRegular}><LayoutDashboard size={15} aria-hidden="true" />返回常规局</button>}
-          <button type="button" className="quiet" onClick={() => rules.current?.showModal()}><BookOpen size={15} aria-hidden="true" />规则说明</button>
-          <button type="button" className="quiet" disabled={!history.length && !series.games.length && !pendingLineup.length} onClick={() => { setRestartWith(null); reset.current?.showModal(); }}><RotateCcw size={15} aria-hidden="true" />重新开始</button></div>}
-      </div>
-      {tab === "bp" && <SeriesControls series={series} heroes={heroes} onConfigure={configure} onChooseSide={chooseSide} onFinish={settle}/>}
-      {tab === "bp" && !winner && (peak ? <PeakBoard series={series} heroes={heroes} pendingLineup={pendingLineup}
-        revealLocked={peakRevealLocked} onToggleReveal={setPeakRevealLocked}
-        onRemovePendingHero={removePeakHero} onReopenBlue={reopenPeakBlue}/> :
-        <BPBoard history={history} heroes={heroes} blueTeam={series.blueTeam} previews={selected}/>)}
-      {tab === "heroes" && library}
-      {bpAI && <BPAssistantNotice settings={assistant} onSettings={() => navigate("ai")}/>}
-      <div className="bp-ai-dock" hidden={!showBPAI}>
-        {showInsights && <BPInsights series={series} analysis={analysis}
-          recommendationsEnabled={assistant.features.recommendations}
-          winEstimateEnabled={assistant.features.winEstimate}/>}
-        <div className="bp-chat-slot" hidden={!chatOpen}>
-          <BPChat key={`${seriesSession}-${series.games.length}-${assistant.connection?.id ?? ""}`}
-            active={chatOpen && assistant.visible} connection={assistant.connection} series={series} catalog={catalog}/>
+          {!peak && <button type="button" className="secondary-pill" onClick={startPeakSimulation}><Swords size={14} aria-hidden="true" />模拟巅峰对决</button>}
+          {series.peakOnly && !winner && <button type="button" className="secondary-pill" onClick={returnToRegular}><LayoutDashboard size={14} aria-hidden="true" />返回常规局</button>}
+          <button type="button" className="quiet" onClick={() => rules.current?.showModal()}><BookOpen size={14} aria-hidden="true" />规则说明</button>
+          <button type="button" className="quiet" disabled={!history.length && !series.games.length && !pendingLineup.length} onClick={() => { setRestartWith(null); reset.current?.showModal(); }}><RotateCcw size={14} aria-hidden="true" />重新开始</button></div>}
+      </div></div>
+      <div className="workspace">
+        {tab === "bp" && <SeriesControls series={series} heroes={heroes} onConfigure={configure} onChooseSide={chooseSide} onFinish={settle}/>}
+        {tab === "bp" && !winner && (peak ? <PeakBoard series={series} heroes={heroes} pendingLineup={pendingLineup}
+          revealLocked={peakRevealLocked} onToggleReveal={setPeakRevealLocked}
+          onRemovePendingHero={removePeakHero} onReopenBlue={reopenPeakBlue}/> :
+          <BPBoard history={history} heroes={heroes} blueTeam={series.blueTeam} previews={selected}/>)}
+        {tab === "heroes" && library}
+        {bpAI && <BPAssistantNotice settings={assistant} onSettings={() => navigate("ai")}/>}
+        <div className="bp-ai-dock" hidden={!showBPAI}>
+          {showInsights && <BPInsights series={series} analysis={analysis}
+            recommendationsEnabled={assistant.features.recommendations}
+            winEstimateEnabled={assistant.features.winEstimate}/>}
+          <div className="bp-chat-slot" hidden={!chatOpen}>
+            <BPChat key={`${seriesSession}-${series.games.length}-${assistant.connection?.id ?? ""}`}
+              active={chatOpen && assistant.visible} connection={assistant.connection} series={series} catalog={catalog}/>
+          </div>
         </div>
+        {bpVisible && <div className="bp-workspace">
+          {library}{error && <p className="error" role="alert">{error}</p>}
+        </div>}
+        <div hidden={tab !== "ai"}><AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}/></div>
       </div>
-      {bpVisible && <div className="bp-workspace">
-        {library}{error && <p className="error" role="alert">{error}</p>}
-      </div>}
-      <div hidden={tab !== "ai"}><AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}/></div>
-      <footer><span><Monitor size={13} aria-hidden="true" />{persisted ? "BP 进度已保存到此浏览器" : "当前 BP 进度仅在本页保留"}</span><span>BPMind</span></footer>
     </main>
+    <footer className="site-footer"><div className="footer-inner"><span><Monitor size={13} aria-hidden="true" />{persisted ? "BP 进度已保存到此浏览器" : "当前 BP 进度仅在本页保留"}</span><span>BPMind</span></div></footer>
     <dialog ref={rules} aria-labelledby="rules-title" {...lightDismissProps} {...lightDismissHandlers()}><div className="dialog-body"><div className="dialog-head"><h2 id="rules-title"><Flag size={19} aria-hidden="true" />禁选规则</h2><button type="button" className="icon-button" aria-label="关闭规则说明" autoFocus onClick={() => rules.current?.close()}><X size={18} aria-hidden="true" /></button></div>
       <p>采用 2026 年 1 月版 KPL 规则中的普通局手序。双方各禁用 5 次、选择 5 次，共 20 手。</p>
       <ol className="rule-steps">{phaseNames.map((p, i) => <li key={p}><b>{p}</b><span>{turns.filter(t => t.phase === i).map(t => t.side === "blue" ? "蓝" : "红").join(" · ")}</span></li>)}</ol>
