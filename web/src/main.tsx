@@ -360,12 +360,12 @@ function App() {
     </main>
     <footer className="site-footer"><div className="footer-inner"><span><Monitor size={13} aria-hidden="true" />{persisted ? "BP 进度已保存到此浏览器" : "当前 BP 进度仅在本页保留"}</span><span>BPMind</span></div></footer>
     <dialog ref={rules} aria-labelledby="rules-title" {...lightDismissProps} {...lightDismissHandlers()}><div className="dialog-body"><div className="dialog-head"><h2 id="rules-title"><Flag size={19} aria-hidden="true" />禁选规则</h2><button type="button" className="icon-button" aria-label="关闭规则说明" autoFocus onClick={() => rules.current?.close()}><X size={18} aria-hidden="true" /></button></div>
-      <p>采用 2026 年 1 月版 KPL 规则中的普通局手序。双方各禁用 5 次、选择 5 次，共 20 手。</p>
+      <p>采用腾讯官方《王者荣耀职业联赛（KPL）2026 赛事规则》（2026 年 1 月发布、官网 2026 年 6 月版第 6 节）中的普通局手序。双方各禁用 5 次、选择 5 次，共 20 手。</p>
       <ol className="rule-steps">{phaseNames.map((p, i) => <li key={p}><b>{p}</b><span>{turns.filter(t => t.phase === i).map(t => t.side === "blue" ? "蓝" : "红").join(" · ")}</span></li>)}</ol>
       <p>支持 BO1、BO3、BO5 和 BO7。本局第一手前可以交换两队的蓝红方，确认后应用到本局。</p>
       <p>开启全局 BP 后，一支队伍在之前小局选过的英雄，本队不能再选，对手也不能再禁。元流之子的职业形态可分别禁用，选用任一形态会占用整名英雄。</p>
       <p>开启全局 BP 的 BO7 打至第 7 局（3 比 3）必定进入巅峰对决。此前英雄全部解禁、无 Ban 位，双方各自直接盲选 5 名英雄并锁定，允许与对方镜像重复；默认盲选隐藏已锁阵容，也可开启「显示已锁阵容」方便单人复盘。支持在工作台顶部一键进入第 7 局巅峰对决模拟。</p>
-      <a className="source-link" href="https://www.wangyoushe.com/info/Ejzlq" target="_blank" rel="noreferrer">查看赛事规则全文转载 ↗</a></div></dialog>
+      <a className="source-link" href="https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782" target="_blank" rel="noreferrer">查看腾讯官方赛事规则 ↗</a></div></dialog>
     <dialog ref={reset} aria-labelledby="reset-title"><div className="dialog-body"><h2 id="reset-title">{
       restartWith?.peakOnly ? "直接模拟第 7 局巅峰对决？"
         : restartWith ? "按新设置开始系列赛？"

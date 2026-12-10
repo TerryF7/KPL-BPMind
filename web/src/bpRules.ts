@@ -6,7 +6,8 @@ export type Action = Turn & { hero: string; heroId: string };
 
 export const phaseNames: readonly string[] = ["第一轮禁用", "第一轮选择", "第二轮禁用", "第二轮选择"];
 
-// 2026 KPL handbook, January edition, section 6.1: https://www.wangyoushe.com/info/Ejzlq
+// Official 2026 KPL rules (published 2026-01-14, June 2026 edition on pvp.qq.com), section 6.1:
+// https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782
 // Each side listed below performs one named ban or pick in an ordinary game.
 const rounds: readonly { kind: Kind; order: readonly Side[] }[] = [
   { kind: "ban", order: ["blue", "red", "blue", "red"] },
