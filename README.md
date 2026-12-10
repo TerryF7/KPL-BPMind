@@ -18,7 +18,7 @@
 | `bpmind/` | 本机 AI 问答与自动分析服务（FastAPI + CLI） |
 | `data/` | KPL 发布数据，包含 `kpl-data.sqlite3`（发布库）、`kpl-data.jsonl`（RAG 语料）与 `kpl-data.md`（覆盖统计与样例） |
 | `data/kpl_dataset/` | 数据集工具包：`sources/` 抓腾讯接口，`snapshot/` 构建离线分析快照，`release/` 增量更新发布包 |
-| `tests/app/`、`tests/kpl_dataset/` | 后端应用测试与数据集测试 |
+| `tests/bpmind/`、`tests/kpl_dataset/` | 后端应用测试与数据集测试 |
 
 ## 快速开始
 
