@@ -1,4 +1,4 @@
-import { Ban, Clock3, Shield, Swords } from "lucide-react";
+import { Ban, Clock3, Swords } from "lucide-react";
 import type { Hero } from "./catalog";
 import { consecutiveTurnsAt, isHeroUsed, phaseNames, turns, type Action } from "./bpRules";
 import { Portrait } from "./Portrait";
@@ -20,7 +20,10 @@ const slotTurns = turns.map((turn, index) => ({ ...turn, index }));
 
 function TeamIdentity({ side, team }: { side: Side; team: Team }) {
   return <div className={`board-identity ${side}`}>
-    <span className="board-emblem" aria-hidden="true"><Shield size={20} /></span>
+    <svg className="board-emblem" viewBox="0 0 40 44" aria-hidden="true">
+      <path fill="currentColor" d="M20 1 38 7v13c0 10-8 17-18 23C10 37 2 30 2 20V7Z"/>
+      <path fill="white" d="m9 24 7-14h6l-7 14zm8 6 8-16h6l-8 16Z"/>
+    </svg>
     <div className="team-name"><small>{sideNames[side]}</small><strong>{team} 队</strong></div>
   </div>;
 }
@@ -35,7 +38,7 @@ export function ScoreHeader({ blueTeam: blue, score, gameNumber, reviewing }: {
       <small className="series-game-number">第 {gameNumber} 局{reviewing && " · 回顾"}</small>
       <span className="visually-hidden" role="status" aria-label="系列赛比分" aria-atomic="true">蓝方 {blue} 队 {score[blue]} 比 {score[red]} 红方 {red} 队</span>
       <span className="score-numbers" aria-hidden="true">
-        <span>{score[blue]}</span><span className="score-colon">:</span><span>{score[red]}</span>
+        <span className="blue">{score[blue]}</span><span className="score-colon">:</span><span className="red">{score[red]}</span>
       </span>
     </div>
     <TeamIdentity side="red" team={red} />
@@ -77,6 +80,7 @@ function Slots({ side, kind, history, heroes, previews, consecutive, currentEnd,
           </span>
         )}
         {!name && kind === "pick" && <span className="slot-number">{String(number).padStart(2, "0")}</span>}
+        {name && kind === "pick" && <span className="slot-caption" aria-hidden="true">{name}</span>}
         {pending && (kind === "ban"
           ? <span className="ban-preview-mark" aria-hidden="true"><Clock3 size={10} /></span>
           : <span className="slot-pending" aria-hidden="true">

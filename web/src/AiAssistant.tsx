@@ -1,15 +1,14 @@
-import { Cable, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { Cable, ChartColumn, ListChecks, MessagesSquare, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { ModelSettings } from "./ModelSettings";
 import { SettingsSwitch } from "./SettingsSwitch";
 import { featureNames, localAssistant, type AssistantSettings, type Feature } from "./useAssistantSettings";
 import "./assistant.css";
 
-const features: Feature[] = ["recommendations", "chat", "winEstimate"];
-const descriptions = {
-  recommendations: "每手高亮 3–5 个可用英雄，点选查看理由。",
-  chat: "在模拟台提问，按提问时的局面获得建议。",
-  winEstimate: "根据已选阵容估算双方胜率，随禁选进度更新。",
-};
+const features = [
+  { key: "recommendations", icon: ListChecks, description: "每手高亮 3–5 个可用英雄，点选查看理由。" },
+  { key: "chat", icon: MessagesSquare, description: "在模拟台提问，按提问时的局面获得建议。" },
+  { key: "winEstimate", icon: ChartColumn, description: "根据已选阵容估算双方胜率，随禁选进度更新。" },
+] satisfies { key: Feature; icon: LucideIcon; description: string }[];
 
 export function AiAssistant({ settings, active, analysisError, chatError, onRetry }: {
   settings: AssistantSettings; active: boolean; analysisError: string; chatError: string; onRetry: () => void;
@@ -24,10 +23,11 @@ export function AiAssistant({ settings, active, analysisError, chatError, onRetr
           <SettingsSwitch label="AI 辅助" checked={settings.enabled} onChange={settings.toggleEnabled}/>
         </div>
         <div className="ai-feature-list" role="group" aria-label="BP 辅助功能">
-          {features.map(feature => <div className="ai-feature" key={feature}>
-            <SettingsSwitch label={featureNames[feature]} description={descriptions[feature]}
-              checked={settings.features[feature]} disabled={!settings.enabled}
-              onChange={value => settings.toggleFeature(feature, value)}/>
+          {features.map(({ key, icon: Icon, description }) => <div className="ai-feature" key={key}>
+            <Icon className="ai-feature-icon" size={32} aria-hidden="true"/>
+            <SettingsSwitch label={featureNames[key]} description={description}
+              checked={settings.features[key]} disabled={!settings.enabled}
+              onChange={value => settings.toggleFeature(key, value)}/>
           </div>)}
         </div>
         {(analysisError || chatError) && <div className="ai-feature-feedback">

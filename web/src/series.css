@@ -4,27 +4,45 @@
   margin-block: 0 16px;
   overflow: clip;
 }
-.series-match,
+.series-heading, .series-actions, .series-match,
 .series-game-state, .settings-switch {
   display: flex;
   align-items: center;
 }
 .series-toolbar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "title match tools";
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "title progress actions";
   align-items: center;
   gap: 8px;
-  padding: 12px 20px;
+  padding: 10px var(--panel-inset);
   border-block-end: 1px solid var(--hairline);
   background: var(--canvas);
 }
+.series-heading { grid-area: title; gap: 14px; white-space: nowrap; }
 .series-toolbar h1 {
-  grid-area: title; margin: 0 8px 0 0; white-space: nowrap;
-  font: 600 clamp(20px, 2vw, 26px)/1.15 var(--font-display);
-  letter-spacing: -.035em; color: var(--ink);
+  margin: 0;
+  font: 600 22px/1.15 var(--font-display);
+  letter-spacing: -.025em; color: var(--ink); white-space: nowrap;
 }
+.series-mode {
+  border-inline-start: 1px solid var(--hairline-strong); padding-inline-start: 14px;
+  color: var(--muted); font: 500 13px/1.2 var(--font-text);
+}
+.series-actions { grid-area: actions; justify-self: end; gap: 8px; }
 .series-tools { grid-area: tools; justify-self: end; }
+.draft-phases {
+  grid-area: progress; display: flex; gap: 14px; list-style: none; margin: 0; padding: 0;
+  color: var(--ink-48); font: 500 12px/1.25 var(--font-text); text-align: center;
+}
+.draft-phases li { display: grid; gap: 6px; min-width: 70px; white-space: nowrap; }
+.phase-steps { display: flex; gap: 2px; }
+.phase-steps i { flex: 1; height: 3px; border-radius: var(--radius-pill); background: #e3e7ee; }
+.draft-phases [data-complete] { color: var(--ink-80); }
+.draft-phases [aria-current] { color: var(--primary-text); font-weight: 600; }
+.phase-steps [data-state="done"] { background: var(--primary); }
+.phase-steps [data-state="current"] { background: var(--canvas); outline: 1px solid var(--primary); }
+.draft-phases [aria-current] .phase-steps i:not([data-state]) { background: var(--blue-border); }
 .series-settings {
   display: grid; gap: 2px; margin-bottom: 6px; padding-bottom: 6px;
   border-bottom: 1px solid var(--hairline);
@@ -177,7 +195,10 @@
 }
 
 /* Only the switch capsule is interactive. */
-.settings-switch input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.settings-switch input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0;
+  z-index: 1; cursor: inherit;
+}
 .switch-target:has(input:focus-visible),
 .series-panel :is(select:focus-visible, button:focus-visible, summary:focus-visible) {
   outline: 2px solid var(--primary-focus); outline-offset: 2px;
@@ -195,7 +216,7 @@
 }
 .switch-target:has(input:disabled) { cursor: default; }
 .switch-track {
-  position: relative; flex: none; width: 42px; height: 24px;
+  position: relative; flex: none; width: 38px; height: 20px;
   border: 1px solid rgba(15, 23, 42, 0.14); border-radius: var(--radius-pill);
   background-color: #d4d8e1;
   background-image: linear-gradient(180deg, rgba(255, 255, 255, .2), transparent 68%);
@@ -203,7 +224,7 @@
 }
 .switch-track::after {
   content: ""; position: absolute; inset: 2px auto auto 2px;
-  width: 18px; height: 18px; border-radius: 50%;
+  width: 14px; height: 14px; border-radius: 50%;
   background: linear-gradient(#fff 36%, #f8fafc);
   box-shadow: 0 1px 3px rgba(15, 23, 42, .24), inset 0 0 0 1px rgba(255, 255, 255, .65);
 }
@@ -231,7 +252,7 @@
 
 /* Game controls */
 .series-match { grid-area: match; min-inline-size: 0; justify-content: flex-end; flex-wrap: wrap; gap: 6px 8px; }
-.series-game-number { white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--muted); }
+.series-game-number { white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--muted); }
 .series-game-state { gap: 6px; color: var(--muted); font-size: 13px; letter-spacing: -0.18px; }
 .series-game-state:empty { position: absolute; }
 .series-game-state strong { color: var(--ink); font-weight: 600; }
@@ -346,29 +367,49 @@ dialog.side-picker {
     transition-timing-function: ease-out;
   }
 }
-@media (max-width: 30rem) {
+@media (max-width: 960px) {
   .series-toolbar {
-    grid-template-columns: 1fr auto;
-    grid-template-areas: "title tools" "match match";
-    gap: 8px; padding: 10px 14px;
+    grid-template-columns: auto 1fr auto;
+    gap: 16px;
   }
-  .series-match { justify-content: flex-start; }
+  .draft-phases li:not([aria-current]) { display: none; }
+  .draft-phases li { min-width: 60px; }
+  .draft-phases { justify-self: start; }
 }
 @media (max-width: 680px) {
-  .series-toolbar { padding-inline: 10px; }
-
+  .series-toolbar { gap: 8px; }
+  .series-heading { gap: 10px; }
+  .series-mode { font-size: 12px; padding-inline-start: 10px; }
+  .series-toolbar h1 { font-size: 19px; }
   .series-panel { margin-block: 0 12px; }
   .series-result { padding: 12px 14px; }
+}
+@media (max-width: 580px) {
+  .series-toolbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "title title tools" "progress match match";
+    row-gap: 10px; padding-block: 6px;
+  }
+  .series-actions { display: contents; }
+  .series-toolbar:not(:has(.draft-phases)) .series-match { grid-column: 1 / -1; }
 }
 @media (max-width: 360px) {
   .series-toolbar { --control-padding: 6px; }
 }
 @media (any-pointer: coarse) {
   .series-panel { --control-height: 44px; }
+  .series-toolbar button.toolbar-control { position: relative; min-height: 34px; }
+  .series-toolbar button.toolbar-control::before {
+    content: ""; position: absolute; inset: -6px -1px;
+  }
+  .series-match { row-gap: 10px; }
   .series-winner-options button,
   .side-dialog .dialog-actions .quiet { min-height: 44px; }
 }
 @media (forced-colors: active) {
+  .draft-phases [aria-current] { text-decoration: underline; }
+  .phase-steps i { border: 1px solid GrayText; }
+  .phase-steps [data-state="done"] { border-color: Highlight; }
   .switch-track {
     forced-color-adjust: none; border-color: ButtonText; background: ButtonFace; box-shadow: none;
   }

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { BookOpen, ChevronLeft, ChevronRight, Grid2X2, Search, Undo2, X } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Grid2X2, Route, Search, Shapes, Undo2, X } from "lucide-react";
 import type { Recommendation } from "./bpAnalysis";
 import { officialHeroSource, snapshotDate, type Hero } from "./catalog";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
@@ -92,6 +92,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
       <div className="pool-heading-info">
         <h2><Grid2X2 size={18} aria-hidden="true"/>{browse ? "官方英雄图鉴" : "英雄池"}<span className="pool-count">{entries.length}</span></h2>
         {browse ? <span className="pool-source" title={`本地采集：${snapshotDate(catalog.fetchedAt)}`}>
+          <CalendarDays size={14} aria-hidden="true"/>
           {snapshotDate(catalog.sourceUpdatedAt || catalog.fetchedAt)}</span>
           : turn && <span className="pool-turn">{turn.label}</span>}
         {turn && <span role="status" className={recommendationsPending ? "recommendation-status" : "visually-hidden"}>
@@ -111,21 +112,27 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
           tabIndex={query ? 0 : -1} aria-hidden={!query} aria-label="清空搜索"
           onClick={() => { setQuery(""); changePage(0); searchBox.current?.focus(); }}><X size={14} aria-hidden="true"/></button>
       </div>
-      <select className="branded-select pool-filter" aria-label="分路筛选" value={lane}
-        data-filtered={lane !== "" || undefined}
-        onChange={event => { setLane(event.target.value); changePage(0); }}>
-        <option value="">全部分路</option>
-        {lanes.map(name => <option key={name} value={name}>{name}</option>)}
-      </select>
-      <select className="branded-select pool-filter" aria-label="职业筛选" value={role}
-        data-filtered={role !== "全部" || undefined}
-        onChange={event => { setRole(event.target.value); changePage(0); }}>
-        <option value="全部">全部职业</option>
-        {roles.map(name => <option key={name} value={name}>{name}</option>)}
-      </select>
+      <div className="pool-filter-field">
+        <select className="branded-select pool-filter" aria-label="分路筛选" value={lane}
+          data-filtered={lane !== "" || undefined}
+          onChange={event => { setLane(event.target.value); changePage(0); }}>
+          <option value="">全部分路</option>
+          {lanes.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+        <Route size={15} aria-hidden="true"/>
+      </div>
+      <div className="pool-filter-field">
+        <select className="branded-select pool-filter" aria-label="职业筛选" value={role}
+          data-filtered={role !== "全部" || undefined}
+          onChange={event => { setRole(event.target.value); changePage(0); }}>
+          <option value="全部">全部职业</option>
+          {roles.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+        <Shapes size={15} aria-hidden="true"/>
+      </div>
     </div>
     {compact && pageActions}
-    <div className="pool-body">
+    <div className="pool-results">
       {hasMatches ? <div ref={grid} className={`hero-grid ${browse ? "catalog-grid" : "bp-grid"}`} data-page-anim={pageAnim}
         role={browse || multiple ? "group" : "radiogroup"}
         aria-label={browse ? "查看英雄资料" : turn?.groupLabel ?? "本局 BP 已完成"}>
@@ -139,9 +146,9 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
           setRole("全部"); setLane(""); setQuery(""); changePage(0); searchBox.current?.focus();
         }}>清除筛选</button>
       </div>}
+      {draft && <SelectionTray turn={draft.turn} picked={draft.picked} compact={compact} suggestions={suggestions}
+        onClear={draft.onClear} onConfirm={draft.onConfirm}/>}
     </div>
-    {draft && <SelectionTray turn={draft.turn} picked={draft.picked} compact={compact} suggestions={suggestions}
-      onClear={draft.onClear} onConfirm={draft.onConfirm}/>}
     {detail && <HeroDialog detail={detail} onClose={() => setDetail(null)}/>}
   </section>;
 }

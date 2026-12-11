@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowLeftRight, Flag, History, Pencil, Trophy } from "lucide-react";
+import { phaseNames, turns } from "./bpRules";
 import type { Hero } from "./catalog";
 import { BPBoard, ScoreHeader } from "./BPBoard";
 import { PeakBoard } from "./PeakBoard";
@@ -22,6 +23,24 @@ type Props = {
 };
 
 const sides = ["blue", "red"] as const;
+const phases = phaseNames.map((name, phase) => ({
+  name,
+  steps: turns.flatMap((turn, index) => turn.phase === phase ? [index] : []),
+}));
+
+function DraftProgress({ completed }: { completed: number }) {
+  const current = turns[completed]?.phase;
+  return <ol className="draft-phases" role="list" aria-label="禁选阶段">
+    {phases.map(({ name, steps }, phase) =>
+      <li key={name} aria-current={phase === current ? "step" : undefined}
+        data-complete={phase < current || undefined}>
+        {name}
+        <span className="phase-steps" aria-hidden="true">
+          {steps.map(index => <i key={index} data-state={index < completed ? "done" : index === completed ? "current" : undefined}/>)}
+        </span>
+      </li>)}
+  </ol>;
+}
 
 function WinnerCorrection({ gameNumber, winner, onCorrect }: {
   gameNumber: number; winner: Team; onCorrect: (winner: Team) => void;
@@ -100,23 +119,29 @@ export function SeriesControls({ title, settings, children, series, heroes, hist
   }
   return <section className="panel series-panel" aria-label="系列赛">
       <header className="series-toolbar">
-        <h1>{title}</h1>
-        <div className="series-match" role="group" aria-label="对局操作">
-          <div className="series-game-state" aria-live="polite" aria-atomic="true">
-            {winner ? <><Trophy size={15} aria-hidden="true"/><strong>{winner} 队赢得系列赛</strong></>
-              : peak && !historyOpen && <span className="series-peak-pill">巅峰对决</span>}
-          </div>
-          <button type="button" className="toolbar-control" aria-expanded={historyOpen} aria-controls={historyId}
-            disabled={!completedGames} onClick={onToggleHistory}>
-            {historyOpen ? <><ArrowLeft size={14} aria-hidden="true"/>{winner ? "返回模拟台" : "返回本局"}</>
-              : <><History size={14} aria-hidden="true"/>历史对局</>}
-          </button>
-          {canChooseSide && <button ref={sideButton} type="button" className="toolbar-control" aria-haspopup="dialog"
-            onClick={openSideDialog}>
-            <ArrowLeftRight size={14} aria-hidden="true"/>选边
-          </button>}
+        <div className="series-heading">
+          <h1>{title}</h1>
+          <span className="series-mode">BO{series.bestOf} · {series.peakOnly ? "独立练习" : series.globalBP ? "全局 BP" : "非全局 BP"}</span>
         </div>
-        <div className="series-tools">{settings}</div>
+        {!winner && !historyOpen && !peak && !awaitingResult && <DraftProgress completed={series.history.length}/>}
+        <div className="series-actions" role="group" aria-label="对局操作">
+          <div className="series-match">
+            <div className="series-game-state" aria-live="polite" aria-atomic="true">
+              {winner ? <><Trophy size={15} aria-hidden="true"/><strong>{winner} 队赢得系列赛</strong></>
+                : peak && !historyOpen && <span className="series-peak-pill">巅峰对决</span>}
+            </div>
+            <button type="button" className="toolbar-control" aria-expanded={historyOpen} aria-controls={historyId}
+              disabled={!completedGames} onClick={onToggleHistory}>
+              {historyOpen ? <><ArrowLeft size={14} aria-hidden="true"/>{winner ? "返回模拟台" : "返回本局"}</>
+                : <><History size={14} aria-hidden="true"/>历史对局</>}
+            </button>
+            {canChooseSide && <button ref={sideButton} type="button" className="toolbar-control" aria-haspopup="dialog"
+              onClick={openSideDialog}>
+              <ArrowLeftRight size={14} aria-hidden="true"/>选边
+            </button>}
+          </div>
+          <div className="series-tools">{settings}</div>
+        </div>
       </header>
       {!historyOpen && <>
         <ScoreHeader blueTeam={finalGame?.blueTeam ?? series.blueTeam} score={getScore(series)}
