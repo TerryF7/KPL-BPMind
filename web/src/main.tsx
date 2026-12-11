@@ -1,13 +1,13 @@
-import { StrictMode, useEffect, useRef, useState } from "react";
+import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  BookOpen, Check, Flag,
+  BookOpen, Check, Settings2, Flag,
   Grid2X2, LayoutDashboard, MessagesSquare, Monitor, RotateCcw, Swords, X,
 } from "lucide-react";
 import { phaseNames, turns } from "./bpRules";
 import {
-  consecutiveTurnCount, correctLastWinner, currentTurns, finishGame, isPeak, newPeakSeries, newSeries, peakLineupConflict, peakLineupSize,
-  recordHero, recordHeroes, recordPeakLineup, restoreSeries, seriesWinner, teamOnSide, unavailableReason,
+  consecutiveTurnCount, correctGameWinner, currentTurns, finishGame, isPeak, newPeakSeries, newSeries, peakLineupConflict, peakLineupSize,
+  recordHero, recordHeroes, recordPeakLineup, restoreSeries, seriesFormats, seriesWinner, teamOnSide, unavailableReason,
   type BestOf, type Series, type Side, type Team,
 } from "./series";
 import { restoreSession, serializeSession } from "./simulationSession";
@@ -17,7 +17,10 @@ import { BPBoard } from "./BPBoard";
 import { GameBadge } from "./GameBadge";
 import { PeakBoard } from "./PeakBoard";
 import { SeriesControls } from "./SeriesControls";
-import { AiAssistant, BPAssistantNotice } from "./AiAssistant";
+import { SeriesMenu } from "./SeriesMenu";
+import { SettingsSwitch } from "./SettingsSwitch";
+import { AiAssistant } from "./AiAssistant";
+import { adviceContext } from "./advice";
 import { BPChat } from "./BPChat";
 import { BPInsights } from "./BPInsights";
 import { useBPAnalysis } from "./useBPAnalysis";
@@ -44,9 +47,36 @@ function loadSession() {
   }
 }
 
+function BPSettings({ series, onConfigure, onPractice, onReturn, onRules, onRestart, canRestart }: {
+  series: Series; onConfigure: (format: BestOf, globalBP: boolean) => void;
+  onPractice?: () => void; onReturn?: () => void;
+  onRules: () => void; onRestart: () => void; canRestart: boolean;
+}) {
+  return <SeriesMenu label="设置" icon={<Settings2 size={14} aria-hidden="true"/>}>{activate => <>
+    <div className="series-settings" role="group" aria-label="系列赛设置">
+      <label className="series-format-row">赛制
+        <select name="bestOf" className="toolbar-control series-format branded-select" aria-label="赛制" value={series.bestOf}
+          disabled={series.peakOnly}
+          onChange={event => onConfigure(Number(event.currentTarget.value) as BestOf, series.globalBP)}>
+          {seriesFormats.map(format => <option key={format} value={format}>BO{format}</option>)}
+        </select>
+      </label>
+      <SettingsSwitch label="全局 BP" checked={series.globalBP} disabled={series.peakOnly}
+        onChange={enabled => onConfigure(series.bestOf, enabled)}/>
+    </div>
+    <div className="series-operations" role="group" aria-label="其他设置操作">
+      {onPractice && <button type="button" className="quiet" onClick={() => activate(onPractice)}><Swords size={16} aria-hidden="true"/>模拟巅峰对决</button>}
+      {onReturn && <button type="button" className="quiet" onClick={() => activate(onReturn)}><LayoutDashboard size={16} aria-hidden="true"/>返回常规局</button>}
+      <button type="button" className="quiet" onClick={() => activate(onRules)}><BookOpen size={16} aria-hidden="true"/>规则说明</button>
+      <button type="button" className="quiet settings-restart" disabled={!canRestart} onClick={() => activate(onRestart)}><RotateCcw size={16} aria-hidden="true"/>重新开始</button>
+    </div>
+  </>}</SeriesMenu>;
+}
+
 function App() {
   const [workspace, setWorkspace] = useState(loadSession);
   const series = workspace.practice?.series ?? workspace.regular;
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [seriesSession, setSeriesSession] = useState(0);
   const [restartWith, setRestartWith] = useState<{ bestOf: BestOf; globalBP: boolean } | null>(null);
   const [tab, setTab] = useState(currentPage);
@@ -57,6 +87,7 @@ function App() {
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
+  const [chatFailure, setChatFailure] = useState<{ key: string; message: string } | null>(null);
   const [persisted, setPersisted] = useState(true);
   const rules = useRef<HTMLDialogElement>(null);
   const reset = useRef<HTMLDialogElement>(null);
@@ -80,7 +111,8 @@ function App() {
     return hero && !hero.scopeNote && !unavailableReason(series, hero) ? [hero] : [];
   });
 
-  function setSeries(next: Series) {
+  function setSeries(next: Series, keepHistoryOpen = false) {
+    if (!keepHistoryOpen) setHistoryOpen(false);
     setWorkspace(previous => previous.practice
       ? { ...previous, practice: { ...previous.practice, series: next } }
       : { regular: next, practice: null });
@@ -127,9 +159,10 @@ function App() {
 
   function startPeakSimulation() {
     if (peak || workspace.practice) return;
+    setHistoryOpen(false);
     setWorkspace({
       regular: series,
-      practice: { series: newPeakSeries(series.blueTeam), returnSelection: selected.map(hero => hero.id) },
+      practice: { series: newPeakSeries(series.blueTeam, series.bestOf), returnSelection: selected.map(hero => hero.id) },
     });
     setPendingLineup([]);
     setPeakRevealLocked(false);
@@ -138,6 +171,7 @@ function App() {
 
   function returnToRegular() {
     if (!workspace.practice) return;
+    setHistoryOpen(false);
     setSelectedIds(workspace.practice.returnSelection);
     setWorkspace({ regular: workspace.regular, practice: null });
     setPendingLineup([]);
@@ -172,7 +206,7 @@ function App() {
       setPendingLineup([]);
       clearSelection();
       if (next.history.length === schedule.length) {
-        requestAnimationFrame(() => document.getElementById("game-result")?.focus());
+        requestAnimationFrame(() => document.getElementById("series-result-title")?.focus());
       }
     } catch (e) { setError(e instanceof Error ? e.message : "无法锁定巅峰对决阵容。"); }
   }
@@ -203,14 +237,14 @@ function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "无法确认本局胜方。"); }
   }
 
-  function correctResult(team: Team) {
-    const next = correctLastWinner(series, team);
+  function correctResult(gameIndex: number, team: Team) {
+    const next = correctGameWinner(series, gameIndex, team);
     if (isPeak(next) !== peak || seriesWinner(next) !== winner) {
       setPendingLineup([]);
       setPeakRevealLocked(false);
       clearSelection();
     }
-    setSeries(next);
+    setSeries(next, !(winner && !seriesWinner(next)));
   }
 
   function toggleBPHero(hero: Hero) {
@@ -234,7 +268,7 @@ function App() {
       setSeries(next);
       clearSelection();
       if (next.history.length === schedule.length) {
-        requestAnimationFrame(() => document.getElementById("game-result")?.focus());
+        requestAnimationFrame(() => document.getElementById("series-result-title")?.focus());
       }
     } catch (e) { setError(e instanceof Error ? e.message : "无法记录该行动。"); }
   }
@@ -247,7 +281,7 @@ function App() {
       setSeries(next);
       clearSelection();
       if (next.history.length === schedule.length) {
-        requestAnimationFrame(() => document.getElementById("game-result")?.focus());
+        requestAnimationFrame(() => document.getElementById("series-result-title")?.focus());
       }
     } catch (e) { setError(e instanceof Error ? e.message : "无法记录该行动。"); }
   }
@@ -274,29 +308,45 @@ function App() {
 
   const assistant = useAssistantSettings(tab);
   const bpVisible = tab === "bp" && !winner;
-  const bpAI = localAssistant && assistant.enabled && bpVisible;
+  const aiEnabled = localAssistant && assistant.enabled;
+  const bpAI = aiEnabled && bpVisible && !historyOpen && !peak && assistant.connectionReady;
   const analysis = useBPAnalysis({
     series, catalog, session: seriesSession, connection: assistant.connection,
     active: bpAI && assistant.visible,
-    recommendations: assistant.features.recommendations, winEstimate: assistant.features.winEstimate,
+    recommendations: aiEnabled && assistant.features.recommendations,
+    winEstimate: aiEnabled && assistant.features.winEstimate,
   });
-  const chatOpen = bpAI && assistant.features.chat;
-  const showInsights = bpAI && !!catalog && !!assistant.connection &&
-    (assistant.features.recommendations || assistant.features.winEstimate);
-  const showBPAI = showInsights || chatOpen;
+  const chatKey = `${seriesSession}-${series.peakOnly ? "practice" : "regular"}-${series.games.length}-${assistant.connection?.id ?? ""}`;
+  const chatError = aiEnabled && assistant.features.chat && chatFailure?.key === chatKey ? chatFailure.message : "";
+  const chatEnabled = bpAI && assistant.features.chat && !chatError;
+  const chatContext = useMemo(() => chatEnabled ? adviceContext(series, catalog) : null, [chatEnabled, series, catalog]);
+  const chatOpen = Boolean(chatContext?.legalHeroes.length);
+  const showEstimate = bpAI && (analysis.estimatePending || analysis.winEstimate !== null);
+
+  function retryAssistant() {
+    analysis.retry();
+    setChatFailure(null);
+    assistant.refresh();
+    navigate("bp");
+  }
 
   const actionSide = peak ? peakActiveSide ?? undefined : current?.side;
   const actingTeam = actionSide && `${sideName[actionSide]} · ${teamOnSide(series.blueTeam, actionSide)} 队`;
   const hand = doublePick ? `第 ${history.length + 1}–${history.length + 2} 手` : `第 ${history.length + 1} 手`;
+  const turnAction = doublePick ? "连选" : current?.kind === "ban" ? "禁用" : "选人";
+  const turnLabel = actingTeam && (peak
+    ? `${actingTeam} · 盲选 ${peakLineupSize} 人`
+    : `${actingTeam} · ${hand} · ${turnAction}`);
   const library = catalog ? <HeroPool key={`${tab}-${series.games.length}-${series.peakOnly ? "peak" : "std"}-${peak ? (peakActiveSide ?? "done") : ""}`} catalog={catalog} browse={tab === "heroes"}
     selected={doublePick ? null : (selected[0] ?? null)} onSelect={hero => { setSelectedIds(hero ? [hero.id] : []); setError(""); }}
     recommendations={bpAI && assistant.features.recommendations ? analysis.recommendations : undefined}
+    recommendationsPending={analysis.recommendationsPending}
     unavailable={hero => peak && !peakComplete ? peakLineupConflict(pendingLineup, hero)
       : unavailableReason(series, hero) ?? (doublePick ? peakLineupConflict(selected, hero) : null)}
-    actionSide={actionSide} trayTurnLabel={actingTeam && `${actingTeam} · ${peak ? "盲选" : hand}`}
+    actionSide={actionSide}
     actionKind={peak ? "pick" : current?.kind}
     actionLabel={!peak && !doublePick && current ? `确认${kindName[current.kind]}` : undefined}
-    turnLabel={actingTeam && `${actingTeam}${peak ? "盲选 5 人" : doublePick ? "本轮 2 连选" : current?.kind === "ban" ? "禁用" : "选人"}`}
+    turnLabel={turnLabel}
     multiSelect={peak && peakActiveSide ? {
       picked: pendingLineup,
       max: peakLineupSize,
@@ -314,7 +364,7 @@ function App() {
       onConfirmLineup: confirmDoublePick,
       confirmLabel: selected.length === 2 ? "确认连选 2 名" : "确认选择",
       sideLabel: `${sideName[current.side]} · ${teamOnSide(series.blueTeam, current.side)} 队`,
-      emptyPrompt: "本轮可连续点选 2 名英雄（也可先选 1 名确认）",
+      emptyPrompt: "选择 1–2 名英雄",
       keepUndo: true,
     } : undefined}
     onConfirm={record} onUndo={canUndo ? undo : undefined}/>
@@ -336,51 +386,49 @@ function App() {
       <GameBadge season={catalog?.season} gameVersion={catalog?.gameVersion}/>
     </div></header>
     <main id="content" className="page-shell" tabIndex={-1}>
-      <div className="workspace">
-        <div className="page-heading">
-          <h1>{pageName[tab]}</h1>
-          {tab === "bp" && <div className="page-actions">
-            {!peak && !workspace.practice && <button type="button" className="quiet" onClick={startPeakSimulation}><Swords size={14} aria-hidden="true" />模拟巅峰对决</button>}
-            {workspace.practice && <button type="button" className="quiet" onClick={returnToRegular}><LayoutDashboard size={14} aria-hidden="true" />返回常规局</button>}
-            <button type="button" className="quiet" onClick={() => rules.current?.showModal()}><BookOpen size={14} aria-hidden="true" />规则说明</button>
-            <button type="button" className="quiet" disabled={!history.length && !series.games.length && !pendingLineup.length} onClick={() => { setRestartWith(null); reset.current?.showModal(); }}><RotateCcw size={14} aria-hidden="true" />重新开始</button></div>}
-        </div>
+      <div className="workspace" data-page={tab}>
+        {tab !== "bp" && <h1 className="visually-hidden">{pageName[tab]}</h1>}
         {tab === "bp" && (
           <SeriesControls key={workspace.practice ? "practice" : "regular"} series={series} heroes={heroes}
-            onConfigure={configure} onChooseSide={chooseSide} onFinish={settle} onCorrectWinner={correctResult}>
+            title={pageName.bp} settings={<BPSettings series={series} onConfigure={configure}
+              onPractice={!peak && !workspace.practice ? startPeakSimulation : undefined}
+              onReturn={workspace.practice ? returnToRegular : undefined}
+              onRules={() => rules.current?.showModal()}
+              canRestart={Boolean(history.length || series.games.length || pendingLineup.length)}
+              onRestart={() => { setRestartWith(null); reset.current?.showModal(); }}/>}
+            historyOpen={historyOpen} onToggleHistory={() => setHistoryOpen(open => !open)}
+            onChooseSide={chooseSide} onFinish={settle} onCorrectWinner={correctResult}>
             {peak ? (
               <PeakBoard series={series} heroes={heroes} pendingLineup={pendingLineup}
                 revealLocked={peakRevealLocked} onToggleReveal={setPeakRevealLocked}
                 onRemovePendingHero={removePeakHero} onReopenBlue={reopenPeakBlue}/>
             ) : (
-              <BPBoard history={history} heroes={heroes} blueTeam={series.blueTeam} previews={selected}/>
+              <BPBoard history={history} heroes={heroes} previews={selected}/>
             )}
           </SeriesControls>
         )}
         {tab === "heroes" && library}
-        {bpAI && <BPAssistantNotice settings={assistant} onSettings={() => navigate("ai")}/>}
-        <div className="bp-ai-dock" hidden={!showBPAI}>
-          {showInsights && <BPInsights series={series} analysis={analysis}
-            recommendationsEnabled={assistant.features.recommendations}
-            winEstimateEnabled={assistant.features.winEstimate}/>}
+        <div className="bp-ai-dock" hidden={!showEstimate && !chatOpen}>
+          {showEstimate && <BPInsights blueTeam={series.blueTeam} estimate={analysis.winEstimate}/>}
           <div className="bp-chat-slot" hidden={!chatOpen}>
-            <BPChat key={`${seriesSession}-${series.peakOnly ? "practice" : "regular"}-${series.games.length}-${assistant.connection?.id ?? ""}`}
-              active={chatOpen && assistant.visible} connection={assistant.connection} series={series} catalog={catalog}/>
+            <BPChat key={chatKey} active={chatOpen && assistant.visible} context={chatContext} connection={assistant.connection}
+              onError={message => setChatFailure({ key: chatKey, message })}/>
           </div>
         </div>
-        {bpVisible && <div className="bp-workspace">
+        {bpVisible && <div className="bp-workspace" hidden={historyOpen}>
           {library}{error && <p className="error" role="alert">{error}</p>}
         </div>}
-        <div hidden={tab !== "ai"}><AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}/></div>
+        <div hidden={tab !== "ai"}><AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}
+          analysisError={analysis.error} chatError={chatError} onRetry={retryAssistant}/></div>
       </div>
     </main>
     <footer className="site-footer"><div className="footer-inner"><span><Monitor size={13} aria-hidden="true" />{persisted ? "BP 进度已保存到此浏览器" : "当前 BP 进度仅在本页保留"}</span><span>BPMind</span></div></footer>
     <dialog ref={rules} aria-labelledby="rules-title" {...lightDismissProps} {...lightDismissHandlers()}><div className="dialog-body"><div className="dialog-head"><h2 id="rules-title"><Flag size={19} aria-hidden="true" />禁选规则</h2><button type="button" className="icon-button" aria-label="关闭规则说明" autoFocus onClick={() => rules.current?.close()}><X size={18} aria-hidden="true" /></button></div>
       <p>采用腾讯官方《王者荣耀职业联赛（KPL）2026 赛事规则》（2026 年 1 月发布、官网 2026 年 6 月版第 6 节）中的普通局手序。双方各禁用 5 次、选择 5 次，共 20 手。</p>
       <ol className="rule-steps">{phaseNames.map((p, i) => <li key={p}><b>{p}</b><span>{turns.filter(t => t.phase === i).map(t => t.side === "blue" ? "蓝" : "红").join(" · ")}</span></li>)}</ol>
-      <p>支持 BO1、BO3、BO5 和 BO7。本局第一手前可以交换两队的蓝红方，确认后应用到本局。</p>
+      <p>支持 BO1、BO3、BO5、BO7 和 BO9，新系列赛默认 BO5。本局第一手前可以交换两队的蓝红方，确认后应用到本局。</p>
       <p>开启全局 BP 后，一支队伍在之前小局选过的英雄，本队不能再选，对手也不能再禁。元流之子的职业形态可分别禁用，选用任一形态会占用整名英雄。</p>
-      <p>开启全局 BP 的 BO7 打至第 7 局（3 比 3）必定进入巅峰对决。此前英雄全部解禁、无 Ban 位，双方各自直接盲选 5 名英雄并锁定，允许与对方镜像重复；默认盲选隐藏已锁阵容，也可开启「显示已锁阵容」方便单人复盘。从顶部进入独立巅峰练习后，点击「返回常规局」即可继续原系列赛。</p>
+      <p>BO7 开启全局 BP 且战成 3 比 3 时，第 7 局进入巅峰对决。BO9 采用九局五胜制，战成 4 比 4 时，第 9 局进入巅峰对决，无论全局 BP 是否开启。此前英雄全部解禁、无 Ban 位，双方各自直接盲选 5 名英雄并锁定，允许与对方镜像重复；默认盲选隐藏已锁阵容，也可开启「显示已锁阵容」方便单人复盘。在「设置」中选择「模拟巅峰对决」可进入独立练习，练习时可从同一菜单返回常规局。</p>
       <a className="source-link" href="https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782" target="_blank" rel="noreferrer">查看腾讯官方赛事规则 ↗</a></div></dialog>
     <dialog ref={reset} aria-labelledby="reset-title"><div className="dialog-body"><h2 id="reset-title">{
       restartWith ? "按新设置开始系列赛？"
@@ -391,11 +439,11 @@ function App() {
             <p>已有禁选或赛果与新设置冲突。取消可继续当前系列赛。</p>
             <p>将清空当前记录，以 BO{restartWith.bestOf} 重新开始。</p>
           </>
-        : series.peakOnly ? <p>将清空当前第 7 局巅峰对决阵容，重新开始双方 5 人盲选。</p>
+        : series.peakOnly ? <p>将清空当前第 {series.bestOf} 局巅峰对决阵容，重新开始双方 5 人盲选。</p>
         : <p>将清空本系列赛已结算的 {series.games.length} 局和当前局的 {history.length} 手记录，以 BO{series.bestOf} 重新开始。</p>}
       <div className="dialog-actions"><button type="button" className="quiet" autoFocus onClick={() => reset.current?.close()}>取消</button>
         <button type="button" className="primary" onClick={() => {
-          setSeries(workspace.practice ? newPeakSeries(series.blueTeam)
+          setSeries(workspace.practice ? newPeakSeries(series.blueTeam, series.bestOf)
             : newSeries(restartWith?.bestOf ?? series.bestOf, restartWith?.globalBP ?? series.globalBP));
           setPendingLineup([]);
           setPeakRevealLocked(false);

@@ -8,13 +8,13 @@ from langsmith import tracing_context
 from openai import APIError, APITimeoutError
 from pydantic import Field, StringConstraints, model_validator
 
-from .coach import Action, CoachError, Context, Hero, HeroId, ModelConnection, Name, WireModel
+from .coach import Action, BestOf, CoachError, Context, Hero, HeroId, ModelConnection, Name, WireModel, is_blind_decider
 
 
 class FinishedPosition(WireModel):
-    game: int = Field(ge=1, le=7)
+    game: int = Field(ge=1, le=9)
     turn: Literal[21]
-    best_of: Literal[1, 3, 5, 7]
+    best_of: BestOf
     global_bp: bool = Field(alias="globalBP")
     game_version: Name
     history: list[Action] = Field(min_length=20, max_length=20)
@@ -31,7 +31,7 @@ class AnalysisRequest(WireModel):
         position = self.context
         if not self.recommendations and not self.win_estimate:
             raise ValueError("请至少启用一项分析。")
-        if position.game > position.best_of or (position.global_bp and position.game == 7):
+        if position.game > position.best_of or is_blind_decider(position.best_of, position.game, position.global_bp):
             raise ValueError("仅支持普通局已公开的禁选。")
         played = {a.hero_id for a in position.history}
         if len(played) != len(position.history) or any(h.id in played for h in position.legal_heroes):

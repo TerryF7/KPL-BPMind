@@ -20,6 +20,11 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 HeroId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,9}$")]
 Side = Literal["blue", "red"]
 Kind = Literal["ban", "pick"]
+BestOf = Literal[1, 3, 5, 7, 9]
+
+
+def is_blind_decider(best_of: BestOf, game: int, global_bp: bool) -> bool:
+    return game == best_of and (best_of == 9 or (best_of == 7 and global_bp))
 
 
 class WireModel(BaseModel):
@@ -41,7 +46,7 @@ class Hero(WireModel):
 
 
 class Context(WireModel):
-    game: int = Field(ge=1, le=7)
+    game: int = Field(ge=1, le=9)
     turn: int = Field(ge=1, le=20)
     side: Side
     team: Literal["A", "B"]
@@ -49,13 +54,13 @@ class Context(WireModel):
     phase: Name
     history: list[Action] = Field(max_length=19)
     legal_heroes: list[Hero] = Field(max_length=256)
-    best_of: Literal[1, 3, 5, 7]
+    best_of: BestOf
     global_bp: bool = Field(alias="globalBP")
     game_version: Name
 
     @model_validator(mode="after")
     def check_position(self) -> Self:
-        if self.game == 7 and self.global_bp:
+        if is_blind_decider(self.best_of, self.game, self.global_bp):
             raise ValueError("巅峰对决不向模型发送盲选局面。")
         if self.game > self.best_of or self.turn != len(self.history) + 1:
             raise ValueError("手数或局号与已确认局面不符。")

@@ -15,7 +15,7 @@ test("reloading peak practice preserves the regular game, sides, turn and pendin
 });
 
 test("old regular and stand-alone practice saves resume in their original mode", () => {
-  const regular = recordHero(newSeries(), lineup[0]);
+  const regular = recordHero(newSeries(3), lineup[0]);
   assert.deepEqual(restoreSession(regular.history), { regular, practice: null });
   const oldPractice = recordPeakLineup(newPeakSeries("B"), "blue", lineup);
   assert.deepEqual(restoreSession(oldPractice), {

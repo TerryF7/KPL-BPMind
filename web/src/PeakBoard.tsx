@@ -54,7 +54,7 @@ function Lineup({
     <div className="peak-team">
       <h3><span className="peak-side-mark" aria-hidden="true" />{heading}</h3>
       <div className="peak-team-meta">
-        {onReopen && <button type="button" className="text-button peak-reopen" onClick={onReopen}>
+        {onReopen && <button type="button" className="text-button" onClick={onReopen}>
           <RotateCcw size={12} aria-hidden="true" />重选蓝方
         </button>}
         <span aria-label={`${heading}，${statusText}`}>{statusText}</span>
@@ -79,8 +79,7 @@ function Lineup({
           className={`board-slot pick-slot${item ? " filled" : ""}${active ? " on-clock" : ""}${mirrored ? " mirrored" : ""}`}>
           {item ? (item.hero ? <Portrait hero={item.hero} eager={!recap} /> :
             <span className="portrait portrait-fallback" aria-hidden="true">{item.name.slice(0, 1)}</span>) :
-            <Swords size={17} aria-hidden="true" />}
-          {item && <span className="peak-slot-name" aria-hidden="true">{item.name}</span>}
+            <span className="slot-placeholder" aria-hidden="true"><Swords size={19} /></span>}
           {active && <span className="slot-tag current" aria-hidden="true">当前</span>}
           {mirrored && <span className="peak-mirror-tag" aria-hidden="true">镜像</span>}
           {mode === "picking" && item && onRemove && <button type="button" className="peak-slot-remove"
@@ -139,7 +138,7 @@ export function PeakBoard({
     : `${sideNames[activeSide]}直选 5 人中 · 已选 ${pendingLineup.length} / ${peakLineupSize}`;
 
   return <section className="broadcast-board peak-board" aria-label="巅峰对决阵容">
-    <header className="peak-head">
+    <header className="panel-heading peak-head">
       <div className="peak-head-title">
         <h2>{complete ? <Flag size={17} aria-hidden="true" /> : <EyeOff size={17} aria-hidden="true" />}巅峰对决</h2>
         {!recap && <span className="ai-meta-pill">{complete ? status : "全池盲选 · 可与对方重复"}</span>}

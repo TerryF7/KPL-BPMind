@@ -1,15 +1,14 @@
-import { Ban, Shield, Swords } from "lucide-react";
+import { Ban, Clock3, Shield, Swords } from "lucide-react";
 import type { Hero } from "./catalog";
-import { isHeroUsed, phaseNames, turns, type Action } from "./bpRules";
+import { consecutiveTurnsAt, isHeroUsed, phaseNames, turns, type Action } from "./bpRules";
 import { Portrait } from "./HeroPool";
-import { getScore, peakLineupConflict, teamOnSide, type Series, type Team } from "./series";
+import { peakLineupConflict, otherTeam, type Team } from "./series";
 
 type Side = Action["side"];
 type Kind = Action["kind"];
 type BoardProps = {
   history: readonly Action[];
   heroes: Map<string, Hero>;
-  blueTeam: Team;
   previews?: readonly Hero[];
   recapGame?: number;
 };
@@ -17,39 +16,37 @@ type BoardProps = {
 const sides = ["blue", "red"] as const;
 const sideNames = { blue: "蓝方", red: "红方" };
 const kindNames = { ban: "禁用", pick: "选择" };
-const actionWord = { ban: "禁用", pick: "选用" };
 const slotTurns = turns.map((turn, index) => ({ ...turn, index }));
-const phaseGroups = phaseNames.map((name, phase) => {
-  const steps = slotTurns.filter(turn => turn.phase === phase);
-  return { name, phase, kind: steps[0].kind, steps };
-});
 
 function TeamIdentity({ side, team }: { side: Side; team: Team }) {
   return <div className={`board-identity ${side}`}>
     <span className="board-emblem" aria-hidden="true"><Shield size={20} /></span>
-    <strong>{sideNames[side]} · {team} 队</strong>
+    <div className="team-name"><small>{sideNames[side]}</small><strong>{team} 队</strong></div>
   </div>;
 }
 
-export function ScoreHeader({ series }: { series: Series }) {
-  const blue = series.blueTeam;
-  const red = teamOnSide(blue, "red");
-  const score = getScore(series);
+export function ScoreHeader({ blueTeam: blue, score, gameNumber, reviewing }: {
+  blueTeam: Team; score: Record<Team, number>; gameNumber: number; reviewing: boolean;
+}) {
+  const red = otherTeam(blue);
   return <header className="broadcast-head">
     <TeamIdentity side="blue" team={blue} />
-    <div className="board-score" role="status" aria-label="系列赛比分" aria-atomic="true">
-      <span className="visually-hidden">蓝方 {blue} 队 {score[blue]} 比 {score[red]} 红方 {red} 队</span>
-      <span aria-hidden="true">{score[blue]}</span>
-      <span className="score-colon" aria-hidden="true">:</span>
-      <span aria-hidden="true">{score[red]}</span>
+    <div className="board-score">
+      <small className="series-game-number">第 {gameNumber} 局{reviewing && " · 回顾"}</small>
+      <span className="visually-hidden" role="status" aria-label="系列赛比分" aria-atomic="true">蓝方 {blue} 队 {score[blue]} 比 {score[red]} 红方 {red} 队</span>
+      <span className="score-numbers" aria-hidden="true">
+        <span>{score[blue]}</span><span className="score-colon">:</span><span>{score[red]}</span>
+      </span>
     </div>
     <TeamIdentity side="red" team={red} />
   </header>;
 }
 
-function Slots({ side, kind, history, heroes, previews, consecutive, recap }: Pick<BoardProps, "history" | "heroes"> & {
+function Slots({ side, kind, history, heroes, previews, consecutive, currentEnd, nextEnd, recap }: Pick<BoardProps, "history" | "heroes"> & {
   previews: readonly Hero[];
   consecutive: number;
+  currentEnd: number;
+  nextEnd: number;
   side: Side;
   kind: Kind;
   recap: boolean;
@@ -61,19 +58,17 @@ function Slots({ side, kind, history, heroes, previews, consecutive, recap }: Pi
       const previewOffset = !recap ? index - history.length : -1;
       const pendingHero = previewOffset >= 0 && previewOffset < previews.length ? previews[previewOffset] : undefined;
       const pending = !!pendingHero;
-      const onClock = !recap && (
-        index === history.length ||
-        (consecutive === 2 && index === history.length + 1 && previews.length >= 1)
-      );
-      const upNext = !recap && !onClock && index === history.length + 1;
+      const onClock = index >= history.length && index < currentEnd;
+      const upNext = index >= currentEnd && index < nextEnd;
+      const isFollowUp = index > currentEnd || (consecutive === 2 && index === history.length + 1);
       const hero = action ? heroes.get(action.heroId) : pendingHero;
       const name = action?.hero ?? hero?.name;
       const number = position + 1;
-      const status = pending ? `${name}，待确认` : name ?? (onClock ? "当前手，待操作" : upNext ? "下一手，即将操作" : "空位");
+      const status = pending ? `${name}，待确认` : name ?? (onClock ? "当前手，待操作" : upNext ? (isFollowUp ? "即将连选" : "下一手，即将操作") : "空位");
       const label = `${sideNames[side]}${kindNames[kind]}位 ${number}，${status}`;
       const state = action ? "filled" : pending ? "preview" : "empty";
       const onClockTag = consecutive === 2 && index === history.length + 1 ? "可连选" : "当前";
-      const nextTag = consecutive === 2 && index === history.length + 1 ? "连选" : "下一手";
+      const nextTag = isFollowUp ? "连选" : "下一手";
       return <li key={index} className={`board-slot ${kind}-slot ${state}${onClock ? " on-clock" : ""}${upNext ? " up-next" : ""}`}
         aria-label={label} aria-current={index === history.length && !recap ? "step" : undefined} title={label}>
         {hero ? <Portrait hero={hero} eager={!recap} /> : name ? <span className="portrait portrait-fallback" aria-hidden="true">{name.slice(0, 1)}</span> : (
@@ -82,9 +77,11 @@ function Slots({ side, kind, history, heroes, previews, consecutive, recap }: Pi
           </span>
         )}
         {!name && kind === "pick" && <span className="slot-number">{String(number).padStart(2, "0")}</span>}
-        {pending && <span className="slot-pending">
-          {previews.length > 1 ? <><span className="slot-pending-prefix">待确认 </span>{previewOffset + 1}</> : "待确认"}
-        </span>}
+        {pending && (kind === "ban"
+          ? <span className="ban-preview-mark" aria-hidden="true"><Clock3 size={10} /></span>
+          : <span className="slot-pending" aria-hidden="true">
+              {previews.length > 1 ? <><span className="slot-pending-prefix">待确认 </span>{previewOffset + 1}</> : "待确认"}
+            </span>)}
         {!pending && onClock && kind === "pick" && <span className="slot-tag current" aria-hidden="true">{onClockTag}</span>}
         {!pending && upNext && kind === "pick" && <span className="slot-tag next" aria-hidden="true">{nextTag}</span>}
       </li>;
@@ -92,13 +89,10 @@ function Slots({ side, kind, history, heroes, previews, consecutive, recap }: Pi
   </ol>;
 }
 
-export function BPBoard({ history, heroes, blueTeam, previews = [], recapGame }: BoardProps) {
+export function BPBoard({ history, heroes, previews = [], recapGame }: BoardProps) {
   const recap = recapGame !== undefined;
   const current = recap ? undefined : turns[history.length];
-  const upcoming = recap ? undefined : turns[history.length + 1];
-  const consecutive = !recap && current
-    ? (upcoming && upcoming.side === current.side && upcoming.kind === current.kind && upcoming.phase === current.phase ? 2 : 1)
-    : 0;
+  const consecutive = recap ? 0 : consecutiveTurnsAt(turns, history.length);
   const validPreviews: Hero[] = [];
   if (current) {
     for (const item of previews.slice(0, consecutive)) {
@@ -108,42 +102,23 @@ export function BPBoard({ history, heroes, blueTeam, previews = [], recapGame }:
       validPreviews.push(candidate);
     }
   }
+  const currentSlots = validPreviews.length > 0 ? consecutive : Math.min(consecutive, 1);
+  const currentEnd = history.length + currentSlots;
+  const nextEnd = currentEnd + (recap ? 0 : consecutiveTurnsAt(turns, currentEnd));
   return <section className="broadcast-board" aria-label={recap ? `第 ${recapGame} 局 BP 回顾` : "BP 对阵栏"}>
     {!recap && <span className="visually-hidden" role="status">{current
       ? `第 ${history.length + 1} 手，${sideNames[current.side]}，${phaseNames[current.phase]}`
       : "BP 已完成"}</span>}
     <div className="board-wings">
       {sides.map(side => <section key={side} className={`board-wing ${side}`} aria-label={`${sideNames[side]}禁选`}>
-        {recap && <TeamIdentity side={side} team={teamOnSide(blueTeam, side)} />}
         <div className="ban-row">
           <span className="ban-label" aria-hidden="true">BAN</span>
-          <Slots side={side} kind="ban" history={history} heroes={heroes} previews={validPreviews} consecutive={consecutive} recap={recap} />
+          <Slots side={side} kind="ban" history={history} heroes={heroes} previews={validPreviews} consecutive={consecutive}
+            currentEnd={currentEnd} nextEnd={nextEnd} recap={recap} />
         </div>
-        <Slots side={side} kind="pick" history={history} heroes={heroes} previews={validPreviews} consecutive={consecutive} recap={recap} />
+        <Slots side={side} kind="pick" history={history} heroes={heroes} previews={validPreviews} consecutive={consecutive}
+          currentEnd={currentEnd} nextEnd={nextEnd} recap={recap} />
       </section>)}
     </div>
-    {!recap && <div className="board-order" aria-label="禁选顺序">
-      <ol className="order-list" role="list">{phaseGroups.map(({ name, phase, kind, steps }) => {
-        const completed = history.filter(a => a.phase === phase).length;
-        const active = current?.phase === phase;
-        const nextPhase = !active && upcoming?.phase === phase;
-        return <li key={name} className={`order-phase${active ? " active" : ""}${nextPhase ? " next-phase" : ""}`}>
-          <div className="order-title">
-            <strong>{kind === "ban" ? <Ban size={13} aria-hidden="true" /> : <Swords size={13} aria-hidden="true" />}{name}</strong>
-            <span>{completed} / {steps.length}</span>
-          </div>
-          <div className="order-sides">{steps.map(step => {
-            const played = step.index < history.length;
-            const isCurrent = step.index === history.length;
-            const isNext = step.index === history.length + 1;
-            const stepTitle = `${isCurrent ? "当前手：" : isNext ? "下一手：" : ""}${sideNames[step.side]}${actionWord[step.kind]}`;
-            return <span key={step.index}
-              className={`order-step ${step.side}${played ? " played" : ""}${isCurrent ? " current" : ""}${isNext ? " up-next" : ""}`}
-              aria-current={isCurrent ? "step" : undefined} title={stepTitle}>
-              {sideNames[step.side][0]}</span>;
-          })}</div>
-        </li>;
-      })}</ol>
-    </div>}
   </section>;
 }

@@ -1,88 +1,80 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeftRight, ChevronDown, Flag, History, Trophy } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowLeftRight, Flag, History, Pencil, Trophy } from "lucide-react";
 import type { Hero } from "./catalog";
 import { BPBoard, ScoreHeader } from "./BPBoard";
-import { SettingsSwitch } from "./SettingsSwitch";
 import { PeakBoard } from "./PeakBoard";
 import {
-  currentTurns, isPeak, otherTeam, seriesFormats, seriesGameNumber, seriesWinner, teamOnSide, type BestOf, type Series, type Team,
+  currentTurns, getScore, isPeak, otherTeam, seriesGameNumber, seriesWinner, teamOnSide, type Series, type Team,
 } from "./series";
 import "./series.css";
 
 type Props = {
+  title: string;
+  settings: ReactNode;
   children: ReactNode;
+  historyOpen: boolean;
+  onToggleHistory: () => void;
   series: Series;
   heroes: Map<string, Hero>;
-  onConfigure: (bestOf: BestOf, globalBP: boolean) => void;
   onChooseSide: (blueTeam: Team) => void;
   onFinish: (winner: Team) => void;
-  onCorrectWinner: (winner: Team) => void;
+  onCorrectWinner: (gameIndex: number, winner: Team) => void;
 };
 
 const sides = ["blue", "red"] as const;
 
-type ResultsProps = Pick<Series, "games" | "peakOnly"> & Pick<Props, "heroes"> & {
-  onCorrectWinner?: Props["onCorrectWinner"];
-};
-
-function GameResults({ games, peakOnly, heroes, onCorrectWinner }: ResultsProps) {
+function WinnerCorrection({ gameNumber, winner, onCorrect }: {
+  gameNumber: number; winner: Team; onCorrect: (winner: Team) => void;
+}) {
   const correction = useRef<HTMLDialogElement>(null);
-  const last = games[games.length - 1];
-  const lastGameNo = peakOnly ? 7 : games.length;
-  const correctedWinner = otherTeam(last.winner);
-  const cumulative = peakOnly ? { A: 3, B: 3 } : { A: 0, B: 0 };
-  return <><ul className="series-results" role="list" aria-label="已结束的小局">
-    {games.map((game, index) => {
-      cumulative[game.winner] += 1;
-      const gameNo = peakOnly ? 7 : index + 1;
-      const peak = game.history.every(action => action.kind === "pick");
-      const redTeam = teamOnSide(game.blueTeam, "red");
-      return <li key={index}><details>
-        <summary>
-          <span>第 {gameNo} 局</span><strong>{game.winner} 队胜</strong>
-          <span className="series-game-score" aria-label={`蓝方 ${game.blueTeam} 队 ${cumulative[game.blueTeam]} 比红方 ${redTeam} 队 ${cumulative[redTeam]}`}>
-            {game.blueTeam} {cumulative[game.blueTeam]} : {cumulative[redTeam]} {redTeam}
-          </span><ChevronDown size={13} aria-hidden="true"/>
-        </summary>
-        <div className="series-recap">
-          <p className="series-recap-label"><History size={13} aria-hidden="true"/>BP 回顾</p>
-          {peak ? <PeakBoard series={game} heroes={heroes} recap/> :
-            <BPBoard history={game.history} heroes={heroes} blueTeam={game.blueTeam} recapGame={gameNo}/>}
-        </div>
-      </details>
-        {index === games.length - 1 && onCorrectWinner &&
-          <button type="button" className="text-button" aria-haspopup="dialog" aria-label={`更正第 ${gameNo} 局胜方`}
-            onClick={() => correction.current?.showModal()}>更正胜方</button>}
-      </li>;
-    })}
-  </ul>
-    {onCorrectWinner && <dialog ref={correction} aria-labelledby="correction-title" aria-describedby="correction-description">
+  const id = useId();
+  const [error, setError] = useState("");
+  const correctedWinner = otherTeam(winner);
+  return <>
+    <button type="button" className="quiet recap-correction" aria-label={`更正第 ${gameNumber} 局胜方`} aria-haspopup="dialog"
+      onClick={() => { setError(""); correction.current?.showModal(); }}><Pencil size={13} aria-hidden="true"/>更正胜方</button>
+    <dialog ref={correction} aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`}>
       <div className="dialog-body">
-        <h2 id="correction-title">更正第 {lastGameNo} 局胜方</h2>
-        <p id="correction-description">当前登记为 {last.winner} 队获胜，是否改为 {correctedWinner} 队获胜？</p>
+        <h2 id={`${id}-title`}>更正第 {gameNumber} 局胜方</h2>
+        <p id={`${id}-description`}>当前登记为 {winner} 队获胜，是否改为 {correctedWinner} 队获胜？</p>
+        {error && <p className="error" role="alert">{error}</p>}
         <div className="dialog-actions">
           <button type="button" className="quiet" autoFocus onClick={() => correction.current?.close()}>取消</button>
           <button type="button" className="primary" onClick={() => {
-            correction.current?.close();
-            onCorrectWinner(correctedWinner);
+            try {
+              onCorrect(correctedWinner);
+              correction.current?.close();
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : "无法更正该局胜方。");
+            }
           }}>改为 {correctedWinner} 队获胜</button>
         </div>
       </div>
-    </dialog>}
+    </dialog>
   </>;
 }
 
-export function SeriesControls({ children, series, heroes, onConfigure, onChooseSide, onFinish, onCorrectWinner }: Props) {
+function RecapBoard({ game, gameNumber, heroes }: {
+  game: Series["games"][number]; gameNumber: number; heroes: Props["heroes"];
+}) {
+  return game.history.every(action => action.kind === "pick")
+    ? <PeakBoard series={game} heroes={heroes} recap/>
+    : <BPBoard history={game.history} heroes={heroes} recapGame={gameNumber}/>;
+}
+
+export function SeriesControls({ title, settings, children, series, heroes, historyOpen, onToggleHistory, onChooseSide, onFinish, onCorrectWinner }: Props) {
+  const historyId = useId();
   const sideDialog = useRef<HTMLDialogElement>(null);
   const sideButton = useRef<HTMLButtonElement>(null);
   const [pendingBlueTeam, setPendingBlueTeam] = useState<Team | null>(null);
   const winner = seriesWinner(series);
   const peak = !winner && isPeak(series);
-  const showPeakHint = !winner && series.bestOf === 7 && series.globalBP;
   const awaitingResult = !winner && series.history.length === currentTurns(series).length;
   const gameNumber = seriesGameNumber(series);
-  const canChooseSide = !winner && series.history.length === 0;
   const completedGames = series.games.length;
+  const finalGame = winner ? series.games.at(-1) : undefined;
+  const displayedNumber = finalGame && !series.peakOnly ? completedGames : gameNumber;
+  const canChooseSide = !historyOpen && !winner && series.history.length === 0;
   const previousRound = useRef({ completedGames, winner, peakOnly: series.peakOnly });
   const previewBlueTeam = pendingBlueTeam ?? series.blueTeam;
 
@@ -106,59 +98,73 @@ export function SeriesControls({ children, series, heroes, onConfigure, onChoose
     onChooseSide(previewBlueTeam);
     sideDialog.current?.close();
   }
-  return <section className="series-panel" aria-label="系列赛">
-    <div className="series-toolbar" role="group" aria-label="系列赛设置">
-      <div className="series-settings">
-        <select name="bestOf" className="series-format branded-select" aria-label="赛制" value={series.bestOf} disabled={series.peakOnly}
-          onChange={event => onConfigure(Number(event.currentTarget.value) as BestOf, series.globalBP)}>
-          {seriesFormats.map(format => <option key={format} value={format}>BO{format}</option>)}
-        </select>
-        <SettingsSwitch label="全局 BP" checked={series.globalBP} disabled={series.peakOnly}
-          onChange={enabled => onConfigure(series.bestOf, enabled)}/>
-      </div>
-      <div className="series-match">
-        <div className="series-game-state" aria-live="polite" aria-atomic="true">
-          {winner ? <><Trophy size={15} aria-hidden="true"/><strong>{winner} 队赢得系列赛</strong></>
-            : <><strong>第 {gameNumber} 局</strong>
-              {peak ? <span className="series-peak-pill active">巅峰对决</span>
-                : showPeakHint && <span className="series-peak-pill">第 7 局巅峰对决</span>}</>}
-        </div>
-        {canChooseSide && <button ref={sideButton} type="button" className="series-swap" aria-haspopup="dialog"
-          onClick={openSideDialog}>
-          <ArrowLeftRight size={14} aria-hidden="true"/>选边
-        </button>}
-      </div>
-    </div>
-    <ScoreHeader series={series}/>
-    {!winner && children}
-    {canChooseSide && <dialog ref={sideDialog} className="side-picker" aria-labelledby="side-dialog-title">
-      <div className="dialog-body side-dialog">
-        <header className="side-heading">
-          <h2 id="side-dialog-title">第 {gameNumber} 局选边</h2>
-          <button type="button" className="side-exchange" autoFocus
-            onClick={() => setPendingBlueTeam(team => teamOnSide(team ?? series.blueTeam, "red"))}>
-            <ArrowLeftRight size={16} aria-hidden="true"/>交换阵营
+  return <section className="panel series-panel" aria-label="系列赛">
+      <header className="series-toolbar">
+        <h1>{title}</h1>
+        <div className="series-match" role="group" aria-label="对局操作">
+          <div className="series-game-state" aria-live="polite" aria-atomic="true">
+            {winner ? <><Trophy size={15} aria-hidden="true"/><strong>{winner} 队赢得系列赛</strong></>
+              : peak && !historyOpen && <span className="series-peak-pill">巅峰对决</span>}
+          </div>
+          <button type="button" className="toolbar-control" aria-expanded={historyOpen} aria-controls={historyId}
+            disabled={!completedGames} onClick={onToggleHistory}>
+            {historyOpen ? <><ArrowLeft size={14} aria-hidden="true"/>{winner ? "返回模拟台" : "返回本局"}</>
+              : <><History size={14} aria-hidden="true"/>历史对局</>}
           </button>
-        </header>
-        <div className="side-preview" role="status" aria-atomic="true" data-exchanged={pendingBlueTeam !== null || undefined}>
-          <div className="side-card blue"><span>蓝方</span><strong key={previewBlueTeam}>{previewBlueTeam} 队</strong></div>
-          <div className="side-card red"><span>红方</span><strong key={previewBlueTeam}>{teamOnSide(previewBlueTeam, "red")} 队</strong></div>
+          {canChooseSide && <button ref={sideButton} type="button" className="toolbar-control" aria-haspopup="dialog"
+            onClick={openSideDialog}>
+            <ArrowLeftRight size={14} aria-hidden="true"/>选边
+          </button>}
         </div>
-        <div className="dialog-actions">
-          <button type="button" className="quiet" onClick={() => sideDialog.current?.close()}>取消</button>
-          <button type="button" className="primary" onClick={confirmSide}>确认选边</button>
+        <div className="series-tools">{settings}</div>
+      </header>
+      {!historyOpen && <>
+        <ScoreHeader blueTeam={finalGame?.blueTeam ?? series.blueTeam} score={getScore(series)}
+          gameNumber={displayedNumber} reviewing={!!finalGame}/>
+        {finalGame ? <RecapBoard game={finalGame} gameNumber={displayedNumber} heroes={heroes}/> : children}
+      </>}
+      {canChooseSide && <dialog ref={sideDialog} className="side-picker" aria-labelledby="side-dialog-title">
+        <div className="dialog-body side-dialog">
+          <header className="side-heading">
+            <h2 id="side-dialog-title">第 {gameNumber} 局选边</h2>
+            <button type="button" className="quiet" autoFocus
+              onClick={() => setPendingBlueTeam(team => teamOnSide(team ?? series.blueTeam, "red"))}>
+              <ArrowLeftRight size={16} aria-hidden="true"/>交换阵营
+            </button>
+          </header>
+          <div className="side-preview" role="status" aria-atomic="true" data-exchanged={pendingBlueTeam !== null || undefined}>
+            <div className="side-card blue"><span>蓝方</span><strong key={previewBlueTeam}>{previewBlueTeam} 队</strong></div>
+            <div className="side-card red"><span>红方</span><strong key={previewBlueTeam}>{teamOnSide(previewBlueTeam, "red")} 队</strong></div>
+          </div>
+          <div className="dialog-actions">
+            <button type="button" className="quiet" onClick={() => sideDialog.current?.close()}>取消</button>
+            <button type="button" className="primary" onClick={confirmSide}>确认选边</button>
+          </div>
         </div>
-      </div>
-    </dialog>}
-    {awaitingResult && <div className="series-result" id="game-result" tabIndex={-1} role="group" aria-labelledby="series-result-title">
-      <div><h2 id="series-result-title"><Flag size={16} aria-hidden="true"/>登记本局胜方</h2>
-        <p>登记比分后，若还有下一局，将自动打开选边。</p></div>
-      <div className="series-winner-options">{sides.map(side => {
-        const team = teamOnSide(series.blueTeam, side);
-        return <button type="button" key={side} className={side} onClick={() => onFinish(team)}>{team} 队获胜</button>;
-      })}</div>
-    </div>}
-    {series.games.length > 0 && <GameResults games={series.games} peakOnly={series.peakOnly} heroes={heroes}
-      onCorrectWinner={series.history.length === 0 ? onCorrectWinner : undefined}/>}
+      </dialog>}
+      {!historyOpen && awaitingResult && <div className="series-result" id="game-result" role="group" aria-labelledby="series-result-title">
+        <div><h2 id="series-result-title" tabIndex={-1}><Flag size={16} aria-hidden="true"/>登记本局胜方</h2>
+          <p>登记比分后，若还有下一局，将自动打开选边。</p></div>
+        <div className="series-winner-options">{sides.map(side => {
+          const team = teamOnSide(series.blueTeam, side);
+          return <button type="button" key={side} className={side} onClick={() => onFinish(team)}>{team} 队获胜</button>;
+        })}</div>
+      </div>}
+    <section id={historyId} aria-label="历史对局" hidden={!historyOpen}>
+      {historyOpen && series.games.map((game, index) => {
+        const number = series.peakOnly ? gameNumber : index + 1;
+        const score = getScore({ ...series, games: series.games.slice(0, index + 1) });
+        return <article className="recap-game" key={index} aria-label={`第 ${number} 局回顾`}>
+          <ScoreHeader blueTeam={game.blueTeam} score={score} gameNumber={number} reviewing/>
+          <RecapBoard game={game} gameNumber={number} heroes={heroes}/>
+          <footer className="recap-result">
+            <strong data-side={game.winner === game.blueTeam ? "blue" : "red"} role="status">
+              <Trophy size={15} aria-hidden="true"/>{game.winner} 队获胜
+            </strong>
+            <WinnerCorrection gameNumber={number} winner={game.winner} onCorrect={team => onCorrectWinner(index, team)}/>
+          </footer>
+        </article>;
+      })}
+    </section>
   </section>;
 }

@@ -1,4 +1,3 @@
-.peak-head,
 .peak-head-title,
 .peak-head-actions,
 .peak-team,
@@ -9,12 +8,7 @@
 }
 
 .peak-head {
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px 14px;
-  padding: 13px 24px;
-  background: var(--pearl);
-  border-bottom: 1px solid var(--hairline);
 }
 
 .peak-head-title {
@@ -26,32 +20,6 @@
   flex-wrap: wrap;
   gap: 8px 12px;
   margin-inline-start: auto;
-}
-
-.peak-head h2 {
-  gap: 8px;
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.25px;
-  color: var(--ink);
-}
-
-.peak-head h2 svg {
-  color: var(--primary);
-}
-
-.peak-board .peak-head .settings-switch {
-  min-height: 32px;
-  padding-inline: 12px 10px;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-pill);
-  background: var(--canvas);
-  color: var(--ink);
 }
 
 .peak-status,
@@ -73,7 +41,7 @@
 
 .peak-lineup {
   min-width: 0;
-  padding: 16px 24px 18px;
+  padding: 10px 20px 12px;
   background: var(--canvas);
 }
 
@@ -111,17 +79,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.peak-board .peak-team .peak-reopen {
-  min-height: 26px;
-  padding: 2px 9px;
-  font-size: 12px;
-  color: var(--primary);
-}
-
-.peak-board .peak-team .peak-reopen:hover:enabled {
-  background: rgba(0, 102, 204, 0.08);
-}
-
 .peak-side-mark {
   width: 3px;
   height: 15px;
@@ -129,37 +86,10 @@
   background: var(--team-ink);
 }
 
-.peak-board .board-pick-slots {
-  direction: ltr;
-}
-
-.peak-lineup .pick-slot.filled::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(0deg, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.34) 36%, transparent 66%);
-  pointer-events: none;
-}
-
 .peak-board .peak-lineup .pick-slot.mirrored {
   border-color: var(--muted);
   outline: 2px solid var(--muted);
   outline-offset: -2px;
-}
-
-.peak-slot-name {
-  position: absolute;
-  inset-inline: 5px;
-  bottom: 4px;
-  z-index: 1;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  pointer-events: none;
 }
 
 .peak-slot-remove {
@@ -208,7 +138,7 @@
 }
 
 .peak-board .peak-lineup .pick-slot.peak-masked {
-  border: 1.5px dashed #c7c7cc;
+  border: 1.5px dashed var(--hairline-strong);
   background: var(--parchment);
   color: var(--muted);
   gap: 3px;
@@ -223,7 +153,7 @@
 
 .peak-instruction {
   margin: 0;
-  padding: 11px 24px 12px;
+  padding: 11px 20px 12px;
   border-top: 1px solid var(--hairline);
   background: var(--parchment);
   text-wrap: pretty;
@@ -240,14 +170,8 @@
   .peak-board .peak-lineup.red .board-pick-slots {
     direction: ltr;
   }
-  .peak-head {
-    padding: 10px 12px;
-  }
   .peak-lineup {
-    padding: 11px 12px 12px;
-  }
-  .peak-slot-name {
-    font-size: 10px;
+    padding: 9px 8px 10px;
   }
   .peak-instruction {
     padding: 9px 12px 10px;

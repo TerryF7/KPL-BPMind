@@ -1,8 +1,8 @@
-import { actionUsesHero, turns, validateHero, type Action, type Hero, type Side, type Turn } from "./bpRules.ts";
+import { actionUsesHero, consecutiveTurnsAt, turns, validateHero, type Action, type Hero, type Side, type Turn } from "./bpRules.ts";
 
 export type { Side };
 export type Team = "A" | "B";
-export const seriesFormats = [1, 3, 5, 7] as const;
+export const seriesFormats = [1, 3, 5, 7, 9] as const;
 export type BestOf = typeof seriesFormats[number];
 export const peakLineupSize = 5;
 export type Series = {
@@ -36,22 +36,23 @@ export function teamOnSide(blueTeam: Team, side: Side): Team {
   return side === "blue" ? blueTeam : otherTeam(blueTeam);
 }
 
-export function newSeries(bestOf: BestOf = 3, globalBP = true): Series {
+export function newSeries(bestOf: BestOf = 5, globalBP = true): Series {
   if (!isBestOf(bestOf) || typeof globalBP !== "boolean") throw new Error("系列赛配置无效。");
   return { bestOf, globalBP, blueTeam: "A", history: [], games: [] };
 }
 
-export function newPeakSeries(blueTeam: Team = "A"): Series {
+export function newPeakSeries(blueTeam: Team = "A", format: BestOf = 7): Series {
   if (!isTeam(blueTeam)) throw new Error("蓝红方队伍无效。");
-  return { bestOf: 7, globalBP: true, peakOnly: true, blueTeam, history: [], games: [] };
+  return { bestOf: format === 9 ? 9 : 7, globalBP: true, peakOnly: true, blueTeam, history: [], games: [] };
 }
 
 export function seriesGameNumber(series: Series): number {
-  return series.peakOnly ? 7 : series.games.length + 1;
+  return series.peakOnly ? series.bestOf : series.games.length + 1;
 }
 
-export function getScore(series: Series): Record<Team, number> {
-  const score = series.peakOnly ? { A: 3, B: 3 } : { A: 0, B: 0 };
+export function getScore(series: Pick<Series, "games" | "peakOnly" | "bestOf">): Record<Team, number> {
+  const startingWins = series.peakOnly ? Math.floor(series.bestOf / 2) : 0;
+  const score = { A: startingWins, B: startingWins };
   for (const game of series.games) score[game.winner]++;
   return score;
 }
@@ -69,11 +70,11 @@ export function canChooseNextSide(series: Series): boolean {
 }
 
 export function isPeak(series: Series): boolean {
-  if (series.bestOf !== 7 || !series.globalBP) return false;
+  if (!(series.bestOf === 9 || (series.bestOf === 7 && series.globalBP))) return false;
   if (series.peakOnly) return series.games.length === 0;
-  if (series.games.length !== 6) return false;
+  if (series.games.length !== series.bestOf - 1) return false;
   const score = getScore(series);
-  return score.A === 3 && score.B === 3;
+  return score.A === score.B;
 }
 
 export function currentTurns(series: Series): readonly Turn[] {
@@ -82,16 +83,7 @@ export function currentTurns(series: Series): readonly Turn[] {
 }
 
 export function consecutiveTurnCount(series: Series): number {
-  const schedule = currentTurns(series);
-  const first = schedule[series.history.length];
-  if (!first) return 0;
-  let count = 1;
-  while (series.history.length + count < schedule.length) {
-    const next = schedule[series.history.length + count];
-    if (next.side !== first.side || next.kind !== first.kind || next.phase !== first.phase) break;
-    count++;
-  }
-  return count;
+  return consecutiveTurnsAt(currentTurns(series), series.history.length);
 }
 
 export function unavailableReason(series: Series, hero: Hero): string | null {
@@ -177,20 +169,23 @@ export function finishGame(series: Series, winner: Team): Series {
   return nextBlueTeam && !seriesWinner(updated) ? { ...updated, blueTeam: nextBlueTeam } : updated;
 }
 
-export function correctLastWinner(series: Series, winner: Team): Series {
-  const last = series.games.at(-1);
-  if (!last) throw new Error("尚无已登记的赛果。");
-  if (series.history.length) throw new Error("下一局已开始，无法更正上一局胜方。");
+export function correctGameWinner(series: Series, gameIndex: number, winner: Team): Series {
+  const game = series.games[gameIndex];
+  if (!game) throw new Error("该局尚无已登记的赛果。");
   if (!isTeam(winner)) throw new Error("请选择获胜队伍。");
-  if (last.winner === winner) return series;
+  if (game.winner === winner) return series;
 
-  const games = [...series.games.slice(0, -1), { ...last, winner }];
+  const games = series.games.map((entry, index) => index === gameIndex ? { ...entry, winner } : entry);
   const updated = { ...series, games };
+  const lastPlayed = series.history.length ? games.length : games.length - 1;
+  const earlyWinner = seriesWinner({ ...updated, games: games.slice(0, lastPlayed) });
+  if (earlyWinner) {
+    throw new Error(`第 ${lastPlayed + 1} 局已有 BP 记录，但改判后 ${earlyWinner} 队在该局开始前就已赢得系列赛。`);
+  }
   if (!seriesWinner(updated)) return updated;
 
-  // Ending the series also discards any side choice made for the upcoming game.
   const { nextBlueTeam, ...finished } = updated;
-  return { ...finished, blueTeam: last.blueTeam };
+  return { ...finished, blueTeam: games[games.length - 1].blueTeam };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -214,15 +209,15 @@ function replayHistory(series: Series, entries: unknown): Series {
 export function restoreSeries(value: unknown): Series {
   try {
     // Previous versions stored just the active ordinary game's action array.
-    if (Array.isArray(value)) return replayHistory(newSeries(), value);
+    if (Array.isArray(value)) return replayHistory(newSeries(3), value);
     if (!isObject(value) || !isBestOf(value.bestOf) || typeof value.globalBP !== "boolean" ||
         !isTeam(value.blueTeam) || !Array.isArray(value.games) || value.games.length > value.bestOf) {
       return newSeries();
     }
     const peakOnly = value.peakOnly === true;
     if (value.peakOnly !== undefined && typeof value.peakOnly !== "boolean") return newSeries();
-    if (peakOnly && (value.bestOf !== 7 || !value.globalBP || value.games.length > 1)) return newSeries();
-    let series = peakOnly ? newPeakSeries(value.blueTeam) : newSeries(value.bestOf, value.globalBP);
+    if (peakOnly && ((value.bestOf !== 7 && value.bestOf !== 9) || !value.globalBP || value.games.length > 1)) return newSeries();
+    let series = peakOnly ? newPeakSeries(value.blueTeam, value.bestOf) : newSeries(value.bestOf, value.globalBP);
     for (const game of value.games) {
       if (!isObject(game) || !isTeam(game.blueTeam) || !isTeam(game.winner)) return newSeries();
       series = replayHistory({ ...series, blueTeam: game.blueTeam }, game.history);
