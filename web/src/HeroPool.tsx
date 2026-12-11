@@ -39,7 +39,6 @@ type Props = {
   actionSide?: Action["side"];
   actionLabel?: string;
   turnLabel?: string;
-  trayTurnLabel?: string;
   onConfirm?: (hero: Hero) => void;
   onUndo?: () => void;
   selected?: Hero | null;
@@ -61,7 +60,7 @@ function renderHeroName(name: string) {
   return <>{name.slice(0, paren)}<wbr/><span className="tile-name-suffix">{name.slice(paren)}</span></>;
 }
 
-export function HeroPool({catalog, browse = false, recommendations = [], recommendationsPending = false, unavailable, actionKind, actionSide, actionLabel, turnLabel, trayTurnLabel, onConfirm, onUndo, selected, onSelect, multiSelect}: Props) {
+export function HeroPool({catalog, browse = false, recommendations = [], recommendationsPending = false, unavailable, actionKind, actionSide, actionLabel, turnLabel, onConfirm, onUndo, selected, onSelect, multiSelect}: Props) {
   const compact = useCompactLayout();
   const searchId = useId();
   const [query, setQuery] = useState("");
@@ -218,7 +217,6 @@ export function HeroPool({catalog, browse = false, recommendations = [], recomme
     </div>
     {!browse && <footer className="selection-tray">
       <div className="selection-summary" aria-live="polite" aria-atomic="true">
-        {trayTurnLabel && <small className="tray-turn">{trayTurnLabel}</small>}
         <div className="selection-choice">
           {single ? <Portrait hero={single} eager/> : picked.length > 0 ? <div className="peak-tray-avatars" aria-hidden="true">
             {picked.map(hero => <Portrait key={hero.id} hero={hero} eager/>)}

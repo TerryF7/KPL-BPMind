@@ -1,4 +1,4 @@
-import { actionUsesHero, turns, validateHero, type Action, type Hero, type Side, type Turn } from "./bpRules.ts";
+import { actionUsesHero, consecutiveTurnsAt, turns, validateHero, type Action, type Hero, type Side, type Turn } from "./bpRules.ts";
 
 export type { Side };
 export type Team = "A" | "B";
@@ -83,16 +83,7 @@ export function currentTurns(series: Series): readonly Turn[] {
 }
 
 export function consecutiveTurnCount(series: Series): number {
-  const schedule = currentTurns(series);
-  const first = schedule[series.history.length];
-  if (!first) return 0;
-  let count = 1;
-  while (series.history.length + count < schedule.length) {
-    const next = schedule[series.history.length + count];
-    if (next.side !== first.side || next.kind !== first.kind || next.phase !== first.phase) break;
-    count++;
-  }
-  return count;
+  return consecutiveTurnsAt(currentTurns(series), series.history.length);
 }
 
 export function unavailableReason(series: Series, hero: Hero): string | null {

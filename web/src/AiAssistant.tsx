@@ -18,9 +18,11 @@ export function AiAssistant({ settings, active, analysisError, chatError, onRetr
     <section className="panel" aria-labelledby="ai-settings-title">
       <header className="panel-heading">
         <h2 id="ai-settings-title"><SlidersHorizontal size={17} aria-hidden="true"/>助手设置</h2>
-        <SettingsSwitch label="AI 辅助" checked={settings.enabled} onChange={settings.toggleEnabled}/>
       </header>
       <div className="ai-panel-body ai-preferences">
+        <div className="ai-master-switch">
+          <SettingsSwitch label="AI 辅助" checked={settings.enabled} onChange={settings.toggleEnabled}/>
+        </div>
         <div className="ai-feature-list" role="group" aria-label="BP 辅助功能">
           {features.map(feature => <div className="ai-feature" key={feature}>
             <SettingsSwitch label={featureNames[feature]} description={descriptions[feature]}

@@ -1,12 +1,9 @@
-.hero-pool[data-action="ban"] { --recommendation-ink: var(--ban); }
-.hero-pool[data-action="pick"] { --recommendation-ink: var(--pick); }
 .hero-pool .hero-tile.recommended:not(.selected) {
-  border-color: var(--tile-ink);
-  outline: 1.5px solid var(--tile-ink);
+  border-color: var(--selection-ink);
+  outline: 1.5px solid var(--selection-ink);
   outline-offset: -1.5px;
 }
 .hero-tile.recommended {
-  --tile-ink: var(--recommendation-ink);
   container: recommended-tile / inline-size;
 }
 .tile-recommendation {
@@ -15,7 +12,7 @@
   border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: var(--radius-xs); padding: 1px 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  color: #ffffff; background: var(--tile-ink);
+  color: #ffffff; background: var(--selection-ink);
   font-size: 10px; font-weight: 600; line-height: 1.3; white-space: nowrap;
 }
 .hero-tile.selected .tile-recommendation { border-color: #ffffff; }

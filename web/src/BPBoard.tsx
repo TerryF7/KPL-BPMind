@@ -1,6 +1,6 @@
 import { Ban, Clock3, Shield, Swords } from "lucide-react";
 import type { Hero } from "./catalog";
-import { isHeroUsed, phaseNames, turns, type Action } from "./bpRules";
+import { consecutiveTurnsAt, isHeroUsed, phaseNames, turns, type Action } from "./bpRules";
 import { Portrait } from "./HeroPool";
 import { peakLineupConflict, otherTeam, type Team } from "./series";
 
@@ -42,9 +42,11 @@ export function ScoreHeader({ blueTeam: blue, score, gameNumber, reviewing }: {
   </header>;
 }
 
-function Slots({ side, kind, history, heroes, previews, consecutive, recap }: Pick<BoardProps, "history" | "heroes"> & {
+function Slots({ side, kind, history, heroes, previews, consecutive, currentEnd, nextEnd, recap }: Pick<BoardProps, "history" | "heroes"> & {
   previews: readonly Hero[];
   consecutive: number;
+  currentEnd: number;
+  nextEnd: number;
   side: Side;
   kind: Kind;
   recap: boolean;
@@ -56,19 +58,17 @@ function Slots({ side, kind, history, heroes, previews, consecutive, recap }: Pi
       const previewOffset = !recap ? index - history.length : -1;
       const pendingHero = previewOffset >= 0 && previewOffset < previews.length ? previews[previewOffset] : undefined;
       const pending = !!pendingHero;
-      const onClock = !recap && (
-        index === history.length ||
-        (consecutive === 2 && index === history.length + 1 && previews.length >= 1)
-      );
-      const upNext = !recap && !onClock && index === history.length + 1;
+      const onClock = index >= history.length && index < currentEnd;
+      const upNext = index >= currentEnd && index < nextEnd;
+      const isFollowUp = index > currentEnd || (consecutive === 2 && index === history.length + 1);
       const hero = action ? heroes.get(action.heroId) : pendingHero;
       const name = action?.hero ?? hero?.name;
       const number = position + 1;
-      const status = pending ? `${name}，待确认` : name ?? (onClock ? "当前手，待操作" : upNext ? "下一手，即将操作" : "空位");
+      const status = pending ? `${name}，待确认` : name ?? (onClock ? "当前手，待操作" : upNext ? (isFollowUp ? "即将连选" : "下一手，即将操作") : "空位");
       const label = `${sideNames[side]}${kindNames[kind]}位 ${number}，${status}`;
       const state = action ? "filled" : pending ? "preview" : "empty";
       const onClockTag = consecutive === 2 && index === history.length + 1 ? "可连选" : "当前";
-      const nextTag = consecutive === 2 && index === history.length + 1 ? "连选" : "下一手";
+      const nextTag = isFollowUp ? "连选" : "下一手";
       return <li key={index} className={`board-slot ${kind}-slot ${state}${onClock ? " on-clock" : ""}${upNext ? " up-next" : ""}`}
         aria-label={label} aria-current={index === history.length && !recap ? "step" : undefined} title={label}>
         {hero ? <Portrait hero={hero} eager={!recap} /> : name ? <span className="portrait portrait-fallback" aria-hidden="true">{name.slice(0, 1)}</span> : (
@@ -92,10 +92,7 @@ function Slots({ side, kind, history, heroes, previews, consecutive, recap }: Pi
 export function BPBoard({ history, heroes, previews = [], recapGame }: BoardProps) {
   const recap = recapGame !== undefined;
   const current = recap ? undefined : turns[history.length];
-  const upcoming = recap ? undefined : turns[history.length + 1];
-  const consecutive = !recap && current
-    ? (upcoming && upcoming.side === current.side && upcoming.kind === current.kind && upcoming.phase === current.phase ? 2 : 1)
-    : 0;
+  const consecutive = recap ? 0 : consecutiveTurnsAt(turns, history.length);
   const validPreviews: Hero[] = [];
   if (current) {
     for (const item of previews.slice(0, consecutive)) {
@@ -105,6 +102,9 @@ export function BPBoard({ history, heroes, previews = [], recapGame }: BoardProp
       validPreviews.push(candidate);
     }
   }
+  const currentSlots = validPreviews.length > 0 ? consecutive : Math.min(consecutive, 1);
+  const currentEnd = history.length + currentSlots;
+  const nextEnd = currentEnd + (recap ? 0 : consecutiveTurnsAt(turns, currentEnd));
   return <section className="broadcast-board" aria-label={recap ? `第 ${recapGame} 局 BP 回顾` : "BP 对阵栏"}>
     {!recap && <span className="visually-hidden" role="status">{current
       ? `第 ${history.length + 1} 手，${sideNames[current.side]}，${phaseNames[current.phase]}`
@@ -113,9 +113,11 @@ export function BPBoard({ history, heroes, previews = [], recapGame }: BoardProp
       {sides.map(side => <section key={side} className={`board-wing ${side}`} aria-label={`${sideNames[side]}禁选`}>
         <div className="ban-row">
           <span className="ban-label" aria-hidden="true">BAN</span>
-          <Slots side={side} kind="ban" history={history} heroes={heroes} previews={validPreviews} consecutive={consecutive} recap={recap} />
+          <Slots side={side} kind="ban" history={history} heroes={heroes} previews={validPreviews} consecutive={consecutive}
+            currentEnd={currentEnd} nextEnd={nextEnd} recap={recap} />
         </div>
-        <Slots side={side} kind="pick" history={history} heroes={heroes} previews={validPreviews} consecutive={consecutive} recap={recap} />
+        <Slots side={side} kind="pick" history={history} heroes={heroes} previews={validPreviews} consecutive={consecutive}
+          currentEnd={currentEnd} nextEnd={nextEnd} recap={recap} />
       </section>)}
     </div>
   </section>;

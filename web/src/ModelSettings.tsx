@@ -209,7 +209,7 @@ export function ModelSettings({ active, connection, onChange, reading, statusErr
       <div className="model-actions">
         <button type="submit" className="primary"
           disabled={busy || !model.trim() || !baseUrl.trim() || (!apiKey.trim() && !savedForTest)}>
-          {operation === "save" ? "验证中…" : savedValues ? "测试连接" : "保存连接"}
+          {operation === "save" ? "验证中…" : "保存连接"}
         </button>
         <div className="model-connection-feedback">
           <span role="status" className={failure ? "error" : undefined}>{actionMessage}</span>

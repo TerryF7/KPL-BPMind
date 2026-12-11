@@ -20,6 +20,18 @@ export const turns: readonly Turn[] = rounds.flatMap(({ kind, order }, phase) =>
   order.map((side) => ({ side, kind, phase })),
 );
 
+export function consecutiveTurnsAt(schedule: readonly Turn[], start: number): number {
+  const first = schedule[start];
+  if (!first) return 0;
+  let count = 1;
+  while (start + count < schedule.length) {
+    const next = schedule[start + count];
+    if (next.side !== first.side || next.kind !== first.kind || next.phase !== first.phase) break;
+    count++;
+  }
+  return count;
+}
+
 // The five selectable Yuanliu forms listed in Tencent's official hero catalog.
 const yuanliuIds = new Set(["581", "582", "583", "584", "585"]);
 
