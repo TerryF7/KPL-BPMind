@@ -1,7 +1,7 @@
 import { EyeOff, Flag, Lock, RotateCcw, Swords, X } from "lucide-react";
 import type { Hero } from "./catalog";
 import type { Action } from "./bpRules";
-import { Portrait } from "./HeroPool";
+import { Portrait } from "./Portrait";
 import { peakLineupSize, type Series, type Side, type Team } from "./series";
 import { SettingsSwitch } from "./SettingsSwitch";
 import "./peak.css";

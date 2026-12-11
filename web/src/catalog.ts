@@ -59,8 +59,10 @@ export function officialHeroSource(hero: Hero): string | undefined {
   return url && /^https:\/\/pvp\.qq\.com\/web201605\/herodetail\/[a-z0-9_-]+\.shtml$/.test(url) ? url : undefined;
 }
 
+const snapshotFormatter = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
 export function snapshotDate(timestamp: string): string {
-  return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date(timestamp));
+  return snapshotFormatter.format(new Date(timestamp));
 }

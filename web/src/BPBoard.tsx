@@ -1,7 +1,7 @@
 import { Ban, Clock3, Shield, Swords } from "lucide-react";
 import type { Hero } from "./catalog";
 import { consecutiveTurnsAt, isHeroUsed, phaseNames, turns, type Action } from "./bpRules";
-import { Portrait } from "./HeroPool";
+import { Portrait } from "./Portrait";
 import { peakLineupConflict, otherTeam, type Team } from "./series";
 
 type Side = Action["side"];

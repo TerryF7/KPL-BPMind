@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BookOpen, Check, Settings2, Flag,
@@ -6,13 +6,14 @@ import {
 } from "lucide-react";
 import { phaseNames, turns } from "./bpRules";
 import {
-  consecutiveTurnCount, correctGameWinner, currentTurns, finishGame, isPeak, newPeakSeries, newSeries, peakLineupConflict, peakLineupSize,
-  recordHero, recordHeroes, recordPeakLineup, restoreSeries, seriesFormats, seriesWinner, teamOnSide, unavailableReason,
-  type BestOf, type Series, type Side, type Team,
+  correctGameWinner, currentTurns, finishGame, isPeak, newPeakSeries, newSeries, peakLineupSize,
+  recordHeroes, recordPeakLineup, restoreSeries, seriesFormats, seriesWinner,
+  type BestOf, type Series, type Team,
 } from "./series";
 import { restoreSession, serializeSession } from "./simulationSession";
-import { fetchCatalog, type Catalog, type Hero } from "./catalog";
+import { fetchCatalog, type Hero } from "./catalog";
 import { HeroPool } from "./HeroPool";
+import { draftTurn, indexCatalog, resolveSelection, type IndexedCatalog } from "./heroPoolModel";
 import { BPBoard } from "./BPBoard";
 import { GameBadge } from "./GameBadge";
 import { PeakBoard } from "./PeakBoard";
@@ -30,8 +31,7 @@ import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
 import "./style.css";
 
 const storageKey = "bpmind:kpl-2026-01:series:v1";
-const sideName = { blue: "蓝方", red: "红方" };
-const kindName = { ban: "禁用", pick: "选择" };
+const emptyHeroes = new Map<string, Hero>();
 const pageName = { bp: "BP 模拟", heroes: "英雄图鉴", ai: "AI 辅助" };
 
 function currentPage(): keyof typeof pageName {
@@ -81,9 +81,8 @@ function App() {
   const [restartWith, setRestartWith] = useState<{ bestOf: BestOf; globalBP: boolean } | null>(null);
   const [tab, setTab] = useState(currentPage);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [pendingLineup, setPendingLineup] = useState<Hero[]>([]);
   const [peakRevealLocked, setPeakRevealLocked] = useState(false);
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalog, setCatalog] = useState<IndexedCatalog | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
@@ -94,22 +93,14 @@ function App() {
   const navRef = useRef<HTMLElement>(null);
   const navGlide = useSlidingIndicator(navRef, tab, 'button[aria-current="page"]');
   const { history } = series;
-  const schedule = currentTurns(series);
-  const current = schedule[history.length];
   const winner = seriesWinner(series);
   const peak = isPeak(series);
-  const consecutive = !peak ? consecutiveTurnCount(series) : 0;
-  const doublePick = consecutive === 2;
-  const peakBlueLocked = peak && history.length >= peakLineupSize;
-  const peakComplete = peak && history.length >= peakLineupSize * 2;
-  const peakActiveSide: Side | null = !peak || peakComplete ? null : peakBlueLocked ? "red" : "blue";
+  const turn = draftTurn(series);
+  const max = turn?.max ?? 0;
   const canUndo = history.length > 0 && !peak;
-  const heroes = new Map(catalog?.heroes.map(h => [h.id, h]));
-
-  const selected = selectedIds.flatMap(id => {
-    const hero = heroes.get(id);
-    return hero && !hero.scopeNote && !unavailableReason(series, hero) ? [hero] : [];
-  });
+  const heroes = catalog?.byId ?? emptyHeroes;
+  const selected = useMemo(() => resolveSelection(selectedIds, heroes, series, max),
+    [selectedIds, heroes, series, max]);
 
   function setSeries(next: Series, keepHistoryOpen = false) {
     if (!keepHistoryOpen) setHistoryOpen(false);
@@ -125,7 +116,7 @@ function App() {
   useEffect(() => {
     const controller = new AbortController();
     fetchCatalog(controller.signal).then(data => {
-      if (!controller.signal.aborted) setCatalog(data);
+      if (!controller.signal.aborted) setCatalog(indexCatalog(data));
     }).catch(() => {
       if (!controller.signal.aborted) setCatalogFailed(true);
     });
@@ -148,7 +139,6 @@ function App() {
     const replayed = restoreSeries({ ...series, bestOf, globalBP });
     if (replayed.games.length === series.games.length && replayed.history.length === history.length) {
       setSeries(replayed);
-      setPendingLineup([]);
       setPeakRevealLocked(false);
       clearSelection();
     } else {
@@ -164,7 +154,6 @@ function App() {
       regular: series,
       practice: { series: newPeakSeries(series.blueTeam, series.bestOf), returnSelection: selected.map(hero => hero.id) },
     });
-    setPendingLineup([]);
     setPeakRevealLocked(false);
     clearSelection();
   }
@@ -174,52 +163,43 @@ function App() {
     setHistoryOpen(false);
     setSelectedIds(workspace.practice.returnSelection);
     setWorkspace({ regular: workspace.regular, practice: null });
-    setPendingLineup([]);
     setPeakRevealLocked(false);
     setError("");
   }
 
-  function togglePeakHero(hero: Hero) {
+  const toggleHero = useCallback((hero: Hero) => {
     setError("");
-    setPendingLineup(prev => {
-      if (prev.some(item => item.id === hero.id)) return prev.filter(item => item.id !== hero.id);
-      if (prev.length >= peakLineupSize || peakLineupConflict(prev, hero)) return prev;
-      return [...prev, hero];
+    setSelectedIds(ids => {
+      if (ids.includes(hero.id)) return ids.filter(id => id !== hero.id);
+      return max === 1 ? [hero.id] : [...ids, hero.id];
     });
-  }
+  }, [max]);
 
   function removePeakHero(heroId: string) {
     setError("");
-    setPendingLineup(prev => prev.filter(item => item.id !== heroId));
+    setSelectedIds(ids => ids.filter(id => id !== heroId));
   }
 
-  function confirmPeakLineup() {
-    if (!peakActiveSide) return;
+  function confirmSelection() {
+    if (!turn || selected.length < turn.min) return;
     try {
-      const lineup = pendingLineup.map(hero => {
-        const official = heroes.get(hero.id);
-        if (!official || official.scopeNote) throw new Error("所选阵容包含不在本局候选中的英雄。");
-        return official;
-      });
-      const next = recordPeakLineup(series, peakActiveSide, lineup);
+      const next = peak ? recordPeakLineup(series, turn.side, selected) : recordHeroes(series, selected);
       setSeries(next);
-      setPendingLineup([]);
       clearSelection();
-      if (next.history.length === schedule.length) {
+      if (next.history.length === currentTurns(next).length) {
         requestAnimationFrame(() => document.getElementById("series-result-title")?.focus());
       }
-    } catch (e) { setError(e instanceof Error ? e.message : "无法锁定巅峰对决阵容。"); }
+    } catch (cause) {
+      const fallback = peak ? "无法锁定巅峰对决阵容。" : "无法记录该行动。";
+      setError(cause instanceof Error ? cause.message : fallback);
+    }
   }
 
   function reopenPeakBlue() {
-    if (!peak || !peakBlueLocked || peakComplete || !peakRevealLocked) return;
-    const restored = series.history
-      .slice(0, peakLineupSize)
-      .map(action => heroes.get(action.heroId))
-      .filter((hero): hero is Hero => !!hero);
+    if (!peak || turn?.side !== "red" || !peakRevealLocked) return;
     setSeries({ ...series, history: [] });
-    setPendingLineup(restored);
-    clearSelection();
+    setSelectedIds(history.slice(0, peakLineupSize).map(action => action.heroId));
+    setError("");
   }
 
   function chooseSide(blueTeam: Team) {
@@ -231,7 +211,6 @@ function App() {
   function settle(team: Team) {
     try {
       setSeries(finishGame(series, team));
-      setPendingLineup([]);
       setPeakRevealLocked(false);
       clearSelection();
     } catch (e) { setError(e instanceof Error ? e.message : "无法确认本局胜方。"); }
@@ -240,50 +219,10 @@ function App() {
   function correctResult(gameIndex: number, team: Team) {
     const next = correctGameWinner(series, gameIndex, team);
     if (isPeak(next) !== peak || seriesWinner(next) !== winner) {
-      setPendingLineup([]);
       setPeakRevealLocked(false);
       clearSelection();
     }
     setSeries(next, !(winner && !seriesWinner(next)));
-  }
-
-  function toggleBPHero(hero: Hero) {
-    setError("");
-    if (selected.some(item => item.id === hero.id)) {
-      setSelectedIds(selected.filter(item => item.id !== hero.id).map(item => item.id));
-    } else if (selected.length < consecutive && !unavailableReason(series, hero) && !peakLineupConflict(selected, hero)) {
-      setSelectedIds([...selected.map(item => item.id), hero.id]);
-    }
-  }
-
-  function confirmDoublePick() {
-    if (!selected.length) return;
-    try {
-      const lineup = selected.map(hero => {
-        const official = heroes.get(hero.id);
-        if (!official || official.scopeNote) throw new Error("该条目不在本局推演候选中。");
-        return official;
-      });
-      const next = recordHeroes(series, lineup);
-      setSeries(next);
-      clearSelection();
-      if (next.history.length === schedule.length) {
-        requestAnimationFrame(() => document.getElementById("series-result-title")?.focus());
-      }
-    } catch (e) { setError(e instanceof Error ? e.message : "无法记录该行动。"); }
-  }
-
-  function record(hero: Hero) {
-    try {
-      const official = heroes.get(hero.id);
-      if (!official || official.scopeNote) throw new Error("该条目不在本局推演候选中。");
-      const next = recordHero(series, official);
-      setSeries(next);
-      clearSelection();
-      if (next.history.length === schedule.length) {
-        requestAnimationFrame(() => document.getElementById("series-result-title")?.focus());
-      }
-    } catch (e) { setError(e instanceof Error ? e.message : "无法记录该行动。"); }
   }
 
   function undo() {
@@ -330,45 +269,8 @@ function App() {
     navigate("bp");
   }
 
-  const actionSide = peak ? peakActiveSide ?? undefined : current?.side;
-  const actingTeam = actionSide && `${sideName[actionSide]} · ${teamOnSide(series.blueTeam, actionSide)} 队`;
-  const hand = doublePick ? `第 ${history.length + 1}–${history.length + 2} 手` : `第 ${history.length + 1} 手`;
-  const turnAction = doublePick ? "连选" : current?.kind === "ban" ? "禁用" : "选人";
-  const turnLabel = actingTeam && (peak
-    ? `${actingTeam} · 盲选 ${peakLineupSize} 人`
-    : `${actingTeam} · ${hand} · ${turnAction}`);
-  const library = catalog ? <HeroPool key={`${tab}-${series.games.length}-${series.peakOnly ? "peak" : "std"}-${peak ? (peakActiveSide ?? "done") : ""}`} catalog={catalog} browse={tab === "heroes"}
-    selected={doublePick ? null : (selected[0] ?? null)} onSelect={hero => { setSelectedIds(hero ? [hero.id] : []); setError(""); }}
-    recommendations={bpAI && assistant.features.recommendations ? analysis.recommendations : undefined}
-    recommendationsPending={analysis.recommendationsPending}
-    unavailable={hero => peak && !peakComplete ? peakLineupConflict(pendingLineup, hero)
-      : unavailableReason(series, hero) ?? (doublePick ? peakLineupConflict(selected, hero) : null)}
-    actionSide={actionSide}
-    actionKind={peak ? "pick" : current?.kind}
-    actionLabel={!peak && !doublePick && current ? `确认${kindName[current.kind]}` : undefined}
-    turnLabel={turnLabel}
-    multiSelect={peak && peakActiveSide ? {
-      picked: pendingLineup,
-      max: peakLineupSize,
-      onToggle: togglePeakHero,
-      onClear: () => setPendingLineup([]),
-      onConfirmLineup: confirmPeakLineup,
-      confirmLabel: peakActiveSide === "blue" ? "锁定蓝方 5 人阵容" : "锁定红方并揭晓双方",
-      sideLabel: `${sideName[peakActiveSide]} · ${teamOnSide(series.blueTeam, peakActiveSide)} 队`,
-    } : doublePick && current ? {
-      picked: selected,
-      min: 1,
-      max: 2,
-      onToggle: toggleBPHero,
-      onClear: clearSelection,
-      onConfirmLineup: confirmDoublePick,
-      confirmLabel: selected.length === 2 ? "确认连选 2 名" : "确认选择",
-      sideLabel: `${sideName[current.side]} · ${teamOnSide(series.blueTeam, current.side)} 队`,
-      emptyPrompt: "选择 1–2 名英雄",
-      keepUndo: true,
-    } : undefined}
-    onConfirm={record} onUndo={canUndo ? undo : undefined}/>
-    : <section className="panel catalog-status" aria-live="polite"><Grid2X2 size={24} aria-hidden="true"/>
+  const poolKey = `${series.games.length}-${peak ? turn?.side ?? "done" : "regular"}`;
+  const catalogStatus = !catalog && <section className="panel catalog-status" aria-live="polite"><Grid2X2 size={24} aria-hidden="true"/>
       <h2>{catalogFailed ? "本地英雄图鉴不可用" : "正在加载英雄图鉴…"}</h2>
       {catalogFailed && <><p>在项目根目录运行 README 中的英雄资料同步命令，再重新加载。</p><button type="button" className="quiet" onClick={() => { setCatalogFailed(false); setAttempt(n => n + 1); }}>重新加载</button></>}
       {tab === "bp" && canUndo && <button type="button" className="text-button" onClick={undo}>撤销上一手</button>}
@@ -394,12 +296,12 @@ function App() {
               onPractice={!peak && !workspace.practice ? startPeakSimulation : undefined}
               onReturn={workspace.practice ? returnToRegular : undefined}
               onRules={() => rules.current?.showModal()}
-              canRestart={Boolean(history.length || series.games.length || pendingLineup.length)}
+              canRestart={Boolean(history.length || series.games.length || (peak && selected.length))}
               onRestart={() => { setRestartWith(null); reset.current?.showModal(); }}/>}
             historyOpen={historyOpen} onToggleHistory={() => setHistoryOpen(open => !open)}
             onChooseSide={chooseSide} onFinish={settle} onCorrectWinner={correctResult}>
             {peak ? (
-              <PeakBoard series={series} heroes={heroes} pendingLineup={pendingLineup}
+              <PeakBoard series={series} heroes={heroes} pendingLineup={selected}
                 revealLocked={peakRevealLocked} onToggleReveal={setPeakRevealLocked}
                 onRemovePendingHero={removePeakHero} onReopenBlue={reopenPeakBlue}/>
             ) : (
@@ -407,7 +309,7 @@ function App() {
             )}
           </SeriesControls>
         )}
-        {tab === "heroes" && library}
+        {tab === "heroes" && (catalog ? <HeroPool catalog={catalog}/> : catalogStatus)}
         <div className="bp-ai-dock" hidden={!showEstimate && !chatOpen}>
           {showEstimate && <BPInsights blueTeam={series.blueTeam} estimate={analysis.winEstimate}/>}
           <div className="bp-chat-slot" hidden={!chatOpen}>
@@ -416,7 +318,14 @@ function App() {
           </div>
         </div>
         {bpVisible && <div className="bp-workspace" hidden={historyOpen}>
-          {library}{error && <p className="error" role="alert">{error}</p>}
+          {catalog ? <HeroPool key={poolKey} catalog={catalog} draft={{
+            series, turn, picked: selected,
+            onToggle: toggleHero, onClear: clearSelection, onConfirm: confirmSelection,
+            onUndo: canUndo ? undo : undefined,
+            recommendations: bpAI && assistant.features.recommendations ? analysis.recommendations : undefined,
+            recommendationsPending: analysis.recommendationsPending,
+          }}/> : catalogStatus}
+          {error && <p className="error" role="alert">{error}</p>}
         </div>}
         <div hidden={tab !== "ai"}><AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}
           analysisError={analysis.error} chatError={chatError} onRetry={retryAssistant}/></div>
@@ -445,7 +354,6 @@ function App() {
         <button type="button" className="primary" onClick={() => {
           setSeries(workspace.practice ? newPeakSeries(series.blueTeam, series.bestOf)
             : newSeries(restartWith?.bestOf ?? series.bestOf, restartWith?.globalBP ?? series.globalBP));
-          setPendingLineup([]);
           setPeakRevealLocked(false);
           setSeriesSession(n => n + 1);
           clearSelection();
