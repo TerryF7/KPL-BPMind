@@ -32,6 +32,7 @@ type MultiSelectConfig = {
 type Props = {
   catalog: Catalog;
   recommendations?: readonly Recommendation[];
+  recommendationsPending?: boolean;
   browse?: boolean;
   unavailable?: (hero: Hero) => string | null;
   actionKind?: Action["kind"];
@@ -60,7 +61,7 @@ function renderHeroName(name: string) {
   return <>{name.slice(0, paren)}<wbr/><span className="tile-name-suffix">{name.slice(paren)}</span></>;
 }
 
-export function HeroPool({catalog, browse = false, recommendations = [], unavailable, actionKind, actionSide, actionLabel, turnLabel, trayTurnLabel, onConfirm, onUndo, selected, onSelect, multiSelect}: Props) {
+export function HeroPool({catalog, browse = false, recommendations = [], recommendationsPending = false, unavailable, actionKind, actionSide, actionLabel, turnLabel, trayTurnLabel, onConfirm, onUndo, selected, onSelect, multiSelect}: Props) {
   const compact = useCompactLayout();
   const searchId = useId();
   const [query, setQuery] = useState("");
@@ -149,6 +150,10 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
         {browse ? <span className="pool-source" title={`本地采集：${snapshotDate(catalog.fetchedAt)}`}>
           {snapshotDate(catalog.sourceUpdatedAt || catalog.fetchedAt)}</span>
           : turnLabel && <span className="pool-turn">{turnLabel}</span>}
+        {canAct && <span role="status" className={recommendationsPending ? "recommendation-status" : "visually-hidden"}>
+          {recommendationsPending ? <><span className="analysis-wait" aria-hidden="true"/>AI 推荐中</>
+            : ranked.length > 0 && "本手推荐已就绪"}
+        </span>}
       </div>
       {!compact && pageActions}
     </header>

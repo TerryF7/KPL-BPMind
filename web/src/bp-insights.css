@@ -1,48 +1,54 @@
+.hero-pool[data-action="ban"] { --recommendation-ink: var(--ban); }
+.hero-pool[data-action="pick"] { --recommendation-ink: var(--pick); }
 .hero-pool .hero-tile.recommended:not(.selected) {
-  border-color: var(--team-ink, var(--primary));
-  outline: 1.5px solid var(--team-ink, var(--primary));
+  border-color: var(--tile-ink);
+  outline: 1.5px solid var(--tile-ink);
   outline-offset: -1.5px;
 }
+.hero-tile.recommended {
+  --tile-ink: var(--recommendation-ink);
+  container: recommended-tile / inline-size;
+}
 .tile-recommendation {
-  position: absolute; inset: 4px auto auto 4px; z-index: 1;
-  display: inline-flex; align-items: center; gap: 2px;
-  max-width: calc(100% - 8px);
+  position: absolute; inset: 3px 2px auto; z-index: 1;
+  display: flex; align-items: center; justify-content: center; gap: 1px;
   border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: var(--radius-xs); padding: 1px 5px;
+  border-radius: var(--radius-xs); padding: 1px 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  color: #ffffff; background: var(--team-ink, var(--primary));
+  color: #ffffff; background: var(--tile-ink);
   font-size: 10px; font-weight: 600; line-height: 1.3; white-space: nowrap;
 }
 .hero-tile.selected .tile-recommendation { border-color: #ffffff; }
-@media (max-width: 680px) {
-  .tile-recommendation { padding: 1px 3px; font-size: 9px; }
-  .tile-recommendation svg { display: none; }
+.tile-recommendation > svg { flex: none; }
+@container recommended-tile (min-width: 74px) {
+  .tile-recommendation { inset: 4px auto auto 4px; gap: 2px; padding-inline: 5px; }
 }
 
-.bp-insights { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; }
-.bp-analysis-status {
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
-  padding: 14px 20px; border: 1px solid var(--hairline); border-radius: var(--radius-lg);
-  background: var(--canvas); box-shadow: var(--card-shadow); color: var(--muted); font-size: 13px; letter-spacing: -0.18px;
-}
-.estimate-heading, .estimate-heading h2, .estimate-teams, .analysis-feedback { display: flex; align-items: center; gap: 8px; }
-.estimate-heading { justify-content: space-between; flex-wrap: wrap; }
-.estimate-heading h2 { font-size: 16px; }
-.panel .estimate-heading h2 svg { color: var(--primary); }
-.estimate-pending, .analysis-feedback { color: var(--muted); font-size: 13px; letter-spacing: -0.18px; }
-.estimate-teams { justify-content: space-between; font-size: 13px; font-weight: 600; }
+.bp-insights .ai-panel-body { gap: 12px; }
+.estimate-teams { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-size: 13px; font-weight: 600; }
 .estimate-teams strong { vertical-align: baseline; font: 600 17px/1.25 var(--font-display); font-variant-numeric: tabular-nums; }
 .estimate-blue { color: var(--blue); }
 .estimate-red { color: var(--red); }
 .estimate-bar { display: flex; overflow: hidden; height: 8px; margin-block: 10px 12px; border-radius: var(--radius-pill); background: var(--parchment); }
 .estimate-bar > span { flex-basis: 0; background: var(--blue); }
 .estimate-bar > span + span { background: var(--red); }
-.estimate-breakdown p { overflow-wrap: anywhere; margin: 0; line-height: 1.5; color: var(--ink-80); font-size: 13px; letter-spacing: -0.18px; text-wrap: pretty; }
-.analysis-feedback { flex-wrap: wrap; }
-.hero-pool:has(.recommended) .selection-summary small { overflow-wrap: anywhere; }
-@media (max-width: 680px) {
-  .bp-insights { padding: 16px; }
+.estimate-bar.analysis-wait { margin-block-end: 0; }
+.recommendation-status {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--muted); white-space: nowrap;
 }
+.recommendation-status .analysis-wait {
+  display: flex; overflow: hidden; width: 20px; height: 4px;
+  border-radius: var(--radius-pill); background: var(--parchment);
+}
+.analysis-wait::before {
+  content: ""; width: 40%; border-radius: inherit; background: var(--hairline-strong);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .analysis-wait::before { animation: analysis-wait 1.6s ease-in-out infinite alternate; }
+  @keyframes analysis-wait { to { transform: translateX(150%); } }
+}
+.estimate-breakdown p { overflow-wrap: anywhere; margin: 0; line-height: 1.5; color: var(--ink-80); font-size: 13px; letter-spacing: -0.18px; text-wrap: pretty; }
 @media (prefers-contrast: more) {
   .hero-pool .hero-tile.recommended:not(.selected) { border-color: var(--ink); outline-color: var(--ink); }
 }

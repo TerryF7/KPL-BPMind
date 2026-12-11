@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useRef, useState } from "react";
+import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BookOpen, Check, Settings2, Flag,
@@ -19,7 +19,8 @@ import { PeakBoard } from "./PeakBoard";
 import { SeriesControls } from "./SeriesControls";
 import { SeriesMenu } from "./SeriesMenu";
 import { SettingsSwitch } from "./SettingsSwitch";
-import { AiAssistant, BPAssistantNotice } from "./AiAssistant";
+import { AiAssistant } from "./AiAssistant";
+import { adviceContext } from "./advice";
 import { BPChat } from "./BPChat";
 import { BPInsights } from "./BPInsights";
 import { useBPAnalysis } from "./useBPAnalysis";
@@ -86,6 +87,7 @@ function App() {
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
+  const [chatFailure, setChatFailure] = useState<{ key: string; message: string } | null>(null);
   const [persisted, setPersisted] = useState(true);
   const rules = useRef<HTMLDialogElement>(null);
   const reset = useRef<HTMLDialogElement>(null);
@@ -306,16 +308,27 @@ function App() {
 
   const assistant = useAssistantSettings(tab);
   const bpVisible = tab === "bp" && !winner;
-  const bpAI = localAssistant && assistant.enabled && bpVisible && !historyOpen;
+  const aiEnabled = localAssistant && assistant.enabled;
+  const bpAI = aiEnabled && bpVisible && !historyOpen && !peak && assistant.connectionReady;
   const analysis = useBPAnalysis({
     series, catalog, session: seriesSession, connection: assistant.connection,
     active: bpAI && assistant.visible,
-    recommendations: assistant.features.recommendations, winEstimate: assistant.features.winEstimate,
+    recommendations: aiEnabled && assistant.features.recommendations,
+    winEstimate: aiEnabled && assistant.features.winEstimate,
   });
-  const chatOpen = bpAI && assistant.features.chat;
-  const showInsights = bpAI && !!catalog && !!assistant.connection &&
-    (assistant.features.recommendations || assistant.features.winEstimate);
-  const showBPAI = showInsights || chatOpen;
+  const chatKey = `${seriesSession}-${series.peakOnly ? "practice" : "regular"}-${series.games.length}-${assistant.connection?.id ?? ""}`;
+  const chatError = aiEnabled && assistant.features.chat && chatFailure?.key === chatKey ? chatFailure.message : "";
+  const chatEnabled = bpAI && assistant.features.chat && !chatError;
+  const chatContext = useMemo(() => chatEnabled ? adviceContext(series, catalog) : null, [chatEnabled, series, catalog]);
+  const chatOpen = Boolean(chatContext?.legalHeroes.length);
+  const showEstimate = bpAI && (analysis.estimatePending || analysis.winEstimate !== null);
+
+  function retryAssistant() {
+    analysis.retry();
+    setChatFailure(null);
+    assistant.refresh();
+    navigate("bp");
+  }
 
   const actionSide = peak ? peakActiveSide ?? undefined : current?.side;
   const actingTeam = actionSide && `${sideName[actionSide]} · ${teamOnSide(series.blueTeam, actionSide)} 队`;
@@ -323,6 +336,7 @@ function App() {
   const library = catalog ? <HeroPool key={`${tab}-${series.games.length}-${series.peakOnly ? "peak" : "std"}-${peak ? (peakActiveSide ?? "done") : ""}`} catalog={catalog} browse={tab === "heroes"}
     selected={doublePick ? null : (selected[0] ?? null)} onSelect={hero => { setSelectedIds(hero ? [hero.id] : []); setError(""); }}
     recommendations={bpAI && assistant.features.recommendations ? analysis.recommendations : undefined}
+    recommendationsPending={analysis.recommendationsPending}
     unavailable={hero => peak && !peakComplete ? peakLineupConflict(pendingLineup, hero)
       : unavailableReason(series, hero) ?? (doublePick ? peakLineupConflict(selected, hero) : null)}
     actionSide={actionSide} trayTurnLabel={actingTeam && `${actingTeam} · ${peak ? "盲选" : hand}`}
@@ -390,20 +404,18 @@ function App() {
           </SeriesControls>
         )}
         {tab === "heroes" && library}
-        {bpAI && <BPAssistantNotice settings={assistant} onSettings={() => navigate("ai")}/>}
-        <div className="bp-ai-dock" hidden={!showBPAI}>
-          {showInsights && <BPInsights series={series} analysis={analysis}
-            recommendationsEnabled={assistant.features.recommendations}
-            winEstimateEnabled={assistant.features.winEstimate}/>}
+        <div className="bp-ai-dock" hidden={!showEstimate && !chatOpen}>
+          {showEstimate && <BPInsights blueTeam={series.blueTeam} estimate={analysis.winEstimate}/>}
           <div className="bp-chat-slot" hidden={!chatOpen}>
-            <BPChat key={`${seriesSession}-${series.peakOnly ? "practice" : "regular"}-${series.games.length}-${assistant.connection?.id ?? ""}`}
-              active={chatOpen && assistant.visible} connection={assistant.connection} series={series} catalog={catalog}/>
+            <BPChat key={chatKey} active={chatOpen && assistant.visible} context={chatContext} connection={assistant.connection}
+              onError={message => setChatFailure({ key: chatKey, message })}/>
           </div>
         </div>
         {bpVisible && <div className="bp-workspace" hidden={historyOpen}>
           {library}{error && <p className="error" role="alert">{error}</p>}
         </div>}
-        <div hidden={tab !== "ai"}><AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}/></div>
+        <div hidden={tab !== "ai"}><AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}
+          analysisError={analysis.error} chatError={chatError} onRetry={retryAssistant}/></div>
       </div>
     </main>
     <footer className="site-footer"><div className="footer-inner"><span><Monitor size={13} aria-hidden="true" />{persisted ? "BP 进度已保存到此浏览器" : "当前 BP 进度仅在本页保留"}</span><span>BPMind</span></div></footer>

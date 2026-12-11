@@ -7,10 +7,12 @@ import type { Series } from "./series.ts";
 type Options = AnalysisFeatures & {
   series: Series; catalog: Catalog | null; connection: ModelConnection | null; active: boolean; session: number;
 };
-export type BPAnalysisView = BPAnalysis & { loading: boolean; error: string; retry: () => void };
+type BPAnalysisView = BPAnalysis & {
+  recommendationsPending: boolean; estimatePending: boolean; error: string; retry: () => void;
+};
 
 export function useBPAnalysis({ series, catalog, connection, active, session, recommendations, winEstimate }: Options): BPAnalysisView {
-  const enabled = active && (recommendations || winEstimate);
+  const enabled = recommendations || winEstimate;
   const context = useMemo(() => enabled ? analysisContext(series, catalog) : null, [enabled, series, catalog]);
   const eligible = eligibleFeatures(context, { recommendations, winEstimate });
   const hasWork = eligible.recommendations || eligible.winEstimate;
@@ -25,16 +27,15 @@ export function useBPAnalysis({ series, catalog, connection, active, session, re
   const needEstimate = eligible.winEstimate && entry?.winEstimate === undefined;
   const missing = needRecommendations || needEstimate;
   const request = position + ":" + Number(needRecommendations) + Number(needEstimate);
-  const error = hasWork && !connection ? "请先在 AI 辅助页测试并保存模型连接。"
-    : failure?.request === request ? failure.message : "";
+  const error = failure?.request === request ? failure.message : "";
 
   useEffect(() => () => {
     pending.current?.abort();
     pending.current = null;
-  }, [position]);
+  }, [active, position]);
 
   useEffect(() => {
-    if (!position || !context || !connection || !missing || error || pending.current) return;
+    if (!active || !position || !context || !connection || !missing || error || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     const { signal } = controller;
@@ -62,11 +63,14 @@ export function useBPAnalysis({ series, catalog, connection, active, session, re
         if (pending.current === controller) pending.current = null;
       }
     });
-  }, [position, context, connection, missing, needRecommendations, needEstimate, request, error, entry, failure]);
+  }, [active, position, context, connection, missing, needRecommendations, needEstimate, request, error]);
 
+  const awaitingAnalysis = active && !!position && !error;
   return {
     recommendations: eligible.recommendations ? entry?.recommendations ?? [] : [],
+    recommendationsPending: awaitingAnalysis && needRecommendations,
+    estimatePending: awaitingAnalysis && needEstimate,
     winEstimate: eligible.winEstimate ? entry?.winEstimate ?? null : null,
-    loading: !!position && missing && !error, error, retry: () => setFailure(null),
+    error, retry: () => setFailure(null),
   };
 }
