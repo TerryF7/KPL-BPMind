@@ -68,7 +68,7 @@ export function HeroPool({catalog, browse = false, recommendations = [], recomme
   const [lane, setLane] = useState("");
   const [pageOffset, setPageOffset] = useState(0);
   const [pageTurn, setPageTurn] = useState<{ dir: "next" | "prev"; step: number } | null>(null);
-  const [columns, setColumns] = useState(1);
+  const [pageSize, setPageSize] = useState(targetPageSize);
   const [detail, setDetail] = useState<Hero | null>(null);
   const detailSource = detail && officialHeroSource(detail);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -87,7 +87,6 @@ export function HeroPool({catalog, browse = false, recommendations = [], recomme
   const rank = (id: string) => suggestions.get(id)?.rank ?? ranked.length + 1;
   const ordered = matches.sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || rank(a.hero.id) - rank(b.hero.id));
   const hasMatches = matches.length > 0;
-  const pageSize = Math.ceil(targetPageSize / columns) * columns;
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   const pickedOrder = multiSelect ? new Map(multiSelect.picked.map((hero, index) => [hero.id, index + 1])) : null;
   const minRequired = multiSelect ? (multiSelect.min ?? multiSelect.max) : 0;
@@ -109,15 +108,39 @@ export function HeroPool({catalog, browse = false, recommendations = [], recomme
   useLayoutEffect(() => {
     const element = grid.current;
     if (!element) return;
-    const measureColumns = () => {
+    const workspace = browse ? element.closest(".workspace") : null;
+    const footer = browse ? document.querySelector(".site-footer") : null;
+    const measurePage = () => {
+      const style = getComputedStyle(element);
       // The resolved auto-fill template lists a length for each column, including empty tracks.
-      setColumns(getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length);
+      const columns = style.gridTemplateColumns.trim().split(/\s+/).length;
+      let rows = Math.ceil(targetPageSize / columns);
+      const card = workspace && element.firstElementChild;
+      if (workspace && card) {
+        const cardRect = card.getBoundingClientRect();
+        const gap = Number.parseFloat(style.rowGap);
+        if (cardRect.width > 0) {
+          const gridBottom = element.getBoundingClientRect().bottom;
+          const spaceBelow = Number.parseFloat(style.paddingBottom)
+            + (workspace.getBoundingClientRect().bottom - gridBottom)
+            + (footer?.getBoundingClientRect().height ?? 0);
+          // Measure from the top of the page so scrolling does not change pagination.
+          const available = document.documentElement.clientHeight - cardRect.top - window.scrollY - spaceBelow;
+          rows = Math.max(rows, Math.floor((available + gap) / (cardRect.width + gap)));
+        }
+      }
+      setPageSize(columns * rows);
     };
-    measureColumns();
-    const observer = new ResizeObserver(measureColumns);
+    measurePage();
+    const observer = new ResizeObserver(measurePage);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [hasMatches]);
+    if (footer) observer.observe(footer);
+    if (browse) window.addEventListener("resize", measurePage);
+    return () => {
+      observer.disconnect();
+      if (browse) window.removeEventListener("resize", measurePage);
+    };
+  }, [browse, hasMatches]);
 
   useEffect(() => { if (detail) dialog.current?.showModal(); }, [detail]);
   function changePage(n: number, dir?: "next" | "prev") {
