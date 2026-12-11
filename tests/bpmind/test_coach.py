@@ -245,6 +245,53 @@ def test_open_question_can_use_the_confirmed_pool(client, question, monkeypatch)
     assert result.json()["evidence"]["heroes"] == [{"id": "101", "name": "合成英雄", "lanes": ["游走"]}]
 
 
+@pytest.mark.parametrize(("hero", "league", "expected_count"), [
+    ("墨子", "2026 KPL 夏季赛", 28),
+    ("不存在的测试英雄", "20260003", 0),
+])
+def test_chat_passes_historical_lane_query_to_the_model(client, question, monkeypatch, hero, league, expected_count):
+    question["messages"][0]["content"] = f"历史上{hero}在{league}的分路分布如何？"
+    params = {"hero": hero, "league": league, "start": "2026-06-01", "end": "2026-09-30"}
+
+    def responder(round_number, payload):
+        if round_number == 1:
+            tool, = payload["tools"]
+            assert tool["name"] == "get_hero_lane_stats"
+            assert tool["strict"] is True
+            assert set(tool["parameters"]["required"]) == set(params)
+            return [function_item(name=tool["name"], arguments=json.dumps(params, ensure_ascii=False))]
+        assert round_number == 2 and not payload.get("tools")
+        result, = (item for item in payload["input"] if item.get("type") == "function_call_output")
+        assert result["call_id"] == "call_synthetic"
+        statistics = json.loads(result["output"])
+        assert {key: statistics[key] for key in params} == params
+        if expected_count:
+            row, = statistics["rows"]
+            assert (row["position_name"], row["appearances"], row["missing_appearances"]) == (
+                "游走", expected_count, 0,
+            )
+            return [assistant_message(f"墨子在这项赛事走游走 {expected_count} 次。")]
+        assert statistics["rows"] == []
+        return [assistant_message("该范围没有匹配记录。")]
+
+    captured = sdk_scenario(monkeypatch, responder)
+    response = client.post("/api/ai/chat", json=question)
+    assert len(captured) == 2 and response.status_code == 200
+    assert response.json() == {"reply": (
+        f"墨子在这项赛事走游走 {expected_count} 次。" if expected_count else "该范围没有匹配记录。"
+    )}
+
+
+def test_historical_lane_query_does_not_run_with_reversed_dates(client, question, monkeypatch):
+    question["messages"][0]["content"] = "查墨子在历史赛事的分路统计。"
+    arguments = {"hero": "墨子", "league": None, "start": "2026-09-30", "end": "2026-06-01"}
+    captured = sdk_scenario(monkeypatch, lambda *_: [
+        function_item(name="get_hero_lane_stats", arguments=json.dumps(arguments)),
+    ])
+    assert client.post("/api/ai/chat", json=question).status_code == 502
+    assert len(captured) == 1
+
+
 def test_full_snapshot_and_tool_result_stay_inline(client, question, monkeypatch):
     # A maximum-size synthetic catalogue exceeds the harness's default offload thresholds.
     labels = [f"合成标注{i}" + "字" * 72 for i in range(12)]
@@ -289,7 +336,10 @@ def test_open_questions_and_current_side_scope(client, question, monkeypatch, te
     if policy == "none":
         assert not captured[0].get("tools")
     else:
-        assert [tool["name"] for tool in captured[0]["tools"]] == ["list_legal_heroes"]
+        expected = ["list_legal_heroes"]
+        if policy == "auto":
+            expected.append("get_hero_lane_stats")
+        assert [tool["name"] for tool in captured[0]["tools"]] == expected
         assert captured[0].get("tool_choice", "auto") == policy
     if policy == "required":
         assert response.status_code == 502

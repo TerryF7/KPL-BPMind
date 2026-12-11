@@ -47,7 +47,7 @@ uv run --locked uvicorn bpmind.api:app --host 127.0.0.1 --port 8000
 
 在页面顶部进入「AI 辅助」，选择 OpenAI（默认 `https://api.openai.com/v1`）或 OpenRouter（默认 `https://openrouter.ai/api/v1`），也可以填写自定义 OpenAI 兼容网关；填入模型 ID 和 API Key 后点击「**保存连接**」。保存前会发一次只读请求检测端点和凭证（不触发文本生成），通过后将配置存到当前用户的私有文件（macOS / Linux 权限 `0600`），随时可在同一页面删除。
 
-在模拟台打开对应功能后，可以直接提问（如「本手还能选哪些游走英雄？」）并展开核对工具查询依据。本机后端使用 Deep Agents + LangGraph 驱动聊天 Agent，通过 LangChain 接入模型与只读候选工具；每手自动推荐与胜率估计会合并为一次结构化模型调用。
+在模拟台打开对应功能后，可以直接提问（如「本手还能选哪些游走英雄？」）并展开核对工具查询依据。本机后端使用 Deep Agents 和 LangGraph 驱动聊天 Agent，通过 LangChain 接入模型与只读工具。也可以问「2026 年 KPL 夏季赛墨子走过哪些分路？」来查询发布库的历史出场统计。每手自动推荐与胜率估计合并为一次结构化模型调用。
 
 ### 3. 更新 KPL 比赛数据
 
