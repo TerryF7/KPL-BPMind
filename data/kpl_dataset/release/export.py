@@ -126,6 +126,18 @@ def _guide(cursor, counts, sample):
         "（同队双选窗口内的先后可能未知）。整局 `bp` 文档包含完整后续手次，仅适合赛后复盘。",
         f"- 共标记 {peaks:,} 局巅峰对决（`is_peak_showdown = 1`），双方直接盲选阵容且允许镜像英雄。"
         "这类对局保留阵容与赛果，常规禁选为空。",
+        "", "## 查询英雄分路", "",
+        "用英雄 ID 或全名查询。赛事 ID 与日期可组合筛选，日期按系列赛开赛日计算，含首尾两日。"
+        "例如查询 2026 年 KPL 夏季赛的墨子出场分路。", "",
+        "```sh",
+        "uv run --locked python -m data.kpl_dataset hero-lanes --hero-name 墨子 --league-id 20260003",
+        "```", "",
+        "按日期查询可使用 `--start 2026-01-01 --end 2026-12-31`。"
+        "查询按上场人次计数，巅峰对决双方使用同一英雄时各计一次。"
+        "结果保留所有有记录的分路，`share_of_known` 为该分路占已知分路出场的比例。"
+        "缺失分路以 `position_name: null` 单列，`missing_appearances` 为缺失总数。"
+        "找不到符合条件的出场时返回空数组。可在 SQLite 工具中直接使用"
+        "[参数化 SQL](kpl_dataset/release/hero_lane_stats.sql)。",
         "", "## 最近一局常规禁选样例", "",
     ])
     if sample:

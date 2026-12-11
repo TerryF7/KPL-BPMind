@@ -4,9 +4,12 @@ import json
 import re
 import sqlite3
 from collections import defaultdict
+from contextlib import closing
 from pathlib import Path
 
 import pytest
+
+from data.kpl_dataset.__main__ import main
 
 
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -158,3 +161,47 @@ def test_guide_links_and_replay_example():
             if not expected:
                 break
     assert not expected
+
+
+def test_hero_lane_query_keeps_rare_and_missing_roles_with_combined_filters(tmp_path, capsys):
+    database = tmp_path / "lanes.sqlite3"
+    with closing(sqlite3.connect(database)) as connection:
+        connection.executescript("""
+            CREATE TABLE games (
+                game_id TEXT PRIMARY KEY, league_id TEXT, series_start TEXT, league_name TEXT
+            );
+            CREATE TABLE lineups (
+                game_id TEXT, camp INTEGER, hero_id TEXT, hero_name TEXT, position_name TEXT,
+                PRIMARY KEY (game_id, camp, hero_id)
+            );
+            INSERT INTO games VALUES
+                ('start', '101', '2026-06-01 18:00:00', '合成夏季赛'),
+                ('end', '101', '2026-06-30 19:00:00', '合成夏季赛'),
+                ('blank', '101', '2026-06-12 18:00:00', '合成夏季赛'),
+                ('before', '101', '2026-05-31 18:00:00', '合成夏季赛'),
+                ('other', '102', '2026-06-14 18:00:00', '合成杯赛'),
+                ('unknown-date', '101', NULL, '合成夏季赛');
+            INSERT INTO lineups VALUES
+                ('start', 1, '10', '合成英雄', '游走'),
+                ('start', 2, '10', '合成英雄', '中路'),
+                ('end', 1, '10', '合成英雄', '游走'),
+                ('end', 2, '10', '合成英雄', NULL),
+                ('blank', 1, '10', '合成英雄', ' '),
+                ('before', 1, '10', '合成英雄', '打野'),
+                ('other', 1, '10', '合成英雄', '打野'),
+                ('unknown-date', 1, '10', '合成英雄', '打野'),
+                ('end', 2, '20', '另一英雄', '中路');
+        """)
+    main(["hero-lanes", "--db", str(database), "--hero-name", "合成英雄",
+          "--league-id", "101", "--start", "2026-06-01", "--end", "2026-06-30"])
+
+    rows = json.loads(capsys.readouterr().out)
+    assert [(row["position_name"], row["appearances"]) for row in rows] == [
+        ("游走", 2), ("中路", 1), (None, 2),
+    ]
+    assert [row["share_of_known"] for row in rows] == [2 / 3, 1 / 3, None]
+    assert {(row["hero_id"], row["total_appearances"], row["known_appearances"],
+             row["missing_appearances"]) for row in rows} == {("10", 5, 3, 2)}
+
+    main(["hero-lanes", "--db", str(database), "--hero-id", "10", "--start", "2027-01-01"])
+    assert json.loads(capsys.readouterr().out) == []
