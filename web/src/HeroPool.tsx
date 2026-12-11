@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Ban, BookOpen, Check, ChevronLeft, ChevronRight, Grid2X2, Search, Undo2, X } from "lucide-react";
-import { snapshotDate, type Catalog, type Hero } from "./catalog";
+import { officialHeroSource, snapshotDate, type Catalog, type Hero } from "./catalog";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
 import type { Action } from "./bpRules";
 import type { Recommendation } from "./bpAnalysis";
@@ -70,6 +70,7 @@ export function HeroPool({catalog, browse = false, recommendations = [], recomme
   const [pageTurn, setPageTurn] = useState<{ dir: "next" | "prev"; step: number } | null>(null);
   const [columns, setColumns] = useState(1);
   const [detail, setDetail] = useState<Hero | null>(null);
+  const detailSource = detail && officialHeroSource(detail);
   const dialog = useRef<HTMLDialogElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
@@ -257,7 +258,7 @@ export function HeroPool({catalog, browse = false, recommendations = [], recomme
         {detail.releasedOn && <><dt>图鉴收录的上线日</dt><dd>{detail.releasedOn}</dd></>}</dl>
         {detail.scopeNote && <p className="scope-note">{detail.scopeNote}</p>}
         {detail.note && <p>{detail.note}</p>}
-        <a className="source-link" href={detail.detailUrl || catalog.sourceUrl} target="_blank" rel="noreferrer">查看官方来源 ↗</a>
+        {detailSource && <a className="source-link" href={detailSource} target="_blank" rel="noreferrer">查看官方来源 ↗</a>}
       </div>}
     </dialog>
   </section>;

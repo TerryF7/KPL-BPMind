@@ -54,6 +54,11 @@ export async function fetchCatalog(signal: AbortSignal): Promise<Catalog> {
   };
 }
 
+export function officialHeroSource(hero: Hero): string | undefined {
+  const url = hero.detailUrl;
+  return url && /^https:\/\/pvp\.qq\.com\/web201605\/herodetail\/[a-z0-9_-]+\.shtml$/.test(url) ? url : undefined;
+}
+
 export function snapshotDate(timestamp: string): string {
   return new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",

@@ -32,6 +32,7 @@ PUBLIC = ROOT / "web/public/hero-data"
 PAGES_CATALOG = ROOT / "web/pages/hero-data/catalog.json"
 SOURCE = "https://pvp.qq.com/zlkdatasys/heroskinlist.json"
 LEGACY = "https://pvp.qq.com/web201605/js/herolist.json"
+DETAIL_ROOT = "https://pvp.qq.com/web201605/herodetail"
 APPLE = "https://itunes.apple.com/lookup?id=989673964&country=cn"
 NEWS_HOST = "apps.game.qq.com"
 NEWS_API = f"https://{NEWS_HOST}/wmp/v3.1/"
@@ -257,6 +258,28 @@ def export_pages_catalog():
     print(f"Exported {len(heroes)} entries with official portrait URLs to {PAGES_CATALOG.relative_to(ROOT)}")
 
 
+def desktop_detail_url(hero_id, name, pinyin, policies):
+    slugs = [hero_id]
+    if pinyin != hero_id and re.fullmatch(r"[a-z0-9_-]+", pinyin):
+        slugs.append(pinyin)
+    for slug in slugs:
+        url = f"{DETAIL_ROOT}/{slug}.shtml"
+        page, _ = read(url, policies, missing=True)
+        if not page:
+            continue
+        charset = re.search(rb"""charset\s*=\s*["']?([\w-]+)""", page[:1024], re.I)
+        encoding = "utf-8" if charset and charset[1].lower() in (b"utf-8", b"utf8") else "gb18030"
+        content = page.decode(encoding, errors="replace")
+        ename = re.search(r"""\bename\s*=\s*['"]?([0-9]+)""", content)
+        if not ename or ename[1] != hero_id:
+            continue
+        cname = re.search(r"""\bcname\s*=\s*['"]([^'"]+)['"]""", content)
+        cover = re.search(r"""<h2\b[^>]*class=["']cover-name["'][^>]*>(.*?)</h2>""", content, re.I)
+        if any(match and html.unescape(match[1]).strip() == name for match in (cname, cover)):
+            return url
+    return None
+
+
 def collect(row, titles, policies, stage):
     hero_id, name = str(row["yxid_a7"]), row["yxmclb_9965"].strip()
     if not name:
@@ -287,9 +310,8 @@ def collect(row, titles, policies, stage):
                 record["title"] = profile["title"]
             (stage / f"profile-{hero_id}.json").write_bytes(detail)
 
-    detail_url = f"https://pvp.qq.com/web201605/herodetail/m/{hero_id}.html"
-    page, _ = read(detail_url, policies, missing=True)
-    if page and b"<title" in page.lower() and f"?hid={hero_id}".encode() in page:
+    detail_url = desktop_detail_url(hero_id, name, record.get("pinyin", ""), policies)
+    if detail_url:
         record["detailUrl"] = detail_url
     url = row["yxtxlb_8443"]
     if urlsplit(url).netloc != IMAGE_HOST:
