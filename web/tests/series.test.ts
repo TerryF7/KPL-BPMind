@@ -66,7 +66,7 @@ test("an ordinary series without global BP has a fresh pool in every game", () =
 });
 
 test("planned sides survive reload, preserve the completed game's sides and expire at series end", () => {
-  const first = { ...fillGame(newSeries()), nextBlueTeam: "B" as const };
+  const first = { ...fillGame(newSeries(3)), nextBlueTeam: "B" as const };
   assert.deepEqual(restoreSeries(JSON.parse(JSON.stringify(first))), first);
   const second = finishGame(first, "A");
   assert.equal(second.games[0].blueTeam, "A");
@@ -148,11 +148,11 @@ test("correcting game six can reopen a BO7 into its blind decider", () => {
   assert.deepEqual(restoreSeries(corrected), corrected);
 });
 
-test("only global BO7 at 3–3 enters a blind-pick decider with mirror picks", () => {
+test("BO9 and global BO7 enter blind deciders with mirror picks", () => {
   for (const bestOf of seriesFormats) {
     for (const globalBP of [false, true]) {
       const atTie = splitGames(newSeries(bestOf, globalBP), bestOf - 1);
-      const peak = bestOf === 7 && globalBP;
+      const peak = bestOf === 9 || (bestOf === 7 && globalBP);
       assert.equal(isPeak(atTie), peak);
       assert.equal(currentTurns(atTie).length, peak ? 10 : 20);
     }
@@ -173,6 +173,26 @@ test("only global BO7 at 3–3 enters a blind-pick decider with mirror picks", (
   s = finishGame(s, "B");
   assert.deepEqual(getScore(s), { A: 3, B: 4 });
   assert.deepEqual(restoreSeries(JSON.parse(JSON.stringify(s))), s);
+});
+
+test("BO9 resumes game nine at 4–4 after a result correction and settles at 5–4", () => {
+  const tie = splitGames(newSeries(9), 8);
+  assert.ok(tie.games.every(game => game.history.length === 20));
+  const closed = correctLastWinner(tie, "A");
+  assert.deepEqual(getScore(closed), { A: 5, B: 3 });
+  assert.equal(seriesWinner(closed), "A");
+  const reopened = correctLastWinner(closed, "B");
+  const lineup = [1005, 1006, 1007, 1008, 1009].map(hero);
+  for (const decider of [reopened, newPeakSeries("A", 9)]) {
+    assert.equal(seriesGameNumber(decider), 9);
+    assert.deepEqual(getScore(decider), { A: 4, B: 4 });
+    const blueLocked = recordPeakLineup(decider, "blue", lineup);
+    assert.deepEqual(restoreSeries(blueLocked), blueLocked);
+    const finished = finishGame(recordPeakLineup(blueLocked, "red", lineup), "A");
+    assert.deepEqual(getScore(finished), { A: 5, B: 4 });
+    assert.equal(seriesWinner(finished), "A");
+    assert.deepEqual(restoreSeries(finished), finished);
+  }
 });
 
 test("standalone peak simulation starts at 3–3 game 7 and locks five mirror-capable picks per side atomically", () => {
@@ -261,7 +281,8 @@ test("ordinary double-pick blocks support atomic 1-or-2 hero commits and enforce
 });
 
 test("legacy arrays migrate to a new BO3; damaged or impossible saves reset atomically", () => {
-  const single = recordHero(newSeries(), hero(10));
+  assert.equal(newSeries().bestOf, 5);
+  const single = recordHero(newSeries(3), hero(10));
   assert.equal(single.globalBP, true);
   assert.deepEqual(restoreSeries(single.history), single);
   assert.throws(() => newSeries(2 as BestOf), /配置无效/);

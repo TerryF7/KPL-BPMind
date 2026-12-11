@@ -122,3 +122,14 @@ def test_skip_empty_requests_and_protect_blind_decider(client, monkeypatch):
     assert post(client, position(), headers={"x-bpmind-connection": "other-tab"}).status_code == 409
     assert post(client, position(), headers={"Origin": "https://elsewhere.example"}).status_code == 403
     assert not captured
+
+
+@pytest.mark.parametrize("game, global_bp, expected", [(7, True, 200), (8, True, 200),
+                                                      (9, True, 422), (9, False, 422)])
+def test_bo9_allows_public_games_and_protects_the_blind_decider(client, monkeypatch, game, global_bp, expected):
+    captured = mock_provider(monkeypatch, None)
+    for hand in (1, 21):
+        context = {**position(hand), "game": game, "bestOf": 9, "globalBP": global_bp}
+        response = post(client, context, recommendations=hand == 21, estimate=hand == 1)
+        assert response.status_code == expected
+    assert not captured

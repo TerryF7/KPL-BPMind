@@ -21,20 +21,21 @@ type Props = {
 
 const sides = ["blue", "red"] as const;
 
-type ResultsProps = Pick<Series, "games" | "peakOnly"> & Pick<Props, "heroes"> & {
+type ResultsProps = Pick<Series, "games" | "peakOnly" | "bestOf"> & Pick<Props, "heroes"> & {
   onCorrectWinner?: Props["onCorrectWinner"];
 };
 
-function GameResults({ games, peakOnly, heroes, onCorrectWinner }: ResultsProps) {
+function GameResults({ games, peakOnly, bestOf, heroes, onCorrectWinner }: ResultsProps) {
   const correction = useRef<HTMLDialogElement>(null);
   const last = games[games.length - 1];
-  const lastGameNo = peakOnly ? 7 : games.length;
+  const lastGameNo = peakOnly ? bestOf : games.length;
   const correctedWinner = otherTeam(last.winner);
-  const cumulative = peakOnly ? { A: 3, B: 3 } : { A: 0, B: 0 };
+  const startingWins = peakOnly ? Math.floor(bestOf / 2) : 0;
+  const cumulative = { A: startingWins, B: startingWins };
   return <><ul className="series-results" role="list" aria-label="已结束的小局">
     {games.map((game, index) => {
       cumulative[game.winner] += 1;
-      const gameNo = peakOnly ? 7 : index + 1;
+      const gameNo = peakOnly ? bestOf : index + 1;
       const peak = game.history.every(action => action.kind === "pick");
       const redTeam = teamOnSide(game.blueTeam, "red");
       return <li key={index}><details>
@@ -78,7 +79,7 @@ export function SeriesControls({ children, series, heroes, onConfigure, onChoose
   const [pendingBlueTeam, setPendingBlueTeam] = useState<Team | null>(null);
   const winner = seriesWinner(series);
   const peak = !winner && isPeak(series);
-  const showPeakHint = !winner && series.bestOf === 7 && series.globalBP;
+  const showPeakHint = !winner && (series.bestOf === 9 || (series.bestOf === 7 && series.globalBP));
   const awaitingResult = !winner && series.history.length === currentTurns(series).length;
   const gameNumber = seriesGameNumber(series);
   const canChooseSide = !winner && series.history.length === 0;
@@ -121,7 +122,7 @@ export function SeriesControls({ children, series, heroes, onConfigure, onChoose
           {winner ? <><Trophy size={15} aria-hidden="true"/><strong>{winner} 队赢得系列赛</strong></>
             : <><strong>第 {gameNumber} 局</strong>
               {peak ? <span className="series-peak-pill active">巅峰对决</span>
-                : showPeakHint && <span className="series-peak-pill">第 7 局巅峰对决</span>}</>}
+                : showPeakHint && <span className="series-peak-pill">第 {series.bestOf} 局巅峰对决</span>}</>}
         </div>
         {canChooseSide && <button ref={sideButton} type="button" className="series-swap" aria-haspopup="dialog"
           onClick={openSideDialog}>
@@ -158,7 +159,7 @@ export function SeriesControls({ children, series, heroes, onConfigure, onChoose
         return <button type="button" key={side} className={side} onClick={() => onFinish(team)}>{team} 队获胜</button>;
       })}</div>
     </div>}
-    {series.games.length > 0 && <GameResults games={series.games} peakOnly={series.peakOnly} heroes={heroes}
+    {series.games.length > 0 && <GameResults games={series.games} peakOnly={series.peakOnly} bestOf={series.bestOf} heroes={heroes}
       onCorrectWinner={series.history.length === 0 ? onCorrectWinner : undefined}/>}
   </section>;
 }

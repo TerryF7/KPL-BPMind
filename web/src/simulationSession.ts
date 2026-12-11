@@ -8,7 +8,7 @@ export function restoreSession(value: unknown): SimulationSession {
   // Older stand-alone practice saves contain no regular series to return to.
   if (regular.peakOnly) {
     return {
-      regular: { ...newSeries(7, true), blueTeam: regular.blueTeam },
+      regular: { ...newSeries(regular.bestOf, true), blueTeam: regular.blueTeam },
       practice: { series: regular, returnSelection: [] },
     };
   }
