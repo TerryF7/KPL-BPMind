@@ -178,20 +178,23 @@ export function finishGame(series: Series, winner: Team): Series {
   return nextBlueTeam && !seriesWinner(updated) ? { ...updated, blueTeam: nextBlueTeam } : updated;
 }
 
-export function correctLastWinner(series: Series, winner: Team): Series {
-  const last = series.games.at(-1);
-  if (!last) throw new Error("尚无已登记的赛果。");
-  if (series.history.length) throw new Error("下一局已开始，无法更正上一局胜方。");
+export function correctGameWinner(series: Series, gameIndex: number, winner: Team): Series {
+  const game = series.games[gameIndex];
+  if (!game) throw new Error("该局尚无已登记的赛果。");
   if (!isTeam(winner)) throw new Error("请选择获胜队伍。");
-  if (last.winner === winner) return series;
+  if (game.winner === winner) return series;
 
-  const games = [...series.games.slice(0, -1), { ...last, winner }];
+  const games = series.games.map((entry, index) => index === gameIndex ? { ...entry, winner } : entry);
   const updated = { ...series, games };
+  const lastPlayed = series.history.length ? games.length : games.length - 1;
+  const earlyWinner = seriesWinner({ ...updated, games: games.slice(0, lastPlayed) });
+  if (earlyWinner) {
+    throw new Error(`第 ${lastPlayed + 1} 局已有 BP 记录，但改判后 ${earlyWinner} 队在该局开始前就已赢得系列赛。`);
+  }
   if (!seriesWinner(updated)) return updated;
 
-  // Ending the series also discards any side choice made for the upcoming game.
   const { nextBlueTeam, ...finished } = updated;
-  return { ...finished, blueTeam: last.blueTeam };
+  return { ...finished, blueTeam: games[games.length - 1].blueTeam };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

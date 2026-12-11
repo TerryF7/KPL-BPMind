@@ -1,43 +1,42 @@
 .series-panel {
+  --control-height: 34px;
+  --control-padding: 10px;
   margin-block: 0 16px;
   overflow: clip;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg);
-  background: var(--canvas);
-  box-shadow: var(--card-shadow);
-  color: var(--ink);
 }
-.series-panel > .broadcast-board { border-block-start: 1px solid var(--hairline); }
-.series-settings, .series-match,
+.series-match,
 .series-game-state, .settings-switch {
   display: flex;
   align-items: center;
 }
-.series-swap {
-  display: inline-flex;
-  align-items: center;
-}
 .series-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "settings match";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "title match tools";
   align-items: center;
-  gap: 10px 18px;
-  padding: 8px 24px;
-  border-block-end: 1px solid var(--hairline);
-  background: var(--pearl);
-}
-.series-settings {
-  grid-area: settings;
-  justify-self: start;
-  max-width: 100%;
   gap: 8px;
-  flex-wrap: wrap;
+  padding: 12px 20px;
+  border-block-end: 1px solid var(--hairline);
+  background: var(--canvas);
+}
+.series-toolbar h1 {
+  grid-area: title; margin: 0 8px 0 0; white-space: nowrap;
+  font: 600 clamp(20px, 2vw, 26px)/1.15 var(--font-display);
+  letter-spacing: -.035em; color: var(--ink);
+}
+.series-tools { grid-area: tools; justify-self: end; }
+.series-settings {
+  display: grid; gap: 2px; margin-bottom: 6px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--hairline);
+}
+.series-format-row, .series-settings .settings-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-height: max(38px, var(--control-height)); padding-inline: 10px;
+  background: transparent; border: 0; font: 500 13px/1.2 var(--font-text);
 }
 .series-format {
   color-scheme: light;
-  min-inline-size: 4.5rem;
-  padding-inline: 14px 10px;
+  min-inline-size: 72px;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -55,7 +54,7 @@
     gap: 8px;
   }
   .branded-select:open {
-    background: #e8e8ed;
+    background: var(--parchment);
   }
   .branded-select::picker-icon {
     content: "";
@@ -80,7 +79,7 @@
     margin-block: 8px;
     padding: 5px;
     border: 1px solid var(--glass-border);
-    border-radius: 16px;
+    border-radius: var(--radius-md);
     background-color: var(--glass-bg-solid);
     background-image: var(--glass-sheen);
     box-shadow: var(--glass-shadow-dock);
@@ -160,7 +159,7 @@
     gap: 12px;
     min-block-size: 36px;
     padding: 6px 11px;
-    border-radius: 11px;
+    border-radius: var(--radius-pill);
     color: var(--ink-80);
     font-weight: 400;
     cursor: pointer;
@@ -194,7 +193,6 @@
 .series-panel :is(select:focus-visible, button:focus-visible, summary:focus-visible) {
   outline: 2px solid var(--primary-focus); outline-offset: 2px;
 }
-.series-result:focus { outline: 2px solid var(--primary-focus); outline-offset: -2px; }
 .settings-switch {
   min-height: 42px; padding-inline: 12px; gap: 10px;
   border: 1px solid var(--hairline); border-radius: var(--radius-md);
@@ -223,52 +221,45 @@
   border-color: var(--primary); background: var(--primary);
   box-shadow: inset 0 1px 2px rgba(0, 40, 90, 0.18);
 }
-.settings-switch input:checked + .switch-track::after { transform: translateX(18px); background: #ffffff; }
+.settings-switch input:checked + .switch-track::after { translate: 18px; }
 @media (prefers-reduced-motion: no-preference) {
-  /* Switch: flip across */
-  .switch-track {
-    transition:
-      background-color 200ms var(--ease-apple),
-      border-color 200ms var(--ease-apple);
+  .switch-target input:enabled + .switch-track {
+    transition: background-color 150ms ease-out, border-color 150ms ease-out;
   }
-  .switch-track::after {
-    transition:
-      transform 280ms var(--spring-snappy),
-      width 150ms var(--ease-apple);
+  .switch-target input:enabled + .switch-track::after {
+    transition: translate 180ms var(--ease-apple), scale 90ms ease-out;
   }
-  .switch-target:has(input:enabled):active .switch-track::after {
-    width: 18px;
-  }
-  .switch-target:has(input:enabled:checked):active .switch-track::after {
-    transform: translateX(14px);
-  }
+  .switch-target:active input:enabled + .switch-track::after { scale: .92; }
 }
 
-/* Scoreline */
-.series-match { grid-area: match; justify-content: flex-end; flex-wrap: wrap; gap: 6px 12px; }
+/* Game controls */
+.series-match { grid-area: match; min-inline-size: 0; justify-content: flex-end; flex-wrap: wrap; gap: 6px 8px; }
+.series-game-number { white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--muted); }
 .series-game-state { gap: 6px; color: var(--muted); font-size: 13px; letter-spacing: -0.18px; }
+.series-game-state:empty { position: absolute; }
 .series-game-state strong { color: var(--ink); font-weight: 600; }
 .series-game-state svg { color: var(--primary); }
 .series-peak-pill {
   display: inline-flex; align-items: center;
   padding: 2px 9px; border-radius: var(--radius-pill);
-  border: 1px solid var(--hairline); background: var(--parchment);
-  color: var(--muted); font-size: 11px; font-weight: 600; line-height: 1.35;
+  background: var(--blue-tint);
+  color: var(--primary); font-size: 11px; font-weight: 600; line-height: 1.35;
   white-space: nowrap;
 }
-.series-peak-pill.active {
-  border-color: var(--blue-border); background: var(--blue-tint); color: var(--primary);
-}
-.series-format, .series-settings .settings-switch, .series-swap {
-  min-height: 38px;
-  border: 1px solid #d2d2d7; border-radius: var(--radius-pill);
+.series-panel .toolbar-control,
+.peak-head .settings-switch {
+  min-height: var(--control-height); padding: 4px var(--control-padding);
+  gap: 7px; border: 1px solid var(--hairline); border-radius: var(--radius-pill);
   background: var(--canvas); color: var(--ink);
-  font: 400 13px/1.2 var(--font-text); letter-spacing: -0.2px;
+  font: 500 13px/1.2 var(--font-text); letter-spacing: -0.15px; white-space: nowrap;
 }
-.series-settings .settings-switch { padding-inline: 12px; gap: 8px; }
-.series-swap { padding: 6px 14px; gap: 6px; }
-.series-format:enabled:is(:hover, :active), .series-swap:is(:hover, :active) {
-  background: var(--pearl); border-color: #a1a1a6;
+.series-toolbar .toolbar-control:disabled { color: var(--ink-48); }
+.series-toolbar button.toolbar-control {
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.series-panel .toolbar-control:enabled:is(:hover, :active, :open),
+.series-toolbar .toolbar-control:has(+ .series-menu:popover-open) {
+  background: var(--parchment); border-color: var(--hairline-strong);
 }
 
 /* Current game's side assignment */
@@ -280,25 +271,16 @@ dialog.side-picker {
 .side-dialog { display: grid; gap: 18px; padding: clamp(16px, 4vw, 24px); }
 .side-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .side-dialog h2 { font-size: 20px; }
-.side-exchange {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-height: 36px; padding: 6px 12px; gap: 6px;
-  border: 1px solid var(--hairline-strong); border-radius: var(--radius-pill);
-  background: var(--canvas); color: var(--ink-80); font: inherit; font-size: 13px;
-}
-.side-exchange:hover { background: var(--parchment); }
-.side-exchange:active { background: var(--blue-tint); }
 .side-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .side-card {
   display: grid; gap: 6px; padding: 14px 16px;
-  border: 1px solid; border-radius: var(--radius-md);
+  border: 1px solid var(--team-line); border-radius: var(--radius-md);
+  background: var(--team-tint); color: var(--team-ink);
 }
-.side-card.blue { color: var(--blue); border-color: var(--blue-border); background: var(--blue-tint); }
-.side-card.red { color: var(--red); border-color: var(--red-border); background: var(--red-tint); }
 .side-card span { font-size: 13px; font-weight: 600; }
 .side-card strong { font: 600 26px/1.2 var(--font-display); color: var(--ink); }
 .side-dialog .dialog-actions { margin: 0; gap: 8px; }
-.side-dialog .dialog-actions .quiet { min-height: 38px; border-radius: var(--radius-pill); }
+.side-dialog .dialog-actions .quiet { min-height: 38px; }
 @media (prefers-reduced-motion: no-preference) {
   dialog.side-picker, dialog.side-picker[open] { transform: none; }
   dialog.side-picker, dialog.side-picker::backdrop {
@@ -312,6 +294,25 @@ dialog.side-picker {
   dialog.side-picker::backdrop { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
 }
 
+/* Completed games */
+.recap-game + .recap-game { border-block-start: 1px solid var(--hairline); }
+.recap-result {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 12px; padding: 8px var(--panel-inset); border-block-start: 1px solid var(--hairline);
+  background: var(--parchment);
+}
+.recap-result strong {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--team-ink); font-size: 13px; font-weight: 600;
+}
+.recap-result .recap-correction {
+  color: #85530d; background: #fff6e8; border-color: #e6cca2;
+}
+.recap-result .recap-correction:hover:enabled { background: #ffedcf; border-color: #cda86f; }
+@media (any-pointer: coarse) {
+  .recap-result .recap-correction { min-height: 44px; }
+}
+
 /* Winner settlement bar */
 .series-result {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -319,7 +320,8 @@ dialog.side-picker {
   border-top: 1px solid var(--hairline);
   background: var(--parchment);
 }
-.series-result h2 { gap: 7px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.series-result h2:focus-visible { outline: 2px solid var(--primary-focus); outline-offset: 2px; border-radius: var(--radius-xs); }
+.series-result h2 { width: fit-content; gap: 7px; font-size: 15px; font-weight: 600; color: var(--ink); }
 .series-result h2 svg { color: var(--primary); }
 .series-result p { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.43; letter-spacing: -0.18px; }
 .series-winner-options { display: flex; gap: 8px; }
@@ -331,30 +333,9 @@ dialog.side-picker {
 .series-winner-options .red { background: var(--red); }
 .series-winner-options button:hover { filter: brightness(0.94); }
 
-/* Game history & light inset recap */
-.series-results {
-  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px;
-  margin: 0; padding: 10px 24px; list-style: none; border-top: 1px solid var(--hairline);
-}
-.series-results > li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; max-width: 100%; }
-.series-results details[open] { width: 100%; }
-.series-results > li:has(details[open]) { flex: 1 0 100%; }
-.series-results summary {
-  display: inline-flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%;
-  min-height: 32px; padding: 0 10px; cursor: pointer;
-  border-radius: var(--radius-pill); font-size: 12px; color: var(--muted); list-style: none;
-}
-.series-results summary::-webkit-details-marker { display: none; }
-.series-results summary:hover, .series-results details[open] summary { background: var(--parchment); color: var(--ink); }
-.series-results summary strong { color: var(--ink); font-weight: 600; }
-.series-results details[open] summary svg { transform: rotate(180deg); }
 @media (prefers-reduced-motion: no-preference) {
-  .series-results summary {
-    transition: background-color 160ms var(--ease-apple), color 160ms var(--ease-apple);
-  }
-  .series-results summary svg { transition: transform 240ms var(--spring-snappy); }
-  .series-format { transition: background-color 160ms var(--ease-apple); }
-  .series-swap, .series-winner-options button {
+  .toolbar-control { transition: background-color 160ms var(--ease-apple), border-color 160ms var(--ease-apple); }
+  .series-winner-options button {
     transition:
       scale 280ms var(--spring-snappy),
       background-color 160ms var(--ease-apple),
@@ -362,61 +343,33 @@ dialog.side-picker {
       color 160ms var(--ease-apple),
       filter 160ms var(--ease-apple);
   }
-  .series-swap:active, .series-winner-options button:active {
+  .series-winner-options button:active {
     scale: .95;
     transition-duration: 70ms;
     transition-timing-function: ease-out;
   }
 }
-.series-game-score { font: 400 11px/1.5 var(--font-text); font-variant-numeric: tabular-nums; }
-.series-recap {
-  margin-block: 8px 6px; overflow: clip;
-  border: 1px solid var(--hairline); border-radius: 12px;
-  background: var(--canvas); color: var(--ink);
-}
-.series-recap-label {
-  display: flex; align-items: center; gap: 7px; padding: 9px 14px;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--parchment); color: var(--muted); font-size: 12px; font-weight: 600;
-}
-.series-recap .board-wings .board-wing { padding: 12px 14px 14px; background: var(--canvas); }
-.series-recap .board-wing .board-identity { padding: 0; margin-bottom: 10px; border: 0; background: transparent; }
-.series-recap .board-identity strong { font-size: 13px; color: inherit; }
-.series-recap .board-identity.blue { color: var(--blue); }
-.series-recap .board-identity.red { color: var(--red); }
-.series-recap .board-emblem { display: none; }
-.series-recap .board-ban-slots { width: min(100%, 186px); min-width: 0; grid-template-columns: repeat(5, minmax(0, 34px)); gap: 4px; }
-.series-recap .board-pick-slots { grid-template-columns: repeat(5, minmax(0, 76px)); gap: 7px; }
-.series-recap .board-slot { height: auto; aspect-ratio: 1; }
-.series-recap .peak-head { padding: 8px 14px; }
-.series-recap .peak-head [role="status"] { display: none; }
-.series-recap .peak-lineup { padding: 11px 14px 13px; }
-
-@media (max-width: 44rem) {
-  .series-toolbar { gap: 8px; padding: 8px 14px; }
-}
 @media (max-width: 30rem) {
   .series-toolbar {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "settings" "match";
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "title tools" "match match";
+    gap: 8px; padding: 10px 14px;
   }
-  .series-match { justify-content: space-between; }
+  .series-match { justify-content: flex-start; }
 }
 @media (max-width: 680px) {
+  .series-toolbar { padding-inline: 10px; }
+
   .series-panel { margin-block: 0 12px; }
   .series-result { padding: 12px 14px; }
-  .series-results { padding: 6px 10px; }
+}
+@media (max-width: 360px) {
+  .series-toolbar { --control-padding: 6px; }
 }
 @media (any-pointer: coarse) {
-  .series-format, .series-settings .settings-switch, .series-swap, .series-winner-options button, .series-results summary,
-  .side-exchange, .side-dialog .dialog-actions button { min-height: 44px; }
-}
-@media (max-width: 560px) {
-  .series-recap .board-wings { grid-template-columns: 1fr; }
-  .series-recap .board-wing.red { border-inline-start: 0; border-top: 1px solid var(--hairline); }
-  .series-recap .board-wing.red .board-identity { justify-content: flex-start; }
-  .series-recap .red .ban-row { flex-direction: row; }
-  .series-recap .red :is(.board-ban-slots, .board-pick-slots) { direction: ltr; }
+  .series-panel { --control-height: 44px; }
+  .series-winner-options button,
+  .side-dialog .dialog-actions .quiet { min-height: 44px; }
 }
 @media (forced-colors: active) {
   .switch-track { forced-color-adjust: none; border-color: ButtonText; background: ButtonFace; }

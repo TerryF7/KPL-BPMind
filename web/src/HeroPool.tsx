@@ -4,6 +4,7 @@ import { snapshotDate, type Catalog, type Hero } from "./catalog";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
 import type { Action } from "./bpRules";
 import type { Recommendation } from "./bpAnalysis";
+import { useCompactLayout } from "./useCompactLayout";
 import "./bp-insights.css";
 
 export function Portrait({ hero, className = "", eager = false }: { hero: Hero; className?: string; eager?: boolean }) {
@@ -44,8 +45,14 @@ type Props = {
   onSelect?: (hero: Hero | null) => void;
   multiSelect?: MultiSelectConfig;
 };
-const roles = ["全部", "坦克", "战士", "刺客", "法师", "射手", "辅助"];
+const roles = ["坦克", "战士", "刺客", "法师", "射手", "辅助"];
+const lanes = ["对抗路", "打野", "中路", "发育路", "游走"];
 const targetPageSize = 40;
+const compactUnavailableLabels = new Map([
+  ["对手用过不用禁", "对手用过"],
+  ["己方用过，不可选", "己方用过"],
+  ["己方已选其他形态", "形态冲突"],
+]);
 
 function renderHeroName(name: string) {
   const paren = name.indexOf("(");
@@ -54,9 +61,11 @@ function renderHeroName(name: string) {
 }
 
 export function HeroPool({catalog, browse = false, recommendations = [], unavailable, actionKind, actionSide, actionLabel, turnLabel, trayTurnLabel, onConfirm, onUndo, selected, onSelect, multiSelect}: Props) {
+  const compact = useCompactLayout();
   const searchId = useId();
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("全部");
+  const [lane, setLane] = useState("");
   const [pageOffset, setPageOffset] = useState(0);
   const [pageTurn, setPageTurn] = useState<{ dir: "next" | "prev"; step: number } | null>(null);
   const [columns, setColumns] = useState(1);
@@ -72,6 +81,7 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
     ? recommendations.filter(item => entries.some(({ hero, reason }) => hero.id === item.heroId && !reason)) : [];
   const suggestions = new Map(ranked.map((item, index) => [item.heroId, { rank: index + 1, reason: item.reason }]));
   const matches = entries.filter(({ hero }) => (role === "全部" || hero.roles.includes(role)) &&
+    (!lane || hero.lanes?.includes(lane)) &&
     [hero.name, hero.pinyin, hero.title, hero.id].some(value => value?.normalize("NFKC").toLowerCase().includes(term)));
   const rank = (id: string) => suggestions.get(id)?.rank ?? ranked.length + 1;
   const ordered = matches.sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || rank(a.hero.id) - rank(b.hero.id));
@@ -89,7 +99,11 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
   const picked = multiSelect ? multiSelect.picked : choice ? [choice] : [];
   const single = picked.length === 1 && (!multiSelect || minRequired < multiSelect.max) ? picked[0] : undefined;
   const singleSuggestion = single && suggestions.get(single.id);
+  const choiceDetail = single && [single.roles.join(" / "), single.lanes?.join(" / ")].filter(Boolean).join(" · ");
   const recommendActionText = actionKind === "ban" ? "推荐禁用" : "推荐选用";
+  const reason = singleSuggestion && <small className="selection-reason">
+    <b>{recommendActionText}</b> · {singleSuggestion.reason}
+  </small>;
 
   useLayoutEffect(() => {
     const element = grid.current;
@@ -115,25 +129,31 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
     onConfirm(choice);
   }
   const pagination = <div className="pagination" role="group" aria-label="英雄分页">
-    <span aria-live="polite">{hasMatches ? `${start + 1}–${start + slice.length} / ${matches.length}` : "0 个结果"}</span>
+    {!browse && <span className="pagination-range" aria-live="polite">
+      {hasMatches ? `${start + 1}–${start + slice.length} / ${matches.length}` : "0 个结果"}</span>}
     <div>
       <button type="button" aria-label="上一页" disabled={!page} onClick={() => changePage(page - 1, "prev")}><ChevronLeft size={15} aria-hidden="true"/></button>
-      <span className="pagination-current" data-page-anim={pageAnim}>{page + 1} / {pages}</span>
+      <span className="pagination-current" data-page-anim={pageAnim} aria-live={browse ? "polite" : undefined}>{page + 1} / {pages}</span>
       <button type="button" aria-label="下一页" disabled={page + 1 >= pages} onClick={() => changePage(page + 1, "next")}><ChevronRight size={15} aria-hidden="true"/></button>
     </div>
   </div>;
+  const pageActions = <div className="pool-page-actions">
+    {!browse && (multiSelect && !multiSelect.keepUndo ? <button type="button" className="text-button" disabled={!multiSelect.picked.length} onClick={multiSelect.onClear}><Undo2 size={14} aria-hidden="true"/>清空已选</button>
+      : <button type="button" className="text-button pool-undo" disabled={!onUndo} onClick={onUndo}><Undo2 size={14} aria-hidden="true"/><span>撤销上一手</span></button>)}
+    {pagination}
+  </div>;
   return <section className="panel hero-pool" data-action={browse ? undefined : actionKind} data-side={browse ? undefined : actionSide} aria-label={browse ? "官方英雄图鉴" : "英雄池"}>
     <header className="panel-heading">
-      <h2><Grid2X2 size={18} aria-hidden="true"/>{browse ? "官方英雄图鉴" : "英雄池"}<span className="pool-count">{pool.length}</span></h2>
-      {browse ? <span title={`本地采集：${snapshotDate(catalog.fetchedAt)}`}>官网图鉴 · {snapshotDate(catalog.sourceUpdatedAt || catalog.fetchedAt)}</span> :
-        <div className="pool-page-actions">
-          {multiSelect && !multiSelect.keepUndo ? <button type="button" className="text-button" disabled={!multiSelect.picked.length} onClick={multiSelect.onClear}><Undo2 size={14} aria-hidden="true"/>清空已选</button>
-            : <button type="button" className="text-button" disabled={!onUndo} onClick={onUndo}><Undo2 size={14} aria-hidden="true"/>撤销上一手</button>}
-          {pagination}
-        </div>}
+      <div className="pool-heading-info">
+        <h2><Grid2X2 size={18} aria-hidden="true"/>{browse ? "官方英雄图鉴" : "英雄池"}<span className="pool-count">{pool.length}</span></h2>
+        {browse ? <span className="pool-source" title={`本地采集：${snapshotDate(catalog.fetchedAt)}`}>
+          {snapshotDate(catalog.sourceUpdatedAt || catalog.fetchedAt)}</span>
+          : turnLabel && <span className="pool-turn">{turnLabel}</span>}
+      </div>
+      {!compact && pageActions}
     </header>
     <div className="pool-controls">
-      <div className="hero-search">
+      <div className="hero-search field-surface">
         <Search size={16} aria-hidden="true"/>
         <label htmlFor={searchId} className="visually-hidden">搜索英雄</label>
         <input id={searchId} ref={searchBox} placeholder="搜索英雄名称或拼音" value={query}
@@ -142,13 +162,20 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
           tabIndex={query ? 0 : -1} aria-hidden={!query} aria-label="清空搜索"
           onClick={() => { setQuery(""); changePage(0); searchBox.current?.focus(); }}><X size={14} aria-hidden="true"/></button>
       </div>
-      <div className="pool-filter-row">
-        <div className="role-filters" role="group" aria-label="职业筛选">
-          {roles.map(r => <button type="button" key={r} aria-pressed={role === r}
-            onClick={() => { setRole(r); changePage(0); }}>{r}</button>)}</div>
-        {!browse && turnLabel && <span className="pool-turn">{turnLabel}</span>}
-      </div>
+      <select className="branded-select pool-filter" aria-label="分路筛选" value={lane}
+        data-filtered={lane !== "" || undefined}
+        onChange={event => { setLane(event.target.value); changePage(0); }}>
+        <option value="">全部分路</option>
+        {lanes.map(name => <option key={name} value={name}>{name}</option>)}
+      </select>
+      <select className="branded-select pool-filter" aria-label="职业筛选" value={role}
+        data-filtered={role !== "全部" || undefined}
+        onChange={event => { setRole(event.target.value); changePage(0); }}>
+        <option value="全部">全部职业</option>
+        {roles.map(name => <option key={name} value={name}>{name}</option>)}
+      </select>
     </div>
+    {compact && pageActions}
     <div className="pool-body">
     {hasMatches ? <div ref={grid} className={`hero-grid ${browse ? "catalog-grid" : "bp-grid"}`} data-page-anim={pageAnim} role={browse || multiSelect ? "group" : "radiogroup"} aria-label={browse ? "查看英雄资料" : multiSelect ? `为${multiSelect.sideLabel}选择 ${multiSelect.max} 名英雄` : "选择本手英雄"}>
       {slice.map(({ hero: h, reason }) => {
@@ -165,7 +192,7 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
             <span>{recommendActionText}</span>
           </span>}
           {reason && <span className="tile-state" aria-hidden="true">
-            {reason.split("，").map(part => <span key={part}>{part}</span>)}
+            {compactUnavailableLabels.get(reason) ?? reason}
           </span>}
           {isSelected && !suggestion && (pickOrder !== undefined
             ? <span className="tile-check tile-order" aria-hidden="true">{pickOrder}</span>
@@ -182,36 +209,42 @@ export function HeroPool({catalog, browse = false, recommendations = [], unavail
                 onChange={() => multiSelect ? multiSelect.onToggle(h) : onSelect?.(h)}/>{content}</label>;
       })}
     </div> : <div className="no-matches"><Search size={22} aria-hidden="true"/><strong>没有匹配的英雄</strong><button type="button" className="text-button"
-      onClick={() => { setRole("全部"); setQuery(""); changePage(0); searchBox.current?.focus(); }}>清除筛选</button></div>}
-    {browse && pagination}
-    {!browse && <div className={`selection-tray${picked.length ? " has-choice" : ""}`}>
+      onClick={() => { setRole("全部"); setLane(""); setQuery(""); changePage(0); searchBox.current?.focus(); }}>清除筛选</button></div>}
+    </div>
+    {!browse && <footer className="selection-tray">
       <div className="selection-summary" aria-live="polite" aria-atomic="true">
-        {single ? <Portrait hero={single} eager/> : picked.length > 0 ? <div className="peak-tray-avatars" aria-hidden="true">
-          {picked.map(hero => <Portrait key={hero.id} hero={hero} eager/>)}
-        </div> : <span className="selection-icon" aria-hidden="true"><Grid2X2 size={18}/></span>}
-        <div>
-          {trayTurnLabel && <small className="tray-turn">{trayTurnLabel}</small>}
-          {single ? <>
-            <strong>{single.name}</strong>
-            <small>{singleSuggestion ? `${recommendActionText} · ${singleSuggestion.reason}` : single.roles.join(" / ")}
-              {multiSelect && "（可再点 1 名连选，或直接确认）"}</small>
-          </> : multiSelect && picked.length > 0 ? <>
-            <strong>已选 {picked.length} / {multiSelect.max} 名</strong>
-            <small>{picked.map(h => h.name).join("、")}{picked.length < minRequired && `（还需 ${minRequired - picked.length} 名）`}</small>
-          </> : <span>{multiSelect ? multiSelect.emptyPrompt ?? `请选择 ${multiSelect.max} 名英雄（允许与对方重复）`
-            : actionLabel ? "请选择本手英雄" : "本局 BP 已完成"}</span>}
+        {trayTurnLabel && <small className="tray-turn">{trayTurnLabel}</small>}
+        <div className="selection-choice">
+          {single ? <Portrait hero={single} eager/> : picked.length > 0 ? <div className="peak-tray-avatars" aria-hidden="true">
+            {picked.map(hero => <Portrait key={hero.id} hero={hero} eager/>)}
+          </div> : <span className="selection-icon" aria-hidden="true"><Grid2X2 size={18}/></span>}
+          <div className="selection-copy" role="group" aria-label="英雄选择摘要"
+            tabIndex={picked.length > 0 ? 0 : undefined}>
+            {single ? <>
+              <strong>{single.name}</strong>
+              <small className="choice-detail">{choiceDetail}
+                {multiSelect && !compact && "（可再点 1 名连选，或直接确认）"}</small>
+              {compact && reason}
+            </> : multiSelect && picked.length > 0 ? <>
+              <strong>已选 {picked.length} / {multiSelect.max} 名</strong>
+              <small>{picked.map(h => h.name).join("、")}{picked.length < minRequired && `（还需 ${minRequired - picked.length} 名）`}</small>
+            </> : <span>{multiSelect ? multiSelect.emptyPrompt ?? `请选择 ${multiSelect.max} 名英雄（允许与对方重复）`
+              : actionLabel ? "请选择本手英雄" : "本局 BP 已完成"}</span>}
+          </div>
         </div>
+        {!compact && reason && <div className="tray-recommendation" role="group" aria-label="推荐理由" tabIndex={0}>
+          {reason}
+        </div>}
       </div>
       {canAct && <div className="selection-tray-actions">
-        {picked.length > 0 && <button type="button" className="text-button"
-          onClick={multiSelect ? multiSelect.onClear : () => onSelect?.(null)}>{multiSelect ? "清空" : "取消选择"}</button>}
+        {picked.length > 0 && <button type="button" className="text-button clear-choice" aria-label={multiSelect ? "清空已选" : "取消选择"}
+          onClick={multiSelect ? multiSelect.onClear : () => onSelect?.(null)}>{compact ? <X size={16} aria-hidden="true"/> : multiSelect ? "清空" : "取消选择"}</button>}
         <button type="button" className="primary" disabled={multiSelect ? picked.length < minRequired : !choice}
           onClick={multiSelect ? multiSelect.onConfirmLineup : confirm}>
           {multiSelect ? multiSelect.confirmLabel : actionLabel}<ArrowRight size={15} aria-hidden="true"/>
         </button>
       </div>}
-    </div>}
-    </div>
+    </footer>}
     <dialog className="hero-dialog" ref={dialog} aria-labelledby="detail-name" onClose={() => setDetail(null)} {...lightDismissProps} {...lightDismissHandlers()}>
       {detail && <div className="dialog-body"><div className="dialog-head"><span className="detail-eyebrow"><BookOpen size={14} aria-hidden="true"/>英雄资料</span>
         <button type="button" className="icon-button" aria-label="关闭英雄资料" autoFocus onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true"/></button></div>
