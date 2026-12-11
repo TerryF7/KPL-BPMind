@@ -9,7 +9,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import model_store
 from .analysis import AnalysisRequest, BPAnalysis, analyze
-from .candidate_tool import ChatAnswer
+from .tools.legal_heroes import ChatAnswer
 from .coach import PROVIDER_URLS, ChatRequest, CoachError, ModelConnection, answer, normalize_base_url, probe_connection
 
 app = FastAPI(title="BPMind 本地问答")

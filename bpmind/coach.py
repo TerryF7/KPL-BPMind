@@ -14,7 +14,7 @@ from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 
-from .candidate_tool import ChatAnswer
+from .tools.legal_heroes import ChatAnswer
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 HeroId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,9}$")]

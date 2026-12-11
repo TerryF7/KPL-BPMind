@@ -9,16 +9,14 @@ from deepagents import (
 )
 from langchain.agents.middleware import ModelRequest, wrap_model_call
 from langchain.agents.structured_output import ProviderStrategy
-from langchain.tools import ToolRuntime, tool
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 
-from .candidate_tool import (
-    TOOL_NAME, CandidateEvidence, ChatAnswer, Citation, Lane, Lookup, explicit_lanes,
-    lookup, lookup_policy, question_focus, verified_answer,
-)
-
 from .coach import ChatRequest, Context
+from .tools.legal_heroes import (
+    TOOL_NAME, CandidateEvidence, ChatAnswer, Citation, Lookup, explicit_lanes,
+    list_legal_heroes, lookup_policy, question_focus, verified_answer,
+)
 
 
 INSTRUCTIONS = (
@@ -47,13 +45,6 @@ class BPTurn:
     position: Context
     policy: Literal["required", "auto", "none"]
     requested_lanes: tuple[str, ...]
-
-
-@tool(TOOL_NAME, response_format="content_and_artifact")
-def list_legal_heroes(lane: Lane | None, runtime: ToolRuntime[BPTurn]) -> tuple[str, CandidateEvidence]:
-    """列出本手合法候选。lane 填图鉴分路，查询全部英雄时填 null。"""
-    evidence = lookup(runtime.context.position, Lookup(lane=lane), runtime.tool_call_id)
-    return evidence.model_dump_json(), evidence
 
 
 @wrap_model_call
