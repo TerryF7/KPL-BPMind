@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BookOpen, Check, Settings2, Flag,
@@ -15,7 +15,7 @@ import { fetchCatalog, type Hero } from "./catalog";
 import { HeroPool } from "./HeroPool";
 import { defaultTeamNames, draftTurn, indexCatalog, resolveSelection, type IndexedCatalog } from "./heroPoolModel";
 import { SimulationTeams, TeamFileStatus, TeamPicker, useTeamFile } from "./TeamPicker";
-import { TeamHistory } from "./TeamHistory";
+import { DeferredTab } from "./DeferredTab";
 import type { TeamIndex } from "./teamHistoryModel";
 import { BPBoard } from "./BPBoard";
 import { GameBadge } from "./GameBadge";
@@ -23,7 +23,6 @@ import { PeakBoard } from "./PeakBoard";
 import { SeriesControls } from "./SeriesControls";
 import { SeriesMenu } from "./SeriesMenu";
 import { SettingsSwitch } from "./SettingsSwitch";
-import { AiAssistant } from "./AiAssistant";
 import { adviceContext } from "./advice";
 import { BPChat } from "./BPChat";
 import { BPInsights } from "./BPInsights";
@@ -31,8 +30,11 @@ import { useBPAnalysis } from "./useBPAnalysis";
 import { localAssistant, useAssistantSettings } from "./useAssistantSettings";
 import { useSlidingIndicator } from "./useSlidingIndicator";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
+import "./assistant.css";
 import "./style.css";
 
+const TeamHistory = lazy(() => import("./TeamHistory"));
+const AiAssistant = lazy(() => import("./AiAssistant"));
 const storageKey = "bpmind:kpl-2026-01:series:v1";
 const emptyHeroes = new Map<string, Hero>();
 const pageName = { bp: "BP 模拟", heroes: "英雄图鉴", ai: "AI 辅助", teams: "战队数据" };
@@ -78,9 +80,10 @@ function BPSettings({ series, onConfigure, onPractice, onReturn, onRules, onRest
 
 function App() {
   const [workspace, setWorkspace] = useState(loadSession);
-  const directory = useTeamFile<TeamIndex>("index");
+  const [tab, setTab] = useState(currentPage);
   const [editingTeam, setEditingTeam] = useState<Team>();
   const { teamIds } = workspace;
+  const directory = useTeamFile<TeamIndex>("index", tab === "teams" || !!editingTeam || !!teamIds);
   const { clubs, names } = useMemo(() => {
     const A = directory.data?.teams.find(t => t.id === teamIds?.A);
     const B = directory.data?.teams.find(t => t.id === teamIds?.B);
@@ -90,7 +93,6 @@ function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [seriesSession, setSeriesSession] = useState(0);
   const [restartWith, setRestartWith] = useState<{ bestOf: BestOf; globalBP: boolean } | null>(null);
-  const [tab, setTab] = useState(currentPage);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [peakRevealLocked, setPeakRevealLocked] = useState(false);
   const [catalog, setCatalog] = useState<IndexedCatalog | null>(null);
@@ -248,11 +250,15 @@ function App() {
   useEffect(() => {
     const restorePage = () => {
       if (location.hash === "#content") return;
-      setTab(currentPage());
+      const next = currentPage();
+      if (next === tab) return;
+      // A modal in a retained tab would leave the new page inert after Back or Forward.
+      document.querySelectorAll<HTMLDialogElement>("#root dialog[open]").forEach(dialog => dialog.close());
+      setTab(next);
     };
     window.addEventListener("popstate", restorePage);
     return () => window.removeEventListener("popstate", restorePage);
-  }, []);
+  }, [tab]);
 
   function navigate(next: typeof tab) {
     if (tab !== next) window.history.pushState(null, "", "#" + next);
@@ -326,9 +332,9 @@ function App() {
           </SeriesControls>
         )}
         {tab === "heroes" && (catalog ? <HeroPool catalog={catalog}/> : catalogStatus)}
-        {directory.data ? <TeamHistory active={tab === "teams"} index={directory.data} heroes={heroes}
-          initialTeam={clubs.A?.id ?? clubs.B?.id} key={clubs.A?.id ?? clubs.B?.id}/> :
-          tab === "teams" && <section className="panel"><TeamFileStatus {...directory}/></section>}
+        <DeferredTab active={tab === "teams"} name={pageName.teams}>
+          <TeamHistory active={tab === "teams"} directory={directory} heroes={heroes} initialTeam={clubs.A?.id ?? clubs.B?.id}/>
+        </DeferredTab>
         {editingTeam && <TeamPicker title={`选择${editingTeam === series.blueTeam ? "蓝方" : "红方"}战队`}
           status={!directory.data ? <TeamFileStatus {...directory}/> : undefined}
           teams={directory.data?.teams ?? []} current={teamIds?.[editingTeam]} exclude={teamIds?.[otherTeam(editingTeam)] ?? ""}
@@ -356,8 +362,10 @@ function App() {
           }}/> : catalogStatus}
           {error && <p className="error" role="alert">{error}</p>}
         </div>}
-        <div hidden={tab !== "ai"}><AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}
-          analysisError={analysis.error} chatError={chatError} onRetry={retryAssistant}/></div>
+        <DeferredTab active={tab === "ai"} name={pageName.ai}>
+          <AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}
+            analysisError={analysis.error} chatError={chatError} onRetry={retryAssistant}/>
+        </DeferredTab>
       </div>
     </main>
     <footer className="site-footer"><div className="footer-inner"><span><Monitor size={13} aria-hidden="true" />{persisted ? "BP 进度已保存到此浏览器" : "当前 BP 进度仅在本页保留"}</span><span>BPMind</span></div></footer>

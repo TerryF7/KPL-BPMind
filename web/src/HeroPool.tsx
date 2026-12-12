@@ -1,11 +1,12 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { SimulationTeams } from "./TeamPicker";
-import { ArrowRight, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Grid2X2, Route, Search, Shapes, Undo2, X } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, Grid2X2, RotateCcw, Route, Search, Shapes, Undo2, X } from "lucide-react";
 import type { Recommendation } from "./bpAnalysis";
 import { officialHeroSource, snapshotDate, type Hero } from "./catalog";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
 import { filterPool, orderPool, poolEntries, type DraftTurn, type IndexedCatalog, type Suggestion } from "./heroPoolModel";
 import { HeroTile } from "./HeroTile";
+import { Pagination } from "./Pagination";
 import { Portrait } from "./Portrait";
 import { SelectionTray } from "./SelectionTray";
 import type { Series } from "./series";
@@ -51,6 +52,7 @@ function HeroDialog({ detail, onClose }: { detail: Hero; onClose: () => void }) 
 export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: DraftControls }) {
   const compact = useCompactLayout();
   const searchId = useId();
+  const panel = useRef<HTMLElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("全部");
@@ -75,21 +77,39 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
   const pickedOrder = new Map(picked?.map((hero, i) => [hero.id, i + 1]));
   const full = multiple && pickedOrder.size >= turn.max;
 
-  const pagination = <div className="pagination" role="group" aria-label="英雄分页">
-    {!browse && <span className="pagination-range" aria-live="polite">
-      {hasMatches ? `${start + 1}–${start + slice.length} / ${matches.length}` : "0 个结果"}</span>}
-    <div>
-      <button type="button" aria-label="上一页" disabled={!page} onClick={() => changePage(page - 1, "prev")}><ChevronLeft size={15} aria-hidden="true"/></button>
-      <span className="pagination-current" data-page-anim={pageAnim} aria-live={browse ? "polite" : undefined}>{page + 1} / {pages}</span>
-      <button type="button" aria-label="下一页" disabled={page + 1 >= pages} onClick={() => changePage(page + 1, "next")}><ChevronRight size={15} aria-hidden="true"/></button>
-    </div>
-  </div>;
+  const filtered = lane !== "" || role !== "全部";
+
+  function showResults(next = 0, animate = false) {
+    changePage(next, animate ? (next > page ? "next" : "prev") : undefined);
+    // Only explicit actions should move the viewport. Late recommendations must not steal scroll.
+    if (panel.current && panel.current.getBoundingClientRect().top < 0) {
+      panel.current.scrollIntoView({ block: "start" });
+    }
+  }
+
+  function resetFilters() {
+    setRole("全部");
+    setLane("");
+    setQuery("");
+    showResults();
+    searchBox.current?.focus({ preventScroll: true });
+  }
+
   const pageActions = <div className="pool-page-actions">
-    {draft && (turn?.peak ? <button type="button" className="text-button" disabled={!draft.picked.length} onClick={draft.onClear}><Undo2 size={14} aria-hidden="true"/>清空已选</button>
-      : <button type="button" className="text-button pool-undo" disabled={!draft.onUndo} onClick={draft.onUndo}><Undo2 size={14} aria-hidden="true"/><span>撤销上一手</span></button>)}
-    {pagination}
+    {draft && (turn?.peak
+      ? <button type="button" className="text-button" aria-label="清空已选" disabled={!draft.picked.length} onClick={draft.onClear}>
+        <Undo2 size={14} aria-hidden="true"/><span>清空<span className="undo-detail">已选</span></span>
+      </button>
+      : <button type="button" className="text-button pool-undo" aria-label="撤销上一手" disabled={!draft.onUndo}
+        onClick={() => { draft.onUndo?.(); showResults(); }}>
+        <Undo2 size={14} aria-hidden="true"/><span>撤销<span className="undo-detail">上一手</span></span>
+      </button>)}
+    <span className="pagination-range" aria-live="polite">
+      {pages === 1 ? `匹配 ${matches.length} 名英雄` : `${start + 1}–${start + slice.length} / ${matches.length}`}
+    </span>
+    <Pagination label="英雄" page={page} pages={pages} pageAnim={pageAnim} onChange={next => showResults(next, true)}/>
   </div>;
-  return <section className="panel hero-pool" data-action={turn?.kind} data-side={turn?.side} aria-label={browse ? "官方英雄图鉴" : "英雄池"}>
+  return <section ref={panel} className="panel hero-pool" data-action={turn?.kind} data-side={turn?.side} aria-label={browse ? "官方英雄图鉴" : "英雄池"}>
     <header className="panel-heading">
       <div className="pool-heading-info">
         <h2><Grid2X2 size={18} aria-hidden="true"/>{browse ? "官方英雄图鉴" : "英雄池"}<span className="pool-count">{entries.length}</span></h2>
@@ -108,16 +128,16 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
       </div>
       {!compact && pageActions}
     </header>
-    <div className="pool-controls">
+    <div className="pool-controls" data-filtered={filtered || undefined}>
       <div className="pool-search-row">
         <div className="hero-search field-surface">
           <Search size={16} aria-hidden="true"/>
           <label htmlFor={searchId} className="visually-hidden">搜索英雄</label>
           <input id={searchId} ref={searchBox} placeholder={compact && recommendationsPending ? "搜索英雄" : "英雄名、拼音或首字母"} value={query}
-            type="search" onChange={e => { setQuery(e.target.value); changePage(0); }}/>
+            type="search" onChange={e => { setQuery(e.target.value); showResults(); }}/>
           <button type="button" className="icon-button search-clear" data-visible={query ? "true" : "false"}
             tabIndex={query ? 0 : -1} aria-hidden={!query} aria-label="清空搜索"
-            onClick={() => { setQuery(""); changePage(0); searchBox.current?.focus(); }}><X size={14} aria-hidden="true"/></button>
+            onClick={() => { setQuery(""); showResults(); searchBox.current?.focus({ preventScroll: true }); }}><X size={14} aria-hidden="true"/></button>
         </div>
         {turn && <span role="status" className={recommendationsPending ? "recommendation-status" : "visually-hidden"}>
           {recommendationsPending ? <>AI 推荐中<span className="ai-thinking-dots" aria-hidden="true"><i/><i/><i/></span></>
@@ -127,7 +147,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
       <div className="pool-filter-field">
         <select className="branded-select pool-filter" aria-label="分路筛选" value={lane}
           data-filtered={lane !== "" || undefined}
-          onChange={event => { setLane(event.target.value); changePage(0); }}>
+          onChange={event => { setLane(event.target.value); showResults(); }}>
           <option value="">全部分路</option>
           {lanes.map(name => <option key={name} value={name}>{name}</option>)}
         </select>
@@ -136,14 +156,16 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
       <div className="pool-filter-field">
         <select className="branded-select pool-filter" aria-label="职业筛选" value={role}
           data-filtered={role !== "全部" || undefined}
-          onChange={event => { setRole(event.target.value); changePage(0); }}>
+          onChange={event => { setRole(event.target.value); showResults(); }}>
           <option value="全部">全部职业</option>
           {roles.map(name => <option key={name} value={name}>{name}</option>)}
         </select>
         <Shapes size={15} aria-hidden="true"/>
       </div>
+      {filtered && <button type="button" className="text-button pool-reset" aria-label="重置英雄筛选"
+        title="重置英雄筛选" onClick={resetFilters}><RotateCcw size={15} aria-hidden="true"/><span>重置筛选</span></button>}
+      {compact && pageActions}
     </div>
-    {compact && pageActions}
     <div className="pool-results">
       {hasMatches ? <div ref={grid} className={`hero-grid ${browse ? "catalog-grid" : "bp-grid"}`} data-page-anim={pageAnim}
         role={browse || multiple ? "group" : "radiogroup"}
@@ -154,15 +176,13 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
           full={full} suggestion={suggestions.get(hero.id)} onActivate={draft?.onToggle ?? setDetail}/>)}
       </div> : <div className="no-matches">
         <Search size={22} aria-hidden="true"/><strong>没有匹配的英雄</strong>
-        <button type="button" className="text-button" onClick={() => {
-          setRole("全部"); setLane(""); setQuery(""); changePage(0); searchBox.current?.focus();
-        }}>清除筛选</button>
+        <button type="button" className="text-button" onClick={resetFilters}>清除筛选</button>
       </div>}
       {draft && <SelectionTray turn={draft.turn} picked={draft.picked} compact={compact} suggestions={suggestions}
         onClear={draft.onClear} onRemove={draft.onToggle} onConfirm={() => {
           if (!draft.onConfirm()) return;
           setQuery("");
-          changePage(0);
+          showResults();
         }}/>}
     </div>
     {detail && <HeroDialog detail={detail} onClose={() => setDetail(null)}/>}

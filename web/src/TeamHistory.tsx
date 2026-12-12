@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowUpDown, Ban, CalendarDays, ChartNoAxesColumn, ChevronDown, ChevronLeft, ChevronRight,
+  ArrowUpDown, Ban, CalendarDays, ChartNoAxesColumn, ChevronDown, ChevronRight,
   Clock3, ExternalLink, Info, RotateCcw, Search, Swords, Trophy, UsersRound, X,
 } from "lucide-react";
 import type { Hero } from "./catalog";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
+import { Pagination } from "./Pagination";
 import { Portrait } from "./Portrait";
 import { TeamFileStatus, TeamLogo, TeamPicker, useTeamFile } from "./TeamPicker";
 import {
@@ -92,7 +93,7 @@ function MatchList({ matches, ...directory }: Directory & { matches: TeamMatch[]
     })}
     <footer>
       <span>比分左侧为所选战队</span>
-      <Pager total={matches.length} label="比赛记录" page={page} size={size} change={setPage}/>
+      <Pagination label="比赛记录" page={page} pages={Math.ceil(matches.length / size)} onChange={setPage}/>
     </footer>
     {selected && <MatchDetails item={selected} close={() => setSelected(undefined)} {...directory}/>}
   </section>;
@@ -100,17 +101,23 @@ function MatchList({ matches, ...directory }: Directory & { matches: TeamMatch[]
 
 type Dialog = "team" | "opponent" | "period" | "info";
 
-export function TeamHistory({ active, index, heroes, initialTeam }: Directory & { active: boolean; initialTeam?: string }) {
+type HistoryProps = { active: boolean; initialTeam?: string; heroes: Heroes };
+
+export default function TeamHistory({ directory, ...props }: HistoryProps & { directory: ReturnType<typeof useTeamFile<TeamIndex>> }) {
+  return directory.data
+    ? <TeamResults key={props.initialTeam} index={directory.data} {...props}/>
+    : <section className="panel"><TeamFileStatus {...directory}/></section>;
+}
+
+const TeamResults = memo(function TeamResults({ active, index, heroes, initialTeam }: HistoryProps & { index: TeamIndex }) {
   const [teamId, setTeamId] = useState<string>();
   const [filter, setFilter] = useState(allMatches);
   const [dialog, setDialog] = useState<Dialog>();
   const team = index.teams.find(t => t.id === (teamId ?? initialTeam)) ?? index.teams[0];
-  const source = useTeamFile<HistoryMatch[]>(active ? team.id : null);
+  const source = useTeamFile<HistoryMatch[]>(team.id, active);
   const all = useMemo(() => teamMatches(source.data ?? [], team.id), [source.data, team.id]);
   const matches = useMemo(() => filterMatches(all, filter), [all, filter]);
   const stats = useMemo(() => summarize(matches), [matches]);
-  if (!active) return null;
-
   const opponents = new Map<string, number>();
   for (const item of all) opponents.set(item.opponent, (opponents.get(item.opponent) ?? 0) + 1);
   const leagues = new Set(all.map(item => item.match.league));
@@ -141,7 +148,7 @@ export function TeamHistory({ active, index, heroes, initialTeam }: Directory & 
         </div>
       </header>
       <div className="team-filters">
-        <label className="league-choice">
+        <label className="league-choice" data-filtered={!!filter.league || undefined}>
           <Trophy size={15} aria-hidden="true"/>
           <select className="branded-select" aria-label="筛选赛事" value={filter.league}
             onChange={e => setFilter({ ...filter, league: e.target.value })}>
@@ -149,12 +156,13 @@ export function TeamHistory({ active, index, heroes, initialTeam }: Directory & 
             {index.leagues.filter(l => leagues.has(l.id)).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         </label>
-        <button type="button" className="stats-filter" aria-haspopup="dialog" onClick={() => setDialog("opponent")}>
+        <button type="button" className="stats-filter" aria-haspopup="dialog" data-filtered={!!opponent || undefined}
+          onClick={() => setDialog("opponent")}>
           {opponent ? <TeamLogo club={opponent}/> : <UsersRound size={16} aria-hidden="true"/>}
           <span>{opponent?.name ?? "全部对手"}</span><ChevronDown size={15} aria-hidden="true"/>
         </button>
-        <button type="button" className="stats-filter" aria-haspopup="dialog" title={period} data-period={!!hasDates}
-          onClick={() => setDialog("period")}>
+        <button type="button" className="stats-filter period-choice" aria-haspopup="dialog" title={period}
+          data-filtered={!!hasDates || undefined} onClick={() => setDialog("period")}>
           <CalendarDays size={15} aria-hidden="true"/><span>{period}</span><ChevronDown size={15} aria-hidden="true"/>
         </button>
         <button type="button" className="text-button" disabled={!filtered} onClick={reset}>
@@ -188,7 +196,7 @@ export function TeamHistory({ active, index, heroes, initialTeam }: Directory & 
       <p>历史数据仅供复盘，模拟 BP 的战队选择不会将比赛结果发送给模型。</p>
     </Sheet>}
   </div>;
-}
+});
 
 function RecordStat({ title, score, side, unit }: {
   title: string; score: Summary["series"]; side?: string; unit: string;
@@ -216,18 +224,6 @@ function SummaryStats({ stats }: { stats: Summary }) {
       <dd>{wins} 胜 {stats.recent.length - wins} 负<span>左侧为最近一场</span></dd>
     </div>
   </dl>;
-}
-
-function Pager({ total, page, size, label, change }: {
-  total: number; page: number; size: number; label: string; change: (n: number) => void;
-}) {
-  const pages = Math.ceil(total / size);
-  if (pages <= 1) return null;
-  return <div className="pagination" role="group" aria-label={label + "分页"}><div>
-    <button type="button" aria-label={label + "上一页"} disabled={!page} onClick={() => change(page - 1)}><ChevronLeft size={15}/></button>
-    <span className="pagination-current" aria-live="polite">{page + 1} / {pages}</span>
-    <button type="button" aria-label={label + "下一页"} disabled={page + 1 >= pages} onClick={() => change(page + 1)}><ChevronRight size={15}/></button>
-  </div></div>;
 }
 
 function TeamHero({ id, index, heroes }: Directory & { id: string }) {
@@ -265,7 +261,7 @@ function HeroStats({ stats, ...directory }: Directory & { stats: Summary }) {
       </ol>
       <footer>
         <span>{bans ? `${stats.knownBans} 局有禁用记录` : `共 ${items.length} 名英雄`}</span>
-        <Pager total={items.length} size={size} page={page} label="英雄统计" change={setPage}/>
+        <Pagination label="英雄统计" page={page} pages={Math.ceil(items.length / size)} onChange={setPage}/>
       </footer>
     </> : <p className="stats-empty">{bans ? "这些小局没有可核对的禁用记录。" : "暂无可统计的阵容。"}</p>}
   </section>;

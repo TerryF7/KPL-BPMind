@@ -33,6 +33,10 @@
 }
 .team-filters .branded-select { cursor: pointer; padding-inline-start: 39px; text-overflow: ellipsis; }
 .team-filters .branded-select:hover, .stats-filter:hover { background: var(--pearl); border-color: var(--primary-border); }
+.league-choice[data-filtered] .branded-select, .stats-filter[data-filtered] {
+  color: var(--primary-text); border-color: var(--primary-border); background: var(--primary-tint);
+}
+.league-choice[data-filtered] > svg, .stats-filter[data-filtered] > svg { color: var(--primary-text); }
 .stats-filter > svg { flex: none; color: var(--muted); }
 .stats-filter > svg:last-child { margin-left: auto; }
 .stats-filter span, .match-league, .match-league small, .match-opponent span {
@@ -75,7 +79,8 @@
 }
 .stats-layout .panel { overflow: clip; }
 .stats-layout footer, .stat-columns, .match-caption, .match-sheet footer { color: var(--muted); font-size: 12px; }
-.stats-layout footer { min-height: 55px; padding: 8px var(--panel-inset); }
+.stats-layout footer { min-height: 55px; padding: 8px var(--panel-inset); flex-wrap: wrap; }
+.stats-layout .pagination { margin-inline-start: auto; }
 .stat-columns { min-height: 35px; background: var(--pearl); }
 .history-row, .hero-stat-row {
   padding-inline: var(--panel-inset); display: grid; gap: 10px; align-items: center;
@@ -187,6 +192,9 @@ li.hero-stat-row { font-size: 13px; min-height: var(--stats-row); }
   .form-strip { height: auto; }
   .hero-frequency i { max-width: 130px; }
 }
+@media (min-width: 741px) and (max-width: 1024px) {
+  .team-filters:has(.period-choice[data-filtered]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 740px) {
   .team-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .record-stats > div { padding-inline: 8px; }
@@ -205,7 +213,7 @@ li.hero-stat-row { font-size: 13px; min-height: var(--stats-row); }
   .team-filters { margin-block: 12px; }
   .team-filters .branded-select, .stats-filter { font-size: 13px; padding-inline: 10px; gap: 5px; }
   .team-filters .league-choice { grid-column: 1 / -1; }
-  .team-filters:has([data-period=true]) .stats-filter { grid-column: 1/-1; }
+  .team-filters:has(.period-choice[data-filtered]) .stats-filter { grid-column: 1/-1; }
   .team-filters .branded-select { padding-inline-start: 34px; }
   .league-choice > svg { left: 11px; }
   .team-filters .text-button { grid-column: 1/-1; display: none; min-height: 28px; justify-self: end; }
@@ -257,7 +265,23 @@ li.hero-stat-row { font-size: 13px; min-height: var(--stats-row); }
   .record-stats .record-stat dd:last-child { flex-direction: column; align-items: flex-start; }
   .record-stat dd:last-child span + span::before { content: none; }
 }
+@media (max-width: 340px) {
+  .stats-filter > svg:first-child, .stats-filter .club-logo { display: none; }
+  .stats-layout .panel-heading { gap: 4px; }
+  .stats-layout h2 { gap: 5px; font-size: 15px; }
+  .stats-layout h2 svg { display: none; }
+  .stats-layout .text-button { padding-inline: 2px; }
+  .stats-layout footer { gap: 4px; }
+  .stats-layout footer > span { flex: 1; min-width: 0; text-wrap: balance; line-height: 1.4; }
+  .stat-switch button { padding-inline: 10px; }
+}
 @media (any-pointer: coarse) {
   .team-filters .branded-select, .stats-filter, .game-tabs button, .date-fields input { min-height: 44px; }
   .stat-switch button { min-height: 36px; }
+}
+@media (prefers-contrast: more) {
+  .league-choice[data-filtered] .branded-select, .stats-filter[data-filtered] { border-color: var(--ink); }
+}
+@media (forced-colors: active) {
+  .league-choice[data-filtered] .branded-select, .stats-filter[data-filtered] { border-color: Highlight; }
 }

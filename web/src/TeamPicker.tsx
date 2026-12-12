@@ -18,11 +18,14 @@ export function TeamLogo({ club, fallback }: { club?: Club; fallback?: ReactNode
     decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(url)}/>;
 }
 
-export function useTeamFile<T>(key: string | null) {
+export function useTeamFile<T>(key: string, active: boolean) {
   const [result, setResult] = useState<{ key: string; data?: T }>();
   const [attempt, setAttempt] = useState(0);
+  // Retain only the last result so returning to a tab can reuse it without mixing clubs.
+  const current = result?.key === key ? result : undefined;
+  const loaded = current?.data !== undefined;
   useEffect(() => {
-    if (!key) return;
+    if (!active || loaded) return;
     const controller = new AbortController();
     fetch(`${import.meta.env.BASE_URL}team-data/${key}.json`, { signal: controller.signal, cache: "no-cache" })
       .then(async response => {
@@ -33,9 +36,8 @@ export function useTeamFile<T>(key: string | null) {
         if (!controller.signal.aborted) setResult({ key });
       });
     return () => controller.abort();
-  }, [key, attempt]);
-  const current = result?.key === key ? result : undefined;
-  return { data: current?.data, failed: !!current && !current.data,
+  }, [key, active, loaded, attempt]);
+  return { data: current?.data, failed: !!current && !loaded,
     retry: () => { setResult(undefined); setAttempt(n => n + 1); } };
 }
 
