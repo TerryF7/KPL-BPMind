@@ -57,13 +57,22 @@ def test_only_local_host_and_browser_origin(client, question):
     assert client.get("/api/ai/status", headers={"origin": "http://localhost:5173"}).status_code == 200
 
 
-def provider_response(payload, output, round_number=1):
+def provider_response(payload, output, round_number=1, *, status="completed"):
     return httpx.Response(200, json={
-        "id": f"resp_{round_number}", "object": "response", "created_at": 0, "status": "completed",
+        "id": f"resp_{round_number}", "object": "response", "created_at": 0, "status": status,
         "model": payload["model"], "output": output, "parallel_tool_calls": False,
         "tool_choice": payload.get("tool_choice", "auto"), "tools": payload.get("tools", []),
         "text": payload.get("text", {"format": {"type": "text"}}),
     })
+
+
+def assert_conversation(payload, question):
+    snapshot, *conversation = [item for item in payload["input"] if item.get("role") in ("user", "assistant")]
+    assert snapshot["role"] == "user" and json.loads(snapshot["content"]) == question["context"]
+    for item, original in zip(conversation, question["messages"], strict=True):
+        content = item["content"]
+        value = content if isinstance(content, str) else "".join(block["text"] for block in content)
+        assert (item["role"], value) == (original["role"], original["content"])
 
 
 @pytest.mark.parametrize("upstream_status", [200, 429])
@@ -79,13 +88,7 @@ def test_model_transport_and_errors(client, question, monkeypatch, upstream_stat
         body = json.loads(request.content)
         assert body["model"] == "offline-model"
         assert body["store"] is False
-        conversation = [item for item in body["input"] if item.get("role") in ("user", "assistant")]
-        assert json.loads(conversation[0]["content"]) == question["context"]
-        assert [item["role"] for item in conversation[1:]] == ["user", "assistant", "user"]
-        for item, original in zip(conversation[1:], question["messages"], strict=True):
-            content = item["content"]
-            text = content if isinstance(content, str) else "".join(block["text"] for block in content)
-            assert text == original["content"]
+        assert_conversation(body, question)
         if upstream_status != 200:
             return httpx.Response(upstream_status, json={"error": {"message": "private-upstream-details"}})
         return provider_response(body, [assistant_message("蓝方可禁合成英雄。")])
@@ -102,7 +105,7 @@ def test_model_transport_and_errors(client, question, monkeypatch, upstream_stat
         assert "private-upstream-details" not in response.text
 
 
-def sdk_scenario(monkeypatch, responder):
+def sdk_scenario(monkeypatch, responder, *, status="completed"):
     model_store.save(coach.ModelConnection("openai", "offline-model", "offline-test-only"))
     captured = []
 
@@ -110,7 +113,7 @@ def sdk_scenario(monkeypatch, responder):
         payload = json.loads(request.content)
         captured.append(payload)
         items = responder(len(captured), payload)
-        return provider_response(payload, items, len(captured))
+        return provider_response(payload, items, len(captured), status=status)
 
     monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
@@ -219,6 +222,32 @@ def test_invalid_confirmation_stops_after_two_model_calls(client, question, monk
     assert result.status_code == 502 and "evidence" not in result.json()
     assert "synthetic private refusal" not in result.text
     assert len(captured) == 2
+
+
+@pytest.mark.parametrize(("status", "text", "expected"), [
+    ("completed", "  先看对方的摇摆位。  ", 200),
+    ("completed", "   ", 502),
+    ("incomplete", "未完成的合成建议", 502),
+])
+def test_direct_reply_preserves_context_without_building_agent(client, question, monkeypatch, status, text, expected):
+    def unexpected(*args, **kwargs):
+        raise AssertionError("未开放工具的问答不应构建 Agent")
+
+    monkeypatch.setattr("bpmind.bp_agent._load_tool_runner", unexpected)
+    question["messages"] += [
+        {"role": "assistant", "content": "蓝方可以禁合成英雄。"},
+        {"role": "user", "content": "请给本手禁用建议。"},
+    ]
+    captured = sdk_scenario(monkeypatch, lambda *_: [assistant_message(text)], status=status)
+    response = client.post("/api/ai/chat", json=question)
+    payload, = captured
+    assert not payload.get("tools") and payload["store"] is False
+    assert_conversation(payload, question)
+    assert response.status_code == expected
+    if expected == 200:
+        assert response.json() == {"reply": text.strip()}
+    else:
+        assert "reply" not in response.json() and "evidence" not in response.json()
 
 
 def test_unrequested_tool_call_is_rejected_before_execution(client, question, monkeypatch):

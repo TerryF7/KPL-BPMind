@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from importlib import import_module
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -88,6 +90,17 @@ class ModelConnection:
         )
 
 
+async def prepare_model() -> None:
+    """在工作线程导入模型依赖，客户端仍归本次请求所有。"""
+    def load() -> None:
+        import_module("langchain_openai")
+        # SDK 在首次访问 client.chat 和 client.responses 时才加载这两组资源。
+        import_module("openai.resources.chat")
+        import_module("openai.resources.responses")
+
+    await asyncio.to_thread(load)
+
+
 @asynccontextmanager
 async def model_session(connection: ModelConnection, *, max_tokens: int) -> AsyncIterator[ChatOpenAI]:
     """每次请求独享客户端，正常结束、异常或取消时均释放。"""
@@ -99,6 +112,7 @@ async def model_session(connection: ModelConnection, *, max_tokens: int) -> Asyn
 
 
 async def probe_connection(connection: ModelConnection) -> None:
+    await asyncio.to_thread(import_module, "openai")
     from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError
 
     try:

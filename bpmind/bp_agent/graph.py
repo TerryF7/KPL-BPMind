@@ -1,0 +1,43 @@
+"""按当前授权构建单次查询图，核对工具证据及结构化引用。"""
+
+from langchain.agents import AgentState, create_agent
+from langchain.agents.structured_output import StructuredOutputError
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import ToolMessage
+from langgraph.errors import GraphRecursionError
+
+from ..contracts import CandidateEvidence, ChatAnswer, Context
+from ..routing import TurnPolicy
+from ..tools.legal_heroes import Citation, verified_answer
+from .bindings import BPTurn, CANDIDATES
+from .middleware import restrict_to_bp_turn
+from .replies import text_answer
+
+
+def _answer(turn: BPTurn, state: AgentState[Citation]) -> ChatAnswer:
+    evidence_message, latest = state["messages"][-2:]
+    if isinstance(evidence_message, ToolMessage) and evidence_message.name == CANDIDATES.tool.name:
+        evidence = evidence_message.artifact
+        citation = state.get("structured_response")
+        if (evidence_message.status != "success"
+                or not isinstance(evidence, CandidateEvidence) or evidence.callId != evidence_message.tool_call_id
+                or not isinstance(citation, Citation)):
+            raise ValueError("缺少本次工具证据或模型引用。")
+        return verified_answer(turn.position, evidence, citation)
+    if turn.policy.candidates == "required" or state.get("structured_response") is not None:
+        raise ValueError("缺少候选工具证据。")
+    return text_answer(latest)
+
+
+async def run_with_tools(model: BaseChatModel, position: Context, policy: TurnPolicy,
+                         instructions: str, messages: list[tuple[str, str]]) -> ChatAnswer:
+    turn = BPTurn(position, policy)
+    agent = create_agent(
+        model=model, tools=[spec.tool for spec in turn.tools], context_schema=BPTurn,
+        system_prompt=instructions, middleware=[restrict_to_bp_turn], name="bpmind_bp",
+    )
+    try:
+        state = await agent.ainvoke({"messages": messages}, context=turn, config={"recursion_limit": 4})
+    except (StructuredOutputError, GraphRecursionError) as error:
+        raise ValueError("本次工具查询未通过校验。") from error
+    return _answer(turn, state)

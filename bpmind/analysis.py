@@ -5,7 +5,7 @@ from typing import Annotated, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from .connection import CoachError, ModelConnection, model_session
+from .connection import CoachError, ModelConnection, model_session, prepare_model
 from .contracts import Context, FinishedPosition, HeroId, WireModel
 from .prompts import DRAFT_GUIDANCE, RELATION_GUIDANCE, model_snapshot
 
@@ -71,6 +71,7 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection) -> BPAn
     if not (recommend or estimate):
         return BPAnalysis(recommendations=[], winEstimate=None)
 
+    await prepare_model()
     from langchain_core.messages import HumanMessage, SystemMessage
     from openai import APIError, APITimeoutError
 

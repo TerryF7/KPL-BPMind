@@ -1,14 +1,16 @@
 """合成 BP 局面覆盖本地分路核对、连选推演及 HTTP / CLI 隔离。"""
 
+import asyncio
 import json
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from bpmind import connection, model_store
+from bpmind import analysis, coach, connection, model_store
 from bpmind.__main__ import main
 from bpmind.api import app
 from bpmind.contracts import Context
@@ -180,3 +182,42 @@ assert {"openai", "langchain", "langgraph", "langchain_openai", "bpmind.bp_agent
         check=True, stdout=subprocess.PIPE, text=True,
     )
     assert "2 名英雄可补齐五路" in json.loads(result.stdout)["reply"]
+
+
+@pytest.mark.parametrize("operation", ["chat", "analysis", "probe"])
+def test_local_check_can_finish_while_model_dependencies_load(monkeypatch, operation):
+    # 暂停工作线程中的导入，验证同一事件循环能完成本地请求，且取消时尚未创建客户端。
+    config = connection.ModelConnection("openai", "synthetic", "offline-only")
+    ctx = Context.model_validate(position(20))
+    monkeypatch.setattr(connection.ModelConnection, "client", lambda self: pytest.fail("不能访问服务商"))
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        started, resume = asyncio.Event(), threading.Event()
+
+        def pause_import(*args):
+            loop.call_soon_threadsafe(started.set)
+            assert resume.wait(timeout=5), "模块导入阻塞了事件循环"
+
+        monkeypatch.setattr(connection, "import_module", pause_import)
+        if operation == "chat":
+            request = coach.ChatRequest(context=ctx, messages=[{"role": "user", "content": "请给本手建议"}])
+            call = coach.answer(request, config)
+        elif operation == "analysis":
+            request = analysis.AnalysisRequest(context=ctx, recommendations=True, winEstimate=False)
+            call = analysis.analyze(request, config)
+        else:
+            call = connection.probe_connection(config)
+        pending = asyncio.create_task(call)
+        try:
+            await asyncio.wait_for(started.wait(), timeout=5)
+            reply = await coach.consult(LaneCheck(context=ctx, check="fit"), lambda: pytest.fail("无需连接"))
+            assert "2 名英雄可补齐五路" in reply.reply
+            assert not pending.done()
+        finally:
+            pending.cancel()
+            resume.set()
+            with pytest.raises(asyncio.CancelledError):
+                await pending
+
+    asyncio.run(run())

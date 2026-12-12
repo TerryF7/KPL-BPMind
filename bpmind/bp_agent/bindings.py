@@ -28,10 +28,7 @@ class BPTurn:
 
     @property
     def tools(self) -> tuple[ToolSpec, ...]:
-        allowed: tuple[ToolSpec, ...] = () if self.policy.candidates == "none" else (CANDIDATES,)
-        if self.policy.history != "none":
-            allowed += (HISTORY[self.policy.history],)
-        return allowed
+        return tuple(TOOLS[query] for query in self.policy.queries)
 
     def require_tool(self, name: str | None) -> ToolSpec:
         for spec in self.tools:
@@ -82,7 +79,8 @@ def get_hero_lane_stats(hero: str, league: str | None, start: str | None, end: s
 
 # 模型参数不包含运行时注入的局面和调用编号，执行前须用严格的业务模型核对。
 CANDIDATES = ToolSpec(list_legal_heroes, Lookup, CITATION_GUIDANCE, Citation)
-HISTORY = {
+TOOLS = {
+    "candidates": CANDIDATES,
     "lanes": ToolSpec(get_hero_lane_stats, HeroLaneLookup, LANE_REPLY),
     "relations": ToolSpec(get_bp_relations, RelationLookup, RELATION_REPLY),
 }

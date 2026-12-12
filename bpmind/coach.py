@@ -3,7 +3,9 @@
 import asyncio
 from collections.abc import Callable
 
-from .connection import PROVIDER_URLS, CoachError, ModelConnection, model_session, normalize_base_url, probe_connection
+from .connection import (
+    PROVIDER_URLS, CoachError, ModelConnection, model_session, normalize_base_url, prepare_model, probe_connection,
+)
 from .contracts import Action, BPReference, ChatAnswer, ChatRequest, Context, Hero, HeroId, WireModel
 from .local import LaneCheck, local_report
 from .routing import local_query
@@ -26,10 +28,8 @@ async def consult(request: ChatRequest | LaneCheck, connect: Callable[[], ModelC
 
 
 async def answer(request: ChatRequest, connection: ModelConnection) -> ChatAnswer:
-    # 分路核对和 CLI 帮助不需要加载模型 SDK 或编译 Agent。
-    from langchain.agents.structured_output import StructuredOutputError
+    await prepare_model()
     from langchain_core.exceptions import ModelRefusalError
-    from langgraph.errors import GraphRecursionError
     from openai import APIError, APITimeoutError
 
     from .bp_agent import run_bp_agent
@@ -41,5 +41,5 @@ async def answer(request: ChatRequest, connection: ModelConnection) -> ChatAnswe
         raise CoachError(504, "模型回复超时，请稍后重试。") from error
     except APIError as error:
         raise CoachError(502, "调用模型失败，请检查本地配置、网络及账户额度。") from error
-    except (ValueError, StructuredOutputError, ModelRefusalError, GraphRecursionError) as error:
+    except (ValueError, ModelRefusalError) as error:
         raise CoachError(502, "本次回答或候选证据未通过校验，请重试。") from error

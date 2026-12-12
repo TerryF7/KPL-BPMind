@@ -15,6 +15,12 @@ class TurnPolicy:
     requested_lanes: tuple[str, ...]
     history: Literal["lanes", "relations", "none"]
 
+    @property
+    def queries(self) -> tuple[str, ...]:
+        """按展示顺序列出本手授权的查询，空集合直接回答。"""
+        allowed = () if self.candidates == "none" else ("candidates",)
+        return allowed if self.history == "none" else (*allowed, self.history)
+
 
 _LIST_WORD = re.compile(
     r"本手|这(?:一)?手|当前|现在|轮到|蓝方|红方|[AB]队|第\d+[手局]|请|列出|所有|全部|"
