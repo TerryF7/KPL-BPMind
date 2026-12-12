@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-from typing import get_args
 
-from .contracts import Action, Context, FinishedPosition, Lane
+from .contracts import Context, FinishedPosition
+from .lanes import lane_gaps
 from .routing import TurnPolicy
 from .tools.bp_relations import current_relations
 
@@ -81,23 +81,6 @@ def chat_instructions(policy: TurnPolicy, *, has_evidence: bool) -> str:
     return instructions
 
 
-def _lane_gaps(picks: list[Action]) -> list[tuple[str, ...]] | str:
-    """保留所有可行的空位组合，合并留下相同空位的不同排法。"""
-    lanes = get_args(Lane)
-    gaps = {lanes}
-    for pick in picks:
-        options = set(pick.lanes or ()).intersection(lanes)
-        if not options:
-            return "分路资料不足"
-        gaps = {
-            tuple(other for other in remaining if other != lane)
-            for remaining in gaps for lane in remaining if lane in options
-        }
-    if not gaps:
-        return "图鉴分路冲突"
-    return "五路齐全" if gaps == {()} else sorted(gaps)
-
-
 async def model_snapshot(position: Context | FinishedPosition, *, include_candidates: bool = True,
                          include_relations: bool = True) -> dict:
     exclude = {"bp_reference"}
@@ -110,7 +93,7 @@ async def model_snapshot(position: Context | FinishedPosition, *, include_candid
     for side in ("blue", "red"):
         picks = [action for action in position.history if action.side == side and action.kind == "pick"]
         if picks:
-            gaps[side] = _lane_gaps(picks)
+            gaps[side] = lane_gaps(picks)
     if gaps:
         snapshot["laneGaps"] = gaps
         if include_candidates and include_relations and isinstance(position, Context) and position.bp_reference:

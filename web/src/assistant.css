@@ -117,6 +117,32 @@
 .ai-evidence li small { display: inline; margin: 0; color: var(--muted); }
 .ai-evidence code { overflow-wrap: anywhere; font-family: var(--mono); }
 
+.bp-chat.local-chat { block-size: auto; max-block-size: 22rem; }
+.ai-chat-controls, .ai-local-actions { display: flex; align-items: center; gap: 8px; }
+.ai-chat-controls { flex-wrap: wrap; gap: 10px 12px; }
+.ai-local-actions { min-width: 0; flex-wrap: wrap; }
+.ai-local-actions select {
+  min-height: 34px; max-width: 10rem; padding: 4px 8px;
+  background: var(--pearl); border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md); color: var(--ink); font-size: 13px;
+}
+@media (any-pointer: coarse) {
+  .ai-local-actions select { min-height: 44px; }
+}
+.ai-chat-controls .ai-compose { flex: 1 1 260px; min-width: 0; }
+@media (max-width: 680px) {
+  .bp-chat.local-chat { max-block-size: 19rem; }
+  .ai-local-actions { width: 100%; gap: 6px; }
+  .ai-local-actions select { flex: 1; min-width: 0; }
+  .ai-local-actions .quiet { padding-inline: 10px; }
+}
+@media (max-width: 360px) {
+  .bp-chat .panel-heading { gap: 6px; }
+  .bp-chat .ai-meta-pill { padding-inline: 6px; font-size: 11px; }
+  .ai-local-actions .quiet { padding-inline: 6px; }
+  .ai-local-actions select { padding-inline: 3px; font-size: 12px; }
+}
+
 .ai-compose {
   display: flex; gap: 8px; align-items: center;
   padding: 4px 5px 4px 16px;

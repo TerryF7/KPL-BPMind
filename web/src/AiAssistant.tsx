@@ -6,7 +6,7 @@ import "./assistant.css";
 
 const features = [
   { key: "recommendations", icon: ListChecks, description: "每手高亮 3–5 个可用英雄，点选查看理由。" },
-  { key: "chat", icon: MessagesSquare, description: "在模拟台提问，按提问时的局面获得建议。" },
+  { key: "chat", icon: MessagesSquare, description: "本地核对双方分路和本手补位。连接模型后还可自由提问。" },
   { key: "winEstimate", icon: ChartColumn, description: "根据已选阵容估算双方胜率，随禁选进度更新。" },
 ] satisfies { key: Feature; icon: LucideIcon; description: string }[];
 
@@ -20,7 +20,7 @@ export function AiAssistant({ settings, active, analysisError, chatError, onRetr
         {!localAssistant && <span className="ai-meta-pill">仅本地版可用</span>}
       </header>
       <div className="ai-panel-body ai-preferences">
-        {!localAssistant && <p className="ai-notice">在线版支持 BP 模拟和英雄图鉴。如需使用以下 AI 功能，请在本地运行 BPMind 并连接模型。</p>}
+        {!localAssistant && <p className="ai-notice">在线版支持 BP 模拟、战队数据和英雄图鉴。请在本地运行 BPMind 使用咨询和分析。分路核对无需模型。</p>}
         <div className="ai-master-switch">
           <SettingsSwitch label="AI 辅助" checked={localAssistant && settings.enabled} disabled={!localAssistant} onChange={settings.toggleEnabled}/>
         </div>

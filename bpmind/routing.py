@@ -70,3 +70,13 @@ def plan_turn(position: Context, question: str) -> TurnPolicy:
     if (history and asks_lanes) or (reference is None and candidates == "auto"):
         return TurnPolicy(candidates, lanes, "lanes")
     return TurnPolicy(candidates, lanes, "none")
+
+
+def local_query(question: str) -> Literal["lineups", "fit"] | None:
+    """只匹配独立的分路核对问题，带战术条件的追问留给模型。"""
+    text = re.sub(r"\s+", "", question).rstrip("。？?")
+    if re.fullmatch(r"双方(?:各自|分别)?(?:还)?缺(?:哪些|什么)(?:分路|位置)|双方分路", text):
+        return "lineups"
+    if re.fullmatch(r"本手(?:谁|哪些英雄)(?:可以|能)补位|本手补位", text):
+        return "fit"
+    return None

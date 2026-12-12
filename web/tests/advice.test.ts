@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adviceContext, readAssistantReply } from "../src/advice.ts";
+import { adviceContext, askAssistant, canPair, readAssistantReply } from "../src/advice.ts";
 import type { Catalog } from "../src/catalog.ts";
 import { finishGame, newSeries, recordHero, type Series } from "../src/series.ts";
 
@@ -78,4 +78,41 @@ test("lookup evidence uses complete lane data for the requested position, while 
   }
   const next = adviceContext(recordHero(newSeries(), catalog.heroes[1]), catalog)!;
   assert.throws(() => readAssistantReply(answer, next), /局面不一致/);
+});
+
+test("local partner checks are available only on the first turn of a consecutive pick", () => {
+  const pool: Catalog = { ...catalog, heroes: Array.from({ length: 22 }, (_, i) => ({
+    id: String(i + 100), name: `样例${i}`, roles: [], lanes: ["中路"], avatar: "",
+  })) };
+  let series = newSeries();
+  const pairs: number[] = [];
+  for (const hero of pool.heroes.slice(0, 20)) {
+    const context = adviceContext(series, pool)!;
+    if (canPair(context)) pairs.push(context.turn);
+    series = recordHero(series, hero);
+  }
+  assert.deepEqual(pairs, [6, 8, 18]);
+  assert.equal(adviceContext(series, pool), null);
+});
+
+test("local checks send only the snapshot and check, while chat keeps the connection header", async t => {
+  const context = adviceContext(newSeries(), catalog)!;
+  const responses: { headers: Headers; payload: unknown }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(url, "/api/ai/chat");
+    responses.push({ headers: new Headers(options.headers), payload: JSON.parse(options.body as string) });
+    return Response.json({ reply: "合成回答" });
+  });
+  const signal = new AbortController().signal;
+  const messages = [{ role: "user" as const, content: "合成追问" }];
+  const connection = { id: "saved", provider: "openai" as const, model: "offline", baseUrl: "https://example.com" };
+  await askAssistant(context, { check: "lineups" }, signal);
+  await askAssistant(context, { check: "fit", heroId: "101" }, signal);
+  await askAssistant(context, { messages, connection }, signal);
+  const snapshot = JSON.parse(JSON.stringify(context));
+  assert.deepEqual(responses.map(item => item.payload), [
+    { context: snapshot, check: "lineups" }, { context: snapshot, check: "fit", heroId: "101" },
+    { context: snapshot, messages },
+  ]);
+  assert.deepEqual(responses.map(item => item.headers.get("X-BPMind-Connection")), [null, null, "saved"]);
 });

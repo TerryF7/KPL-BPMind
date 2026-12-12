@@ -1,6 +1,6 @@
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import { snapshotDate, type Catalog } from "./catalog.ts";
-import { phaseNames } from "./bpRules.ts";
+import { consecutiveTurnsAt, phaseNames, turns } from "./bpRules.ts";
 import { currentTurns, isPeak, teamOnSide, unavailableReason, type Series } from "./series.ts";
 
 export function confirmedHistory(series: Series, catalog: Catalog) {
@@ -34,6 +34,12 @@ export function adviceContext(series: Series, catalog: Catalog | null) {
 }
 
 export type AdviceContext = NonNullable<ReturnType<typeof adviceContext>>;
+export type LaneCheck = { check: "lineups" } | { check: "fit"; heroId?: string };
+
+export function canPair(context: AdviceContext) {
+  return context.kind === "pick" && consecutiveTurnsAt(turns, context.turn - 1) === 2;
+}
+
 type Message = { role: "user" | "assistant"; content: string };
 
 export type LookupEvidence = {
@@ -74,17 +80,21 @@ export function readAssistantReply(body: unknown, context: AdviceContext): Assis
   return { reply, evidence: { callId, lane, heroes, unknownLaneCount } };
 }
 
-export async function askAssistant(context: AdviceContext, messages: Message[], signal: AbortSignal, connection?: ModelConnection | null): Promise<AssistantReply> {
+export type Question = LaneCheck | { messages: Message[]; connection: ModelConnection };
+
+export async function askAssistant(context: AdviceContext, question: Question, signal: AbortSignal): Promise<AssistantReply> {
+  const connection = "messages" in question ? question.connection : null;
+  const body = "messages" in question ? { context, messages: question.messages } : { context, ...question };
   const response = await fetch("/api/ai/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...connectionHeaders(connection) },
     cache: "no-store", redirect: "error",
-    body: JSON.stringify({ context, messages }),
+    body: JSON.stringify(body),
     signal,
   });
-  const body = await response.json().catch(() => null);
+  const result = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(typeof body?.detail === "string" ? body.detail : "本地 AI 服务未能返回回复，请重试。");
+    throw new Error(typeof result?.detail === "string" ? result.detail : "本地 AI 服务未能返回回复，请重试。");
   }
-  return readAssistantReply(body, context);
+  return readAssistantReply(result, context);
 }

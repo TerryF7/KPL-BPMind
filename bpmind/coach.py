@@ -1,6 +1,8 @@
 """本地 HTTP 服务和命令行共用的模型连接、错误处理与问答入口。"""
 
+import asyncio
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -13,11 +15,13 @@ from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError
 
 from .bp_agent import run_bp_agent
 from .contracts import Action, BPReference, ChatAnswer, ChatRequest, Context, Hero, HeroId, WireModel
+from .local import LaneCheck, local_report
+from .routing import local_query
 
 # 保留使用旧入口构造局面的脚本，项目内部直接依赖 contracts。
 __all__ = [
     "Action", "BPReference", "ChatAnswer", "ChatRequest", "Context", "Hero", "HeroId", "WireModel",
-    "CoachError", "ModelConnection", "PROVIDER_URLS", "answer", "normalize_base_url", "probe_connection",
+    "CoachError", "ModelConnection", "PROVIDER_URLS", "answer", "consult", "normalize_base_url", "probe_connection",
 ]
 
 
@@ -115,6 +119,16 @@ async def probe_connection(connection: ModelConnection) -> None:
         raise CoachError(502, messages.get(error.status_code, "服务商暂时无法完成测试，请稍后重试。")) from error
     except APIError as error:
         raise CoachError(502, "服务商返回了无法识别的响应。") from error
+
+
+async def consult(request: ChatRequest | LaneCheck, connect: Callable[[], ModelConnection]) -> ChatAnswer:
+    """网页和 CLI 共享路由，只有自由问答才读取连接。"""
+    if isinstance(request, ChatRequest):
+        query = local_query(request.messages[-1].content)
+        if query is None:
+            return await answer(request, connect())
+        request = LaneCheck(context=request.context, check=query)
+    return ChatAnswer(reply=await asyncio.to_thread(local_report, request))
 
 
 async def answer(request: ChatRequest, connection: ModelConnection) -> ChatAnswer:

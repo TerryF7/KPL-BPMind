@@ -262,7 +262,8 @@ function App() {
   const assistant = useAssistantSettings(tab);
   const bpVisible = tab === "bp" && !winner;
   const aiEnabled = localAssistant && assistant.enabled;
-  const bpAI = aiEnabled && bpVisible && !historyOpen && !peak && assistant.connectionReady;
+  const publicDraft = aiEnabled && bpVisible && !historyOpen && !peak;
+  const bpAI = publicDraft && assistant.connectionReady;
   const analysis = useBPAnalysis({
     series, catalog, session: seriesSession, connection: assistant.connection,
     active: bpAI && assistant.visible,
@@ -271,7 +272,7 @@ function App() {
   });
   const chatKey = `${seriesSession}-${series.peakOnly ? "practice" : "regular"}-${series.games.length}-${assistant.connection?.id ?? ""}`;
   const chatError = aiEnabled && assistant.features.chat && chatFailure?.key === chatKey ? chatFailure.message : "";
-  const chatEnabled = bpAI && assistant.features.chat && !chatError;
+  const chatEnabled = publicDraft && assistant.features.chat && !assistant.readingConnection && !assistant.statusError;
   const chatContext = useMemo(() => chatEnabled ? adviceContext(series, catalog) : null, [chatEnabled, series, catalog]);
   const chatOpen = Boolean(chatContext?.legalHeroes.length);
   const showEstimate = bpAI && (analysis.estimatePending || analysis.winEstimate !== null);
@@ -341,7 +342,7 @@ function App() {
         <div className="bp-ai-dock" hidden={!showEstimate && !chatOpen}>
           {showEstimate && <BPInsights blueTeam={series.blueTeam} estimate={analysis.winEstimate}/>}
           <div className="bp-chat-slot" hidden={!chatOpen}>
-            <BPChat key={chatKey} active={chatOpen && assistant.visible} context={chatContext} connection={assistant.connection}
+            <BPChat key={chatKey} active={chatOpen && assistant.visible} context={chatContext} connection={bpAI && !chatError ? assistant.connection : null}
               onError={message => setChatFailure({ key: chatKey, message })}/>
           </div>
         </div>

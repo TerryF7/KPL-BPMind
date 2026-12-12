@@ -9,8 +9,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import model_store
 from .analysis import AnalysisRequest, BPAnalysis, analyze
-from .coach import PROVIDER_URLS, CoachError, ModelConnection, answer, normalize_base_url, probe_connection
+from .coach import PROVIDER_URLS, CoachError, ModelConnection, consult, normalize_base_url, probe_connection
 from .contracts import ChatAnswer, ChatRequest
+from .local import LaneCheck
 
 app = FastAPI(title="BPMind 本地问答")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
@@ -86,9 +87,13 @@ async def delete_connection(request: Request):
     model_store.forget(expected)
 
 
-def saved_connection(request: Request) -> ModelConnection:
+def reject_connection_overrides(request: Request) -> None:
     if any(name in request.headers for name in ("authorization", "x-bpmind-model", "x-bpmind-provider", "x-bpmind-base-url")):
         raise HTTPException(422, "请通过模型连接面板测试并保存配置后再使用 AI。")
+
+
+def saved_connection(request: Request) -> ModelConnection:
+    reject_connection_overrides(request)
     return model_store.current(request.headers.get("x-bpmind-connection")).connection
 
 
@@ -98,5 +103,7 @@ async def bp_analysis(request: Request, payload: AnalysisRequest) -> BPAnalysis:
 
 
 @app.post("/api/ai/chat", response_model_exclude_unset=True)
-async def chat(request: Request, payload: ChatRequest) -> ChatAnswer:
-    return await answer(payload, saved_connection(request))
+async def chat(request: Request, payload: ChatRequest | LaneCheck) -> ChatAnswer:
+    reject_connection_overrides(request)
+    expected = request.headers.get("x-bpmind-connection")
+    return await consult(payload, lambda: model_store.current(expected).connection)
