@@ -1,0 +1,80 @@
+.team-file-status {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 160px; color: var(--muted); font-size: 14px;
+}
+.club-picker { width: min(448px, calc(100% - 28px)); background: var(--canvas); }
+.club-picker .dialog-body { padding: 16px 18px; }
+.club-picker .hero-search { margin-block: 12px 6px; }
+.club-picker .club-picker-hint { color: var(--muted); font-size: 12px; margin-block: 8px; }
+.club-list {
+  overflow-y: auto; overscroll-behavior: contain; max-height: min(48dvh, 396px);
+  scrollbar-width: thin; padding: 3px; scroll-padding-top: 36px;
+}
+.club-list h3 {
+  display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 6px;
+  background: var(--canvas); color: var(--muted); font-size: 12px; position: sticky; top: -3px;
+}
+.club-list h3 small { font-weight: 400; }
+.club-list button {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  min-height: 44px; border: none; border-radius: var(--radius-sm); padding: 0 12px;
+  font-weight: 500; font-size: 14px; color: var(--ink); background: transparent;
+}
+.club-list button:enabled:hover { background: var(--parchment); }
+.club-list button[aria-pressed="true"] { background: var(--primary-tint); color: var(--primary-text); font-weight: 600; }
+.club-list button:disabled { color: var(--muted); opacity: .65; cursor: default; }
+.club-list button > span, .side-card > span { display: flex; align-items: center; gap: 10px; }
+.club-logo { flex: none; width: 28px; height: 28px; object-fit: contain; }
+svg.club-logo { color: var(--muted); padding: 3px; }
+.side-card > span { justify-content: space-between; }
+.side-card .club-logo { width: 24px; height: 24px; }
+.board-emblem > * { width: 100%; height: 100%; display: block; }
+.club-list small, .club-list p { color: var(--muted); font-size: 12px; }
+.club-list p { text-align: center; padding: 16px; }
+.team-choose {
+  min-width: 0; background: none; border: 0; text-align: start; border-radius: var(--radius-sm);
+}
+.team-choose:focus-visible { outline-offset: -3px; }
+.team-choose .team-name svg { color: var(--muted); }
+.team-choose:hover strong, .team-choose:hover .team-name svg { color: var(--primary-text); }
+.board-identity .board-emblem { flex: none; }
+.board-identity .team-name { min-width: 0; align-items: center; }
+.team-choose .team-name { grid-template-columns: minmax(0, auto) 14px; column-gap: 4px; }
+.team-choose .team-name small { grid-column: 1/-1; }
+.board-identity .team-name strong {
+  display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.side-preview .side-card strong { overflow-wrap: anywhere; font-size: clamp(16px, 3vw, 21px); }
+.series-winner-options { flex-wrap: wrap; }
+.turn-side-only { display: none; }
+@media (max-width: 480px), (min-width: 681px) and (max-width: 850px) {
+  .turn-team:has(.turn-side-only) .turn-team-name { display: none; }
+  .turn-side-only { display: inline; }
+}
+@media (max-width: 680px) {
+  .board-identity.team-choose { padding-inline: 9px; }
+  .team-choose .team-name { column-gap: 2px; }
+  .board-identity .team-name strong { font-size: 16px; }
+  .board-identity .team-name .named-club { font-size: 14px; }
+  .club-picker .dialog-body { padding: 12px; }
+  .series-winner-options { width: 100%; }
+  .series-winner-options button { flex: 1 0 auto; padding-inline: 10px; }
+}
+@media (max-width: 480px) {
+  .broadcast-head:has(.named-club) .board-identity {
+    display: grid; gap: 2px 4px; grid-template-columns: 18px auto minmax(0, 1fr); padding-inline: 8px;
+  }
+  .broadcast-head:has(.named-club) .board-identity.red { grid-template-columns: minmax(0, 1fr) auto 18px; }
+  .broadcast-head:has(.named-club) .team-name { display: contents; }
+  .broadcast-head:has(.named-club) .board-emblem {
+    display: block; order: 0; grid-row: 1; grid-column: 1; width: 18px; height: 18px;
+  }
+  .broadcast-head:has(.named-club) .red .board-emblem { grid-row: 1; grid-column: 3; }
+  .broadcast-head:has(.named-club) .team-name small { grid-column: 2; grid-row: 1; }
+  .broadcast-head:has(.named-club) .team-name svg { grid-row: 1; }
+  .broadcast-head:has(.named-club) .red .team-name svg { justify-self: end; }
+  .broadcast-head:has(.named-club) .team-name strong { grid-column: 1/-1; grid-row: 2; }
+}
+@media (max-width: 372px) {
+  .board-identity .team-name .named-club { font-size: 13px; }
+}

@@ -2,18 +2,21 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "r
 import { createRoot } from "react-dom/client";
 import {
   BookOpen, Check, Settings2, Flag,
-  Grid2X2, LayoutDashboard, MessagesSquare, Monitor, RotateCcw, Swords, X,
+  Grid2X2, LayoutDashboard, MessagesSquare, Monitor, RotateCcw, Swords, UsersRound, X,
 } from "lucide-react";
 import { phaseNames, turns } from "./bpRules";
 import {
-  correctGameWinner, currentTurns, finishGame, isPeak, newPeakSeries, newSeries, peakLineupSize,
+  correctGameWinner, currentTurns, finishGame, isPeak, newPeakSeries, newSeries, otherTeam, peakLineupSize,
   recordHeroes, recordPeakLineup, restoreSeries, seriesFormats, seriesWinner,
   type BestOf, type Series, type Team,
 } from "./series";
 import { restoreSession, serializeSession } from "./simulationSession";
 import { fetchCatalog, type Hero } from "./catalog";
 import { HeroPool } from "./HeroPool";
-import { draftTurn, indexCatalog, resolveSelection, type IndexedCatalog } from "./heroPoolModel";
+import { defaultTeamNames, draftTurn, indexCatalog, resolveSelection, type IndexedCatalog } from "./heroPoolModel";
+import { SimulationTeams, TeamFileStatus, TeamPicker, useTeamFile } from "./TeamPicker";
+import { TeamHistory } from "./TeamHistory";
+import type { TeamIndex } from "./teamHistoryModel";
 import { BPBoard } from "./BPBoard";
 import { GameBadge } from "./GameBadge";
 import { PeakBoard } from "./PeakBoard";
@@ -32,11 +35,11 @@ import "./style.css";
 
 const storageKey = "bpmind:kpl-2026-01:series:v1";
 const emptyHeroes = new Map<string, Hero>();
-const pageName = { bp: "BP 模拟", heroes: "英雄图鉴", ai: "AI 辅助" };
+const pageName = { bp: "BP 模拟", heroes: "英雄图鉴", ai: "AI 辅助", teams: "战队数据" };
 
 function currentPage(): keyof typeof pageName {
   const hash = location.hash.slice(1);
-  return hash === "heroes" || hash === "ai" ? hash : "bp";
+  return hash === "heroes" || hash === "ai" || hash === "teams" ? hash : "bp";
 }
 
 function loadSession() {
@@ -75,6 +78,14 @@ function BPSettings({ series, onConfigure, onPractice, onReturn, onRules, onRest
 
 function App() {
   const [workspace, setWorkspace] = useState(loadSession);
+  const directory = useTeamFile<TeamIndex>("index");
+  const [editingTeam, setEditingTeam] = useState<Team>();
+  const { teamIds } = workspace;
+  const { clubs, names } = useMemo(() => {
+    const A = directory.data?.teams.find(t => t.id === teamIds?.A);
+    const B = directory.data?.teams.find(t => t.id === teamIds?.B);
+    return { clubs: { A, B }, names: { A: A?.name ?? defaultTeamNames.A, B: B?.name ?? defaultTeamNames.B } };
+  }, [directory.data, teamIds]);
   const series = workspace.practice?.series ?? workspace.regular;
   const [historyOpen, setHistoryOpen] = useState(false);
   const [seriesSession, setSeriesSession] = useState(0);
@@ -95,7 +106,7 @@ function App() {
   const { history } = series;
   const winner = seriesWinner(series);
   const peak = isPeak(series);
-  const turn = draftTurn(series);
+  const turn = draftTurn(series, names);
   const max = turn?.max ?? 0;
   const canUndo = history.length > 0 && !peak;
   const heroes = catalog?.byId ?? emptyHeroes;
@@ -106,7 +117,7 @@ function App() {
     if (!keepHistoryOpen) setHistoryOpen(false);
     setWorkspace(previous => previous.practice
       ? { ...previous, practice: { ...previous.practice, series: next } }
-      : { regular: next, practice: null });
+      : { ...previous, regular: next });
   }
 
   useEffect(() => {
@@ -151,6 +162,7 @@ function App() {
     if (peak || workspace.practice) return;
     setHistoryOpen(false);
     setWorkspace({
+      ...workspace,
       regular: series,
       practice: { series: newPeakSeries(series.blueTeam, series.bestOf), returnSelection: selected.map(hero => hero.id) },
     });
@@ -162,7 +174,7 @@ function App() {
     if (!workspace.practice) return;
     setHistoryOpen(false);
     setSelectedIds(workspace.practice.returnSelection);
-    setWorkspace({ regular: workspace.regular, practice: null });
+    setWorkspace({ ...workspace, practice: null });
     setPeakRevealLocked(false);
     setError("");
   }
@@ -278,7 +290,7 @@ function App() {
       {tab === "bp" && canUndo && <button type="button" className="text-button" onClick={undo}>撤销上一手</button>}
     </section>;
 
-  return <>
+  return <SimulationTeams.Provider value={{ names, clubs, choose: setEditingTeam }}>
     <a className="skip" href="#content">跳至工作区</a>
     <header className="topbar"><div className="top-inner">
       <div className="brand"><img src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width="24" height="24" /><span>BPMind</span></div>
@@ -286,6 +298,7 @@ function App() {
         {navGlide.ready && <span className={`tab-glide${navGlide.animate ? " animate" : ""}`} style={navGlide.style} aria-hidden="true" />}
         <button type="button" className={tab === "bp" ? "active" : ""} aria-current={tab === "bp" ? "page" : undefined} onClick={() => navigate("bp")}><LayoutDashboard size={14} aria-hidden="true" />{pageName.bp}</button>
         <button type="button" className={tab === "ai" ? "active" : ""} aria-current={tab === "ai" ? "page" : undefined} onClick={() => navigate("ai")}><MessagesSquare size={14} aria-hidden="true"/>{pageName.ai}</button>
+        <button type="button" className={tab === "teams" ? "active" : ""} aria-current={tab === "teams" ? "page" : undefined} onClick={() => navigate("teams")}><UsersRound size={14} aria-hidden="true"/>{pageName.teams}</button>
         <button type="button" className={tab === "heroes" ? "active" : ""} aria-current={tab === "heroes" ? "page" : undefined} onClick={() => navigate("heroes")}><Grid2X2 size={14} aria-hidden="true"/>{pageName.heroes}</button></nav>
       <GameBadge season={catalog?.season} gameVersion={catalog?.gameVersion}/>
     </div></header>
@@ -312,6 +325,19 @@ function App() {
           </SeriesControls>
         )}
         {tab === "heroes" && (catalog ? <HeroPool catalog={catalog}/> : catalogStatus)}
+        {directory.data ? <TeamHistory active={tab === "teams"} index={directory.data} heroes={heroes}
+          initialTeam={clubs.A?.id ?? clubs.B?.id} key={clubs.A?.id ?? clubs.B?.id}/> :
+          tab === "teams" && <section className="panel"><TeamFileStatus {...directory}/></section>}
+        {editingTeam && <TeamPicker title={`选择${editingTeam === series.blueTeam ? "蓝方" : "红方"}战队`}
+          status={!directory.data ? <TeamFileStatus {...directory}/> : undefined}
+          teams={directory.data?.teams ?? []} current={teamIds?.[editingTeam]} exclude={teamIds?.[otherTeam(editingTeam)] ?? ""}
+          fallback={`不选择 · 使用 ${defaultTeamNames[editingTeam]}`} onClose={() => setEditingTeam(undefined)}
+          onChoose={id => setWorkspace(previous => {
+            const ids = { ...previous.teamIds };
+            if (id) ids[editingTeam] = id;
+            else delete ids[editingTeam];
+            return { ...previous, teamIds: ids.A || ids.B ? ids : undefined };
+          })}/>}
         <div className="bp-ai-dock" hidden={!showEstimate && !chatOpen}>
           {showEstimate && <BPInsights blueTeam={series.blueTeam} estimate={analysis.winEstimate}/>}
           <div className="bp-chat-slot" hidden={!chatOpen}>
@@ -362,7 +388,7 @@ function App() {
           navigate("bp");
           reset.current?.close();
         }}>清空并开始<Check size={16} aria-hidden="true" /></button></div></div></dialog>
-  </>;
+  </SimulationTeams.Provider>;
 }
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

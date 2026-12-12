@@ -7,27 +7,32 @@ import {
 } from "./series.ts";
 
 const sideNames = { blue: "蓝方", red: "红方" };
+export const defaultTeamNames = { A: "A 队", B: "B 队" };
 
 function actionName(turn: Turn, count: number) {
   if (turn.kind === "ban") return "禁用";
   return count > 1 ? "连选" : "选人";
 }
 
-export function draftTurn(series: Series) {
+export function draftTurn(series: Series, names = defaultTeamNames) {
   const index = series.history.length;
   const schedule = currentTurns(series);
   const current = schedule[index];
   if (!current) return null;
 
   const { side, kind } = current;
-  const team = `${sideNames[side]} · ${teamOnSide(series.blueTeam, side)} 队`;
+  const key = teamOnSide(series.blueTeam, side);
+  const team = `${sideNames[side]} · ${names[key]}`;
+  const hasClub = names[key] !== defaultTeamNames[key];
   const peak = isPeak(series);
   const max = peak ? peakLineupSize : consecutiveTurnsAt(schedule, index);
   const min = peak ? max : 1;
   const range = max > 1 ? `${index + 1}–${index + max}` : String(index + 1);
   const progress = peak ? "" : `第 ${range} / ${schedule.length} 手`;
   const actionLabel = peak ? `盲选 ${max} 人` : actionName(current, max);
-  const label = [team, !peak && `第 ${range} 手`, actionLabel].filter(Boolean).join(" · ");
+  const action = peak ? actionLabel : `第 ${range} 手 · ${actionLabel}`;
+  const label = `${team} · ${action}`;
+  const compactLabel = hasClub ? `${sideNames[side]} · ${action}` : label;
   const next = schedule[index + max];
   let nextLabel = peak ? "揭晓阵容" : "登记胜方";
   if (next) {
@@ -37,7 +42,8 @@ export function draftTurn(series: Series) {
   }
   const count = min === max ? String(max) : `${min}–${max}`;
   const groupLabel = max > 1 ? `为${team}选择 ${count} 名英雄` : "选择本手英雄";
-  return { side, kind, sideLabel: sideNames[side], teamLabel: team, label, progress, actionLabel, nextLabel, groupLabel, peak, min, max };
+  return { side, kind, sideLabel: sideNames[side], teamLabel: team, hasClub, label, compactLabel, progress,
+    actionLabel, nextLabel, groupLabel, peak, min, max };
 }
 
 export type DraftTurn = NonNullable<ReturnType<typeof draftTurn>>;
@@ -95,9 +101,11 @@ export type Usage = { label: string; when: string; detail: string };
 type Entry = { hero: Hero; fields: ReturnType<typeof searchFields>; reason: string | null; usage: Usage | null };
 export type Suggestion = { rank: number; reason: string };
 
-export function poolEntries(catalog: IndexedCatalog, series: Series): Entry[] {
+export function poolEntries(catalog: IndexedCatalog, series: Series, names = defaultTeamNames): Entry[] {
   const pool = catalog.entries.filter(({ hero }) => !hero.scopeNote);
   if (isPeak(series)) return pool;
+  const current = currentTurns(series)[series.history.length];
+  const activeTeam = current && teamOnSide(series.blueTeam, current.side);
   return pool.map(item => {
     const restriction = heroRestriction(series, item.hero);
     if (!restriction) return item;
@@ -105,10 +113,11 @@ export function poolEntries(catalog: IndexedCatalog, series: Series): Entry[] {
     const side = sideNames[action.side];
     const verb = action.kind === "ban" ? "禁用" : "选用";
     const otherForm = action.heroId !== item.hero.id;
+    const previous = names[team] === defaultTeamNames[team] ? names[team] : team === activeTeam ? "己方" : "对手";
     const usage = {
-      label: otherForm ? "形态冲突" : game ? `${team} 队已选` : side + verb,
+      label: otherForm ? "形态冲突" : game ? `${previous}已选` : side + verb,
       when: game ? `第 ${game} 局` : `第 ${hand} 手`,
-      detail: `${game ? `第 ${game} 局` : "本局"}第 ${hand} 手，${side} ${team} 队${verb}${action.hero}`,
+      detail: `${game ? `第 ${game} 局` : "本局"}第 ${hand} 手，${side} ${names[team]}${verb}${action.hero}`,
     };
     return { ...item, reason: otherForm ? "形态冲突" : reason, usage };
   });

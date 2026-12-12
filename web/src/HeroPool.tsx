@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { SimulationTeams } from "./TeamPicker";
 import { ArrowRight, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Grid2X2, Route, Search, Shapes, Undo2, X } from "lucide-react";
 import type { Recommendation } from "./bpAnalysis";
 import { officialHeroSource, snapshotDate, type Hero } from "./catalog";
@@ -62,7 +63,8 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
   const pending = multiple && picked?.length ? picked : undefined;
   const recommendations = turn && draft?.recommendations?.length ? draft.recommendations : undefined;
 
-  const entries = useMemo(() => series ? poolEntries(catalog, series) : catalog.entries, [catalog, series]);
+  const { names } = useContext(SimulationTeams);
+  const entries = useMemo(() => series ? poolEntries(catalog, series, names) : catalog.entries, [catalog, series, names]);
   const { ordered, suggestions } = useMemo(() => browse
     ? { ordered: entries, suggestions: noSuggestions }
     : orderPool(entries, pending, recommendations), [browse, entries, pending, recommendations]);
@@ -95,7 +97,10 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
           <CalendarDays size={14} aria-hidden="true"/>
           {snapshotDate(catalog.sourceUpdatedAt || catalog.fetchedAt)}</span>
           : turn && <span className="pool-turn">
-            <span className="turn-team">{turn.teamLabel}</span>
+            <span className="turn-team" title={turn.teamLabel}>
+              <span className="turn-team-name">{turn.teamLabel}</span>
+              {turn.hasClub && <span className="turn-side-only">{turn.sideLabel}</span>}
+            </span>
             {turn.progress && <span className="turn-progress">{turn.progress}</span>}
             <strong>{turn.actionLabel}</strong>
             <span className="turn-next"><ArrowRight size={14} aria-hidden="true"/>{turn.nextLabel}</span>

@@ -945,8 +945,10 @@ details:not([open])::details-content { block-size: 0; }
     .hero-dialog[open] { transform: translateY(24px); }
   }
 }
-@media (max-width: 420px) {
+@media (max-width: 450px) {
   .brand span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+@media (max-width: 420px) {
   .hero-pool[data-side] .pool-count { display: none; }
 }
 @media (max-width: 510px) {
@@ -968,13 +970,22 @@ details:not([open])::details-content { block-size: 0; }
   .selection-tray-actions .primary { padding-inline: 8px; gap: 4px; }
   .pair-picks button { min-width: 0; flex: 1; border-radius: var(--radius-sm); }
 }
-@media (max-width: 340px) {
+@media (max-width: 377px) {
   .top-inner { gap: 6px; }
-  nav button { padding-inline: 8px; }
+  nav button { padding-inline: 6px; }
+}
+@media (max-width: 340px) {
+  .game-badge { display: none; }
+  nav button { padding-inline: 5px; }
   .hero-pool[data-side] h2 svg { display: none; }
   .turn-team::before { display: none; }
   .turn-team { padding-inline: 5px; }
   .pool-turn { gap: 4px; }
+}
+@media (max-width: 300px) {
+  .top-inner { justify-content: center; }
+  .brand { display: none; }
+  nav button { padding-inline: 3px; }
 }
 
 /* Optical Liquid Glass backdrop blur for dialogs and popovers */

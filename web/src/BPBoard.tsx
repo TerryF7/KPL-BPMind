@@ -1,4 +1,6 @@
-import { Ban, Clock3, Swords } from "lucide-react";
+import { useContext } from "react";
+import { Ban, ChevronDown, Clock3, Swords } from "lucide-react";
+import { SimulationTeams, TeamLogo } from "./TeamPicker";
 import type { Hero } from "./catalog";
 import { consecutiveTurnsAt, isHeroUsed, phaseNames, turns, type Action } from "./bpRules";
 import { Portrait } from "./Portrait";
@@ -18,30 +20,43 @@ const sideNames = { blue: "蓝方", red: "红方" };
 const kindNames = { ban: "禁用", pick: "选择" };
 const slotTurns = turns.map((turn, index) => ({ ...turn, index }));
 
-function TeamIdentity({ side, team }: { side: Side; team: Team }) {
-  return <div className={`board-identity ${side}`}>
-    <svg className="board-emblem" viewBox="0 0 40 44" aria-hidden="true">
-      <path fill="currentColor" d="M20 1 38 7v13c0 10-8 17-18 23C10 37 2 30 2 20V7Z"/>
-      <path fill="white" d="m9 24 7-14h6l-7 14zm8 6 8-16h6l-8 16Z"/>
-    </svg>
-    <div className="team-name"><small>{sideNames[side]}</small><strong>{team} 队</strong></div>
-  </div>;
+function TeamIdentity({ side, team, reviewing }: { side: Side; team: Team; reviewing: boolean }) {
+  const { names, clubs, choose } = useContext(SimulationTeams);
+  const name = names[team];
+  const identity = <>
+    <span className="board-emblem">
+      <TeamLogo club={clubs[team]} fallback={<svg viewBox="0 0 40 44" aria-hidden="true">
+        <path fill="currentColor" d="M20 1 38 7v13c0 10-8 17-18 23C10 37 2 30 2 20V7Z"/>
+        <path fill="white" d="m9 24 7-14h6l-7 14zm8 6 8-16h6l-8 16Z"/>
+      </svg>}/>
+    </span>
+    <span className="team-name">
+      <small>{sideNames[side]}</small>
+      <strong className={clubs[team] ? "named-club" : undefined} title={name}>{name}</strong>
+      {!reviewing && <ChevronDown size={14} aria-hidden="true"/>}
+    </span>
+  </>;
+  const className = `board-identity ${side}`;
+  return reviewing ? <div className={className}>{identity}</div>
+    : <button type="button" className={className + " team-choose"} aria-haspopup="dialog"
+        aria-label={`选择${sideNames[side]}战队，当前${name}`} onClick={() => choose(team)}>{identity}</button>;
 }
 
 export function ScoreHeader({ blueTeam: blue, score, gameNumber, reviewing }: {
   blueTeam: Team; score: Record<Team, number>; gameNumber: number; reviewing: boolean;
 }) {
   const red = otherTeam(blue);
+  const { names } = useContext(SimulationTeams);
   return <header className="broadcast-head">
-    <TeamIdentity side="blue" team={blue} />
+    <TeamIdentity side="blue" team={blue} reviewing={reviewing}/>
     <div className="board-score">
       <small className="series-game-number">第 {gameNumber} 局{reviewing && " · 回顾"}</small>
-      <span className="visually-hidden" role="status" aria-label="系列赛比分" aria-atomic="true">蓝方 {blue} 队 {score[blue]} 比 {score[red]} 红方 {red} 队</span>
+      <span className="visually-hidden" role="status" aria-label="系列赛比分" aria-atomic="true">蓝方 {names[blue]} {score[blue]} 比 {score[red]} 红方 {names[red]}</span>
       <span className="score-numbers" aria-hidden="true">
         <span className="blue">{score[blue]}</span><span className="score-colon">:</span><span className="red">{score[red]}</span>
       </span>
     </div>
-    <TeamIdentity side="red" team={red} />
+    <TeamIdentity side="red" team={red} reviewing={reviewing}/>
   </header>;
 }
 

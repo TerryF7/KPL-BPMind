@@ -72,7 +72,7 @@ export function SelectionTray({ turn, compact, picked, suggestions, onClear, onR
             </strong>
             <small>{picked.map(hero => hero.name).join("、")}{picked.length < turn.min && `（还需 ${turn.min - picked.length} 名）`}</small>
           </> : turn ? <>
-            <strong className="tray-turn">{turn.label}</strong>
+            <strong className="tray-turn" title={turn.label}>{compact ? turn.compactLabel : turn.label}</strong>
             <small>
               <span className={multiple ? undefined : "tray-prompt"}>{emptyPrompt(turn)}</span>
               <span className="tray-next">{turn.nextLabel}</span>

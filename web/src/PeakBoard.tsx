@@ -1,4 +1,6 @@
 import { EyeOff, Flag, Lock, RotateCcw, Swords, X } from "lucide-react";
+import { useContext } from "react";
+import { SimulationTeams } from "./TeamPicker";
 import type { Hero } from "./catalog";
 import type { Action } from "./bpRules";
 import { Portrait } from "./Portrait";
@@ -44,7 +46,8 @@ function Lineup({
   onRemove?: (heroId: string) => void;
   onReopen?: () => void;
 }) {
-  const heading = `${sideNames[side]} · ${team} 队`;
+  const { names } = useContext(SimulationTeams);
+  const heading = `${sideNames[side]} · ${names[team]}`;
   const statusText = mode === "masked" ? "已盲锁 5 / 5"
     : mode === "waiting" ? "等待蓝方锁定"
     : mode === "revealed" && onReopen ? "已锁定 5 / 5"

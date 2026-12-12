@@ -1,9 +1,24 @@
-import { newSeries, restoreSeries, type Series } from "./series.ts";
+import { newSeries, restoreSeries, type Series, type Team } from "./series.ts";
 
 type Practice = { series: Series; returnSelection: string[] };
-export type SimulationSession = { regular: Series; practice: Practice | null };
+export type TeamIds = Partial<Record<Team, string>>;
+export type SimulationSession = { regular: Series; practice: Practice | null; teamIds?: TeamIds };
 
 export function restoreSession(value: unknown): SimulationSession {
+  const session = restoreDraft(value);
+  if (value && typeof value === "object" && "teamIds" in value) {
+    const ids = value.teamIds;
+    if (ids && typeof ids === "object") {
+      const teamIds: TeamIds = {};
+      if ("A" in ids && typeof ids.A === "string" && /^\d+$/.test(ids.A)) teamIds.A = ids.A;
+      if ("B" in ids && typeof ids.B === "string" && /^\d+$/.test(ids.B) && ids.B !== teamIds.A) teamIds.B = ids.B;
+      if (teamIds.A || teamIds.B) session.teamIds = teamIds;
+    }
+  }
+  return session;
+}
+
+function restoreDraft(value: unknown): SimulationSession {
   const regular = restoreSeries(value);
   // Older stand-alone practice saves contain no regular series to return to.
   if (regular.peakOnly) {
@@ -26,6 +41,6 @@ export function restoreSession(value: unknown): SimulationSession {
   return { regular, practice: null };
 }
 
-export function serializeSession({ regular, practice }: SimulationSession): string {
-  return JSON.stringify(practice ? { ...regular, practice } : regular);
+export function serializeSession({ regular, practice, teamIds }: SimulationSession): string {
+  return JSON.stringify({ ...regular, practice: practice ?? undefined, teamIds });
 }

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - web/**
+      - data/kpl-data.sqlite3
       - .github/workflows/pages.yml
   workflow_dispatch:
 
