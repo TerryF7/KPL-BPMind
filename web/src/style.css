@@ -449,7 +449,11 @@ details:not([open])::details-content { block-size: 0; }
 }
 .board-identity, .ban-row { display: flex; align-items: center; }
 .board-identity { gap: 12px; padding: 4px var(--panel-inset); }
-.board-identity.red { justify-content: flex-end; }
+.board-identity.red { justify-content: flex-end; --turn-direction: to left; }
+.broadcast-head .team-choose[data-active] {
+  background: linear-gradient(var(--turn-direction, to right), var(--team-ink) 3px, var(--team-tint) 3px, transparent 90%);
+  border-radius: 0;
+}
 .board-emblem {
   color: var(--team-ink); width: 38px; height: 42px;
 }
@@ -545,7 +549,7 @@ details:not([open])::details-content { block-size: 0; }
   .slot-caption { display: none; }
 }
 @container lineup-slot (width < 66px) {
-  .slot-tag { display: none; }
+  .slot-tag, .peak-masked .slot-number { display: none; }
 }
 
 /* Hero Pool (Crisp Solid Card + Pill Search + Tactile Option Chips) */
@@ -598,6 +602,17 @@ details:not([open])::details-content { block-size: 0; }
 .hero-search input::placeholder { color: var(--ink-48); }
 .hero-search input:focus-visible { outline: none; }
 .hero-search input::-webkit-search-cancel-button { display: none; }
+.search-hint { display: none; }
+@media (min-width: 881px) and (any-pointer: fine) {
+  .hero-search:focus-within .search-hint {
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--muted); font-size: 12px; white-space: nowrap; pointer-events: none;
+  }
+  .search-hint kbd {
+    font: inherit; padding: 1px 5px; border: 1px solid var(--hairline-strong);
+    border-radius: var(--radius-xs); background: var(--pearl);
+  }
+}
 .hero-search .search-clear {
   flex: none; overflow: hidden;
   width: 28px; min-width: 28px; height: 28px; min-height: 28px;
@@ -678,7 +693,8 @@ details:not([open])::details-content { block-size: 0; }
   color: #ffffff; font-size: 12px; font-weight: 600; line-height: 1.18;
   overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0,0,0,.55);
 }
-.tile-name-suffix { white-space: nowrap; font-size: 11px; opacity: .94; }
+.hero-variant { white-space: nowrap; }
+.tile-caption .hero-variant { font-size: 11px; opacity: .94; }
 .tile-check, .tile-state {
   position: absolute; z-index: 1; top: 5px; right: 5px;
   border-radius: var(--radius-xs); padding: 3px; font-size: 10px;
@@ -699,7 +715,7 @@ details:not([open])::details-content { block-size: 0; }
   color: #ffffff; background: rgba(29, 29, 31, 0.86); font-weight: 600;
 }
 .tile-state span { display: block; font-weight: 500; }
-.hero-tile.unavailable:has(.tile-name-suffix) .tile-caption {
+.hero-tile.unavailable:has(.hero-variant) .tile-caption {
   bottom: 3px; inset-inline: 3px; font-size: 11px; line-height: 1.1;
 }
 .hero-tile.unavailable { cursor: default; }
@@ -794,19 +810,25 @@ details:not([open])::details-content { block-size: 0; }
   color: var(--team-ink); background: var(--team-tint);
   font-size: 12px; line-height: 1.25; font-weight: 600; white-space: nowrap;
 }
-.pair-picks { display: flex; gap: 4px; margin-top: 2px; }
+.selection-tray[data-pair] .selection-summary { block-size: auto; min-block-size: 3rem; }
+.selection-tray[data-pair] .selection-copy {
+  flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start;
+  gap: 6px 14px; overflow: visible;
+}
+.pair-picks { display: flex; gap: 8px; }
 .pair-picks button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-  min-height: 26px; padding: 1px 7px; border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 0; min-height: 36px; padding: 4px 10px 4px 7px; border-radius: var(--radius-pill);
   border: 1px solid var(--primary-border); color: var(--primary-text); background: var(--primary-tint);
-  font: 500 12px/1.15 var(--font-text);
+  font: 500 13px/1.25 var(--font-text);
+}
+.pair-order {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px;
+  font: 600 12px/1 var(--font-text); font-variant-numeric: tabular-nums;
+  border-radius: 50%; color: white; background: var(--primary);
 }
 .pair-picks svg { flex: none; }
 .pair-picks button:hover { border-color: var(--primary); }
-.pair-picks button:focus-visible { outline-offset: -2px; }
-.selection-tray .choice-title .clear-choice {
-  margin-inline-start: auto; min-height: 24px; padding: 0 3px; font-size: 12px;
-}
 .selection-tray .primary { flex: none; }
 .selection-tray .primary:enabled { font-weight: 600; }
 .selection-tray .primary:disabled { background: var(--parchment); }
@@ -878,14 +900,14 @@ details:not([open])::details-content { block-size: 0; }
     position: sticky; top: 12px; z-index: 3;
     background: var(--canvas); border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
-  .hero-grid :is(input, button) { scroll-margin-top: 84px; }
+  .hero-pool :is(.pool-controls, .hero-grid) :is(input, button, select) { scroll-margin-top: 84px; }
 }
 @media (max-width: 680px) and (min-height: 640px) {
   .pool-controls {
     position: sticky; top: env(safe-area-inset-top, 0px); z-index: 3;
     background: var(--canvas);
   }
-  .hero-grid :is(input, button) { scroll-margin-top: 154px; }
+  .hero-grid :is(input, button) { scroll-margin-top: calc(154px + env(safe-area-inset-top, 0px)); }
 }
 @media (max-width: 680px) {
   :root { --shell-gutter: 14px; --topbar-height: 48px; --panel-inset: 12px; }
@@ -940,13 +962,19 @@ details:not([open])::details-content { block-size: 0; }
   }
   .selection-tray .selection-icon, .selection-tray .selection-choice > .portrait { display: none; }
   .selection-tray .choice-detail { font-size: 13px; }
-  .selection-copy:has(.pair-picks) { width: 100%; }
-  .pair-picks button { min-height: 30px; padding-inline: 6px; }
-  .selection-tray .confirm-count { display: none; }
+  .selection-tray[data-pair] { grid-template-columns: minmax(0, 1fr); }
+  .selection-tray[data-pair] .selection-summary { min-block-size: 0; }
+  .selection-tray[data-pair] :is(.selection-copy, .pair-picks, .selection-tray-actions) { width: 100%; }
+  .selection-tray[data-pair] .tray-team { margin-inline-end: auto; }
+  .pair-picks button { flex: 1; min-height: 44px; padding-inline: 7px; }
+  .hero-pool:has(.selection-tray[data-pair]) .hero-grid input { scroll-margin-bottom: 32px; }
   .selection-tray-actions { margin-inline-start: auto; gap: 2px; }
   .selection-tray-actions .primary { padding-inline: 10px; }
-  .selection-tray-actions .clear-choice { min-width: 32px; padding: 0; }
+  .selection-tray-actions .clear-choice { min-width: 44px; min-height: 44px; padding: 0; }
   .selection-summary { block-size: 3.5rem; }
+  .selection-tray:not([data-peak], [data-pair]) .selection-summary:not(:has(.selection-reason)) {
+    block-size: auto; min-block-size: 3.5rem; grid-template-rows: auto;
+  }
   .selection-summary .tray-turn { font-size: 12px; }
   .peak-tray-avatars { display: none; }
 }
@@ -983,7 +1011,7 @@ details:not([open])::details-content { block-size: 0; }
   .hero-pool[data-side] .pagination { margin-inline-start: auto; }
 }
 @media (max-width: 380px) {
-  .pair-picks button { padding-inline: 4px; gap: 2px; font-size: 11px; }
+  .pair-picks button { padding-inline: 5px; gap: 4px; font-size: 12px; border-radius: var(--radius-md); }
   .selection-summary .choice-title { gap: 0 4px; font-size: 13px; }
   .tray-team { padding: 1px 4px; font-size: 11px; }
   .selection-tray[data-peak] .selection-summary { block-size: 4.25rem; }
@@ -995,7 +1023,6 @@ details:not([open])::details-content { block-size: 0; }
   .selection-tray-actions .primary { padding-inline: 8px; gap: 4px; }
   .pagination { gap: 2px; }
   .pagination-current { padding-inline: 4px; gap: 6px; }
-  .pair-picks button { min-width: 0; flex: 1; border-radius: var(--radius-sm); }
 }
 @media (max-width: 377px) {
   .top-inner { gap: 6px; }
@@ -1215,7 +1242,7 @@ details:not([open])::details-content { block-size: 0; }
   }
   .pool-filter, .pagination button, .pagination-current, .icon-button:not(.search-clear),
   .hero-search .search-clear[data-visible="true"],
-  .text-button, .quiet, .primary, .secondary-pill, .hero-search input {
+  .text-button, .quiet, .primary, .secondary-pill, .hero-search input, .pair-picks button {
     min-height: 44px;
   }
   .pagination button, .pool-reset, .icon-button:not(.search-clear),

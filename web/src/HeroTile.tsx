@@ -4,10 +4,10 @@ import type { Hero } from "./catalog";
 import type { DraftTurn, Suggestion, Usage } from "./heroPoolModel";
 import { Portrait } from "./Portrait";
 
-function renderHeroName(name: string) {
+export function HeroName({ name }: { name: string }) {
   const paren = name.indexOf("(");
   if (paren <= 0) return name;
-  return <>{name.slice(0, paren)}<wbr/><span className="tile-name-suffix">{name.slice(paren)}</span></>;
+  return <>{name.slice(0, paren)}<wbr/><span className="hero-variant">{name.slice(paren)}</span></>;
 }
 
 type Props = {
@@ -28,7 +28,7 @@ export const HeroTile = memo(function HeroTile({
 }: Props) {
   const content = <>
     <Portrait hero={hero} eager/>
-    <span className="tile-caption">{renderHeroName(hero.name)}</span>
+    <span className="tile-caption"><HeroName name={hero.name}/></span>
   </>;
   if (mode === "browse") {
     return <button type="button" className="hero-tile" aria-label={`查看${hero.name}资料`}

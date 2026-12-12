@@ -32,7 +32,7 @@ export function draftTurn(series: Series, names = defaultTeamNames) {
   const actionLabel = peak ? `盲选 ${max} 人` : actionName(current, max);
   const action = peak ? actionLabel : `第 ${range} 手 · ${actionLabel}`;
   const label = `${team} · ${action}`;
-  const compactLabel = hasClub ? `${sideNames[side]} · ${action}` : label;
+  const compactLabel = `${sideNames[side]} · ${action}`;
   const next = schedule[index + max];
   let nextLabel = peak ? "揭晓阵容" : "登记胜方";
   if (next) {
@@ -159,4 +159,16 @@ export function filterPool(entries: readonly Entry[], query: string, lane: strin
     (!term || fields.text.some(field => field.includes(term)) ||
       (pinyin && fields.romanized.includes(pinyin)) ||
       (pinyin.length > 1 && fields.initials?.startsWith(pinyin))));
+}
+
+export function searchTarget(query: string, matches: readonly Entry[], draft?: {
+  turn: DraftTurn | null; picked: readonly Hero[];
+}): Hero | undefined {
+  if (!query.trim() || matches.length !== 1) return;
+  const { hero, reason } = matches[0];
+  if (!draft) return hero;
+  const { turn, picked } = draft;
+  if (!turn || reason || hero.scopeNote || picked.some(item => item.id === hero.id)) return;
+  if (turn.max > 1 && picked.length >= turn.max) return;
+  return hero;
 }

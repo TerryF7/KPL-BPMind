@@ -20,7 +20,7 @@ const sideNames = { blue: "蓝方", red: "红方" };
 const kindNames = { ban: "禁用", pick: "选择" };
 const slotTurns = turns.map((turn, index) => ({ ...turn, index }));
 
-function TeamIdentity({ side, team, reviewing }: { side: Side; team: Team; reviewing: boolean }) {
+function TeamIdentity({ side, team, reviewing, action }: { side: Side; team: Team; reviewing: boolean; action?: string }) {
   const { names, clubs, choose } = useContext(SimulationTeams);
   const name = names[team];
   const identity = <>
@@ -31,24 +31,25 @@ function TeamIdentity({ side, team, reviewing }: { side: Side; team: Team; revie
       </svg>}/>
     </span>
     <span className="team-name">
-      <small>{sideNames[side]}</small>
+      <small>{sideNames[side]}{action && ` · ${action}`}</small>
       <strong className={clubs[team] ? "named-club" : undefined} title={name}>{name}</strong>
       {!reviewing && <ChevronDown size={14} aria-hidden="true"/>}
     </span>
   </>;
   const className = `board-identity ${side}`;
   return reviewing ? <div className={className}>{identity}</div>
-    : <button type="button" className={className + " team-choose"} aria-haspopup="dialog"
+    : <button type="button" className={className + " team-choose"} data-active={action ? "true" : undefined} aria-haspopup="dialog"
         aria-label={`选择${sideNames[side]}战队，当前${name}`} onClick={() => choose(team)}>{identity}</button>;
 }
 
-export function ScoreHeader({ blueTeam: blue, score, gameNumber, reviewing }: {
+export function ScoreHeader({ blueTeam: blue, score, gameNumber, reviewing, turn }: {
   blueTeam: Team; score: Record<Team, number>; gameNumber: number; reviewing: boolean;
+  turn?: { side: Side; actionLabel: string };
 }) {
   const red = otherTeam(blue);
   const { names } = useContext(SimulationTeams);
   return <header className="broadcast-head">
-    <TeamIdentity side="blue" team={blue} reviewing={reviewing}/>
+    <TeamIdentity side="blue" team={blue} reviewing={reviewing} action={turn?.side === "blue" ? turn.actionLabel : undefined}/>
     <div className="board-score">
       <small className="series-game-number">第 {gameNumber} 局{reviewing && " · 回顾"}</small>
       <span className="visually-hidden" role="status" aria-label="系列赛比分" aria-atomic="true">蓝方 {names[blue]} {score[blue]} 比 {score[red]} 红方 {names[red]}</span>
@@ -56,7 +57,7 @@ export function ScoreHeader({ blueTeam: blue, score, gameNumber, reviewing }: {
         <span className="blue">{score[blue]}</span><span className="score-colon">:</span><span className="red">{score[red]}</span>
       </span>
     </div>
-    <TeamIdentity side="red" team={red} reviewing={reviewing}/>
+    <TeamIdentity side="red" team={red} reviewing={reviewing} action={turn?.side === "red" ? turn.actionLabel : undefined}/>
   </header>;
 }
 

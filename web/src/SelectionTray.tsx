@@ -1,7 +1,8 @@
-import { useRef } from "react";
+import { useRef, type MouseEventHandler } from "react";
 import { Ban, Check, Grid2X2, LockKeyhole, X } from "lucide-react";
 import type { Hero } from "./catalog";
 import type { DraftTurn, Suggestion } from "./heroPoolModel";
+import { HeroName } from "./HeroTile";
 import { Portrait } from "./Portrait";
 
 type Props = {
@@ -9,15 +10,15 @@ type Props = {
   compact: boolean;
   picked: readonly Hero[];
   suggestions: ReadonlyMap<string, Suggestion>;
-  onClear: () => void;
+  onClear: MouseEventHandler<HTMLButtonElement>;
   onRemove: (hero: Hero) => void;
-  onConfirm: () => void;
+  onConfirm: MouseEventHandler<HTMLButtonElement>;
 };
 
 function confirmAction(turn: DraftTurn, count: number) {
   if (turn.peak) return <><LockKeyhole size={15} aria-hidden="true"/>{turn.side === "blue" ? "锁定阵容" : "锁定并揭晓"}</>;
   if (turn.kind === "ban") return <><Ban size={15} aria-hidden="true"/>确认禁用</>;
-  return <><Check size={16} aria-hidden="true"/>{count > 1 ? <>确认连选<span className="confirm-count">{count} 名</span></> : "确认选用"}</>;
+  return <><Check size={16} aria-hidden="true"/>{count > 1 ? `确认连选 ${count} 名` : "确认选用"}</>;
 }
 
 function emptyPrompt(turn: DraftTurn) {
@@ -42,15 +43,15 @@ export function SelectionTray({ turn, compact, picked, suggestions, onClear, onR
     {compact && !pair ? <X size={16} aria-hidden="true"/> : multiple ? "清空" : clearLabel}
   </button>;
 
-  return <footer className="selection-tray" data-peak={turn?.peak || undefined}>
+  return <footer className="selection-tray" data-peak={turn?.peak || undefined} data-pair={pair || undefined}>
     <div className="selection-summary" aria-live="polite" aria-atomic="true">
       <div className="selection-choice">
-        {single ? <Portrait hero={single} eager/> : picked.length > 0 ? <div className="peak-tray-avatars" aria-hidden="true">
+        {!pair && (single ? <Portrait hero={single} eager/> : picked.length > 0 ? <div className="peak-tray-avatars" aria-hidden="true">
           {picked.map(hero => <Portrait key={hero.id} hero={hero} eager/>)}
-        </div> : <span className="selection-icon" aria-hidden="true"><Grid2X2 size={18}/></span>}
+        </div> : <span className="selection-icon" aria-hidden="true"><Grid2X2 size={18}/></span>)}
         <div ref={summary} className="selection-copy" role="group" aria-label="英雄选择摘要" tabIndex={picked.length && !pair ? 0 : undefined}>
           {single ? <>
-            <strong className="choice-title">{single.name}{teamBadge}
+            <strong className="choice-title"><span><HeroName name={single.name}/></span>{teamBadge}
               {multiple && !compact && !reason && <span className="choice-meta">{detail}</span>}
             </strong>
             {multiple
@@ -58,13 +59,18 @@ export function SelectionTray({ turn, compact, picked, suggestions, onClear, onR
               : <small className="choice-detail">{detail}</small>}
             {compact && reason}
           </> : pair ? <>
-            <strong className="choice-title">已选 2/2{teamBadge}{compact && clear}</strong>
+            {!compact && <strong className="choice-title">{teamBadge}已选 2/2</strong>}
             <div className="pair-picks">
-              {picked.map(hero => <button type="button" key={hero.id} aria-label={`移除${hero.name}`}
+              {picked.map((hero, index) => <button type="button" key={hero.id} aria-label={`移除${hero.name}`}
+                aria-description={`已选第 ${index + 1} 位`}
                 onClick={event => {
                   onRemove(hero);
                   if (event.detail === 0) requestAnimationFrame(() => summary.current?.focus({ preventScroll: true }));
-                }}><span>{hero.name}</span><X size={12} aria-hidden="true"/></button>)}
+                }}>
+                <span className="pair-order" aria-hidden="true">{index + 1}</span>
+                <span><HeroName name={hero.name}/></span>
+                <X size={14} aria-hidden="true"/>
+              </button>)}
             </div>
           </> : turn && picked.length > 0 ? <>
             <strong className="choice-title">
@@ -85,9 +91,9 @@ export function SelectionTray({ turn, compact, picked, suggestions, onClear, onR
       </div>}
     </div>
     {turn && <div className="selection-tray-actions">
-      {!(compact && pair) && clear}
-      <button type="button" className="primary" disabled={picked.length < turn.min}
-        aria-label={pair ? "确认连选 2 名" : undefined} onClick={onConfirm}>
+      {compact && pair && teamBadge}
+      {clear}
+      <button type="button" className="primary" disabled={picked.length < turn.min} onClick={onConfirm}>
         {confirmAction(turn, picked.length)}
       </button>
     </div>}

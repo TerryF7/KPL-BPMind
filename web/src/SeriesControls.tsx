@@ -3,6 +3,7 @@ import { SimulationTeams, TeamLogo } from "./TeamPicker";
 import { ArrowLeft, ArrowLeftRight, Flag, History, Pencil, Trophy } from "lucide-react";
 import { phaseNames, turns } from "./bpRules";
 import type { Hero } from "./catalog";
+import type { DraftTurn } from "./heroPoolModel";
 import { BPBoard, ScoreHeader } from "./BPBoard";
 import { PeakBoard } from "./PeakBoard";
 import {
@@ -17,6 +18,7 @@ type Props = {
   historyOpen: boolean;
   onToggleHistory: () => void;
   series: Series;
+  turn: DraftTurn | null;
   heroes: Map<string, Hero>;
   onChooseSide: (blueTeam: Team) => void;
   onFinish: (winner: Team) => void;
@@ -83,7 +85,7 @@ function RecapBoard({ game, gameNumber, heroes }: {
     : <BPBoard history={game.history} heroes={heroes} recapGame={gameNumber}/>;
 }
 
-export function SeriesControls({ title, settings, children, series, heroes, historyOpen, onToggleHistory, onChooseSide, onFinish, onCorrectWinner }: Props) {
+export function SeriesControls({ title, settings, children, series, turn, heroes, historyOpen, onToggleHistory, onChooseSide, onFinish, onCorrectWinner }: Props) {
   const historyId = useId();
   const { names, clubs } = useContext(SimulationTeams);
   const sideDialog = useRef<HTMLDialogElement>(null);
@@ -148,7 +150,7 @@ export function SeriesControls({ title, settings, children, series, heroes, hist
       </header>
       {!historyOpen && <>
         <ScoreHeader blueTeam={finalGame?.blueTeam ?? series.blueTeam} score={getScore(series)}
-          gameNumber={displayedNumber} reviewing={!!finalGame}/>
+          gameNumber={displayedNumber} reviewing={!!finalGame} turn={turn ?? undefined}/>
         {finalGame ? <RecapBoard game={finalGame} gameNumber={displayedNumber} heroes={heroes}/> : children}
       </>}
       {canChooseSide && <dialog ref={sideDialog} className="side-picker" aria-labelledby="side-dialog-title">

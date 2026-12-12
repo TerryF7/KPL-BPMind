@@ -103,6 +103,7 @@ function App() {
   const [persisted, setPersisted] = useState(true);
   const rules = useRef<HTMLDialogElement>(null);
   const reset = useRef<HTMLDialogElement>(null);
+  const draftSearch = useRef<HTMLInputElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const navGlide = useSlidingIndicator(navRef, tab, 'button[aria-current="page"]');
   const { history } = series;
@@ -194,7 +195,7 @@ function App() {
     setSelectedIds(ids => ids.filter(id => id !== heroId));
   }
 
-  function confirmSelection() {
+  function confirmSelection(fromKeyboard: boolean) {
     if (!turn || selected.length < turn.min) return false;
     try {
       const next = peak ? recordPeakLineup(series, turn.side, selected) : recordHeroes(series, selected);
@@ -202,6 +203,9 @@ function App() {
       clearSelection();
       if (next.history.length === currentTurns(next).length) {
         requestAnimationFrame(() => document.getElementById("series-result-title")?.focus());
+      } else if (fromKeyboard) {
+        // Blind picks remount the pool with empty filters when the acting side changes.
+        requestAnimationFrame(() => draftSearch.current?.focus());
       }
       return true;
     } catch (cause) {
@@ -313,7 +317,7 @@ function App() {
       <div className="workspace" data-page={tab}>
         {tab !== "bp" && <h1 className="visually-hidden">{pageName[tab]}</h1>}
         {tab === "bp" && (
-          <SeriesControls key={workspace.practice ? "practice" : "regular"} series={series} heroes={heroes}
+          <SeriesControls key={workspace.practice ? "practice" : "regular"} series={series} turn={turn} heroes={heroes}
             title={pageName.bp} settings={<BPSettings series={series} onConfigure={configure}
               onPractice={!peak && !workspace.practice ? startPeakSimulation : undefined}
               onReturn={workspace.practice ? returnToRegular : undefined}
@@ -354,7 +358,7 @@ function App() {
         </div>
         {bpVisible && <div className="bp-workspace" hidden={historyOpen}>
           {catalog ? <HeroPool key={poolKey} catalog={catalog} draft={{
-            series, turn, picked: selected,
+            series, turn, picked: selected, searchBox: draftSearch,
             onToggle: toggleHero, onClear: clearSelection, onConfirm: confirmSelection,
             onUndo: canUndo ? undo : undefined,
             recommendations: bpAI && assistant.features.recommendations ? analysis.recommendations : undefined,

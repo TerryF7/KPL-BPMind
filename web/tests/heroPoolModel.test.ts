@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { draftTurn, filterPool, indexCatalog, orderPool, poolEntries, resolveSelection } from "../src/heroPoolModel.ts";
+import { draftTurn, filterPool, indexCatalog, orderPool, poolEntries, resolveSelection, searchTarget } from "../src/heroPoolModel.ts";
 import { finishGame, newPeakSeries, newSeries, recordHero, recordPeakLineup } from "../src/series.ts";
 
 // Synthetic entries and positions. IDs 581 and 582 share a pick identity in the rule engine.
@@ -25,6 +25,35 @@ test("catalog search combines normalized terms with lane and role without crossi
   assert.equal(filterPool(entries, "乙yang", "", "全部").length, 0);
   assert.equal(filterPool(entries, "样例", "游走", "辅助").length, 0);
   assert.equal(filterPool(entries, "限时", "", "全部").length, 1);
+});
+
+test("search requires a nonempty query and exactly one match, including blocked entries", () => {
+  const series = recordHero(newSeries(), catalog.byId.get("100")!);
+  const entries = poolEntries(catalog, series);
+  const draft = { turn: draftTurn(series), picked: [] };
+  const [blocked, available] = entries;
+  assert.equal(searchTarget("　 ", [available], draft), undefined);
+  assert.equal(searchTarget("未知", [], draft), undefined);
+  assert.equal(searchTarget("样例", [blocked, available], draft), undefined);
+  assert.equal(searchTarget("甲", [blocked], draft), undefined);
+  assert.equal(searchTarget("乙", [available], { turn: null, picked: [] }), undefined);
+  const limited = filterPool(catalog.entries, "限时", "", "全部");
+  assert.equal(searchTarget("限时", limited), limited[0].hero);
+  assert.equal(searchTarget("限时", limited, draft), undefined);
+});
+
+test("search can replace a single preview but never toggles it off or exceeds a double pick", () => {
+  const [first, second, third] = catalog.entries;
+  const picked = [first.hero];
+  const single = { turn: draftTurn(newSeries()), picked };
+  assert.equal(searchTarget("甲", [first], single), undefined);
+  assert.equal(searchTarget("乙", [second], single), second.hero);
+
+  let series = newSeries();
+  for (let id = 201; id <= 205; id++) series = recordHero(series, { id: String(id), name: `合成英雄${id}` });
+  const turn = draftTurn(series);
+  assert.equal(searchTarget("乙", [second], { turn, picked }), second.hero);
+  assert.equal(searchTarget("丙", [third], { turn, picked: [...picked, second.hero] }), undefined);
 });
 
 test("pinyin search tolerates catalog spellings and matches initials from the start of a name", () => {
@@ -66,6 +95,7 @@ test("a restored double pick excludes invalid IDs and conflicting forms without 
   assert.equal(turn.side, "red");
   assert.equal(turn.min, 1);
   assert.equal(turn.max, 2);
+  assert.equal(turn.compactLabel, "红方 · 第 6–7 手 · 连选");
   assert.equal(turn.nextLabel, "连选后 蓝方连选");
   assert.equal(draftTurn(recordHero(series, catalog.byId.get("581")!))?.nextLabel, "下一手 蓝方连选");
   const picked = resolveSelection(["100", "900", "999", "581", "581", "582", "101", "102"], catalog.byId, series, turn.max);
@@ -74,6 +104,7 @@ test("a restored double pick excludes invalid IDs and conflicting forms without 
   const pending = orderPool(entries, picked, [{ heroId: "582", reason: "合成样例" }]);
   assert.equal(pending.suggestions.has("582"), false);
   assert.equal(pending.ordered.find(item => item.hero.id === "582")?.reason, "己方已选其他形态");
+  assert.equal(searchTarget("形态乙", filterPool(pending.ordered, "形态乙", "", "全部"), { turn, picked: picked.slice(0, 1) }), undefined);
   assert.deepEqual(pending.ordered.map(item => item.hero.id), orderPool(entries).ordered.map(item => item.hero.id));
   assert.equal(orderPool(entries).ordered.find(item => item.hero.id === "582")?.reason, null);
 });
@@ -101,5 +132,9 @@ test("a locked blue lineup does not restrict or reveal red's blind choices", () 
   assert.equal(turn.side, "red");
   assert.equal(turn.min, 5);
   assert.deepEqual(poolEntries(catalog, red), poolEntries(catalog, newPeakSeries()));
+  const matches = filterPool(poolEntries(catalog, red), "样例甲", "", "全部");
+  assert.equal(searchTarget("样例甲", matches, { turn, picked: [] })?.id, "100");
+  const full = ["101", "102", "581", "301", "302"].map(id => ({ id, name: `合成英雄${id}`, avatar: "", roles: [] }));
+  assert.equal(searchTarget("样例甲", matches, { turn, picked: full }), undefined);
   assert.equal(draftTurn(recordPeakLineup(red, "red", lineup)), null);
 });
