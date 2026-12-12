@@ -178,7 +178,7 @@ nav button, .quiet, .primary, .secondary-pill, .text-button, .icon-button {
   font-size: 16px; font-weight: 600; letter-spacing: -0.25px;
   color: var(--ink);
 }
-.brand img { display: block; border-radius: 6px; }
+.brand img { display: block; }
 nav {
   position: relative;
   justify-self: center;

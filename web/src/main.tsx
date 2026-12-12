@@ -30,6 +30,7 @@ import { useBPAnalysis } from "./useBPAnalysis";
 import { localAssistant, useAssistantSettings } from "./useAssistantSettings";
 import { useSlidingIndicator } from "./useSlidingIndicator";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
+import markUrl from "./mark.svg?no-inline";
 import "./assistant.css";
 import "./style.css";
 
@@ -304,7 +305,7 @@ function App() {
   return <SimulationTeams.Provider value={{ names, clubs, choose: setEditingTeam }}>
     <a className="skip" href="#content">跳至工作区</a>
     <header className="topbar"><div className="top-inner">
-      <div className="brand"><img src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width="24" height="24" /><span>BPMind</span></div>
+      <div className="brand"><img src={markUrl} alt="" width="24" height="24" /><span>BPMind</span></div>
       <nav ref={navRef} data-glide-ready={navGlide.ready ? "true" : undefined} aria-label="主导航">
         {navGlide.ready && <span className={`tab-glide${navGlide.animate ? " animate" : ""}`} style={navGlide.style} aria-hidden="true" />}
         <button type="button" className={tab === "bp" ? "active" : ""} aria-current={tab === "bp" ? "page" : undefined} onClick={() => navigate("bp")}><LayoutDashboard size={14} aria-hidden="true" />{pageName.bp}</button>
