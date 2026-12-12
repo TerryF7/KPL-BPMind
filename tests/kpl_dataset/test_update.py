@@ -246,3 +246,109 @@ def test_verified_schedule_only_accepts_original_or_corrected_slot():
         api.match["match_battle_video_list"][0]["battle_seq"] = 2
         assert not list(collect_new_games(db, api.fetch))
         assert game_url(GAMES[1]) not in api.calls
+
+
+@pytest.mark.parametrize(("case", "reason"), [
+    ("same_team", "战队 ID 相同"),
+    ("mirror", "双方阵容有重复英雄"),
+    ("duplicate_ban", "重复禁选"),
+    ("duplicate_pick", "重复禁选"),
+    ("pick_camp", "Pick 与最终阵容不符"),
+    ("pick_id", "Pick 与最终阵容不符"),
+    ("pick_name", "Pick 与最终阵容不符"),
+    ("banned_player", "禁用的英雄.*出现在最终阵容"),
+    ("blind_mismatch", "Pick 与最终阵容不符"),
+])
+def test_contradictory_game_blocks_release(legacy_release, case, reason):
+    directory, _, _ = legacy_release
+    api = OfficialFixture()
+    # 在多局合成赛程的后续局注入矛盾，验证已暂存的其他局也不会发布。
+    gid = GAMES[-1] if case == "blind_mismatch" else GAMES[2]
+    detail = api.responses[game_url(gid)]["data"]
+    actions = detail["bp_list"]
+    if case == "same_team":
+        detail["camp2"]["team_id"] = int(detail["camp1"]["team_id"])
+    elif case == "mirror":
+        detail["battle_player_list"][5].update(hero_id=110, hero_name="英雄110")
+    elif case == "duplicate_ban":
+        actions[1].update(hero_id=310, hero_name="英雄310")
+    elif case == "duplicate_pick":
+        actions[6] = actions[5].copy()
+    elif case == "pick_camp":
+        actions[4]["camp"] = 2
+    elif case == "pick_id":
+        actions[4]["hero_id"] = 999
+    elif case == "pick_name":
+        actions[4]["hero_name"] = "合成错名"
+    elif case == "banned_player":
+        # 即便 Pick 数据全部缺失，仍能从最终阵容发现已禁英雄登场。
+        actions[:] = [dict(actions[0], hero_id=120, hero_name="英雄120")]
+    elif case == "blind_mismatch":
+        actions.append({"camp": 1, "is_ban_or_pick": 1, "hero_id": 999, "hero_name": "英雄999"})
+
+    before = fingerprints(directory)
+    with pytest.raises(ValueError, match=f"小局 {gid}.*{reason}"):
+        update_release(directory, api)
+    assert fingerprints(directory) == before
+
+
+def test_partial_actions_unknown_fields_and_blind_picks(legacy_release):
+    directory, _, _ = legacy_release
+    api = OfficialFixture()
+    partial, empty, blind = GAMES[0], GAMES[1], GAMES[-1]
+    detail = api.responses[game_url(partial)]["data"]
+    players = detail["battle_player_list"]
+    players[0].update(player_name="  未知 ", position_desc=" ")
+    players[1].update(player_name="  ", position_desc=" 未知 ")
+    players[2].update(player_name="  合成选手 ", position_desc=" 游走 ")
+    actions = detail["bp_list"]
+    actions[0].update(hero_id=0, hero_name="")
+    actions[1].update(hero_id=0, hero_name="")
+    del actions[5:]
+
+    # 没有动作和赛制依据时保留阵容，不能仅凭镜像英雄推断盲选。
+    unclassified = api.responses[game_url(empty)]["data"]
+    unclassified["battle_player_list"] = fixture_game(7)["data"]["battle_player_list"]
+    unclassified["bp_list"] = []
+    api.responses[game_url(blind)]["data"]["bp_list"] = [
+        {"camp": c, "is_ban_or_pick": 1, "hero_id": 100, "hero_name": "英雄100"} for c in (1, 2)
+    ]
+
+    result = update_release(directory, api)
+    assert result.added_games == len(GAMES)
+    with closing(sqlite3.connect(directory / DATABASE)) as db:
+        assert db.execute("SELECT player_name,position_name FROM lineups WHERE game_id=? "
+                          "ORDER BY camp,hero_id LIMIT 3", (partial,)).fetchall() == [
+            (None, None), (None, None), ("合成选手", "游走"),
+        ]
+        assert db.execute("SELECT source_order,hero_id FROM bp_actions WHERE game_id=? ORDER BY source_order",
+                          (partial,)).fetchall() == [(1, None), (2, None), (3, "312"), (4, "313"), (5, "110")]
+        assert db.execute("SELECT is_peak_showdown,bp_coverage FROM games WHERE game_id IN (?,?,?) "
+                          "ORDER BY game_number", (partial, empty, blind)).fetchall() == [
+            (0, "partial_api"), (None, "lineup_only"), (1, "blind_pick"),
+        ]
+        assert not db.execute("SELECT 1 FROM bp_actions WHERE game_id IN (?,?)", (empty, blind)).fetchone()
+    docs = {d["doc_id"]: d for d in map(json.loads, (directory / CORPUS).read_bytes().splitlines())}
+    assert "英雄110，英雄111，英雄112（合成选手、游走）" in docs[f"game:{partial}:result"]["text"]
+    assert "5 蓝方选英雄110" in docs[f"game:{partial}:bp"]["text"]
+    assert all(f"game:{gid}:bp" not in docs for gid in (empty, blind))
+
+
+def test_schedule_view_is_published_once_without_new_games(legacy_release):
+    directory, _, historical = legacy_release
+    api = OfficialFixture()
+    # 模拟已有修订记录表、尚未加入赛程视图的上一版库。
+    with closing(sqlite3.connect(directory / DATABASE)) as db:
+        db.execute("DROP TABLE hero_changes")
+        with closing(sqlite3.connect((RELEASE / DATABASE).as_uri() + "?mode=ro", uri=True)) as source:
+            ddl, = source.execute("SELECT sql FROM sqlite_schema WHERE name='data_corrections'").fetchone()
+        db.execute(ddl)
+        db.commit()
+    (directory / CORPUS).write_bytes(b"".join(historical))
+    result = update_release(directory, api, since_year=2027)
+    assert result.added_games == 0 and result.changed_files == (DATABASE, GUIDE)
+    with closing(sqlite3.connect(directory / DATABASE)) as db:
+        assert not db.execute("SELECT * FROM schedule_issues WHERE resolved=1").fetchall()
+    before = fingerprints(directory)
+    assert not update_release(directory, api, since_year=2027).changed_files
+    assert fingerprints(directory) == before

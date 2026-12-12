@@ -65,6 +65,8 @@ LANE_REPLY = (
     "如还问本手建议，单独按首条局面 JSON 回答，不用历史出场分布推断合法性、配合或克制。\n"
     f"{DRAFT_GUIDANCE}\n{RELATION_GUIDANCE}\n"
     "share_of_known 以已知分路出场为分母，缺失分路单列。"
+    "repeated_lane_appearances 是该分路中同队还有别人被标为同一路的出场次数，已计入 appearances。"
+    "有重复时注明次数，不能把标签当作实际走线。"
     "rows 为空时说明该范围无匹配记录，不能断言英雄从未走过该路。"
     "工具返回 error 时只说明数据暂不可用。"
 )

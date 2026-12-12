@@ -11,7 +11,7 @@ ACTIONS = {"ban": "禁", "pick": "选"}
 METADATA_FIELDS = (
     "game_id", "match_id", "league_id", "league_name", "stage", "series_start",
     "game_number", "blue_team_id", "red_team_id", "blue_team", "red_team",
-    "bp_coverage", "is_peak_showdown",
+    "bp_coverage", "is_peak_showdown", "issue_flags",
 )
 
 
@@ -31,9 +31,21 @@ def _game_documents(cursor, game_id):
     ).fetchall()
     base = {key: game[key] for key in METADATA_FIELDS if game[key] is not None}
     base["usage"] = "retrospective"
-    sources = list(dict.fromkeys(url for url in (
-        game["game_url"], game["schedule_url"], game["peak_evidence_url"]
-    ) if url))
+    sources = [game["game_url"], game["schedule_url"], game["peak_evidence_url"]]
+    corrections = []
+    if cursor.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='data_corrections'").fetchone():
+        corrections = cursor.execute("""
+            SELECT target, source_url, support_url FROM data_corrections
+            WHERE game_id=? ORDER BY target, row_key, field
+        """, (game_id,)).fetchall()
+
+    def document_sources(table):
+        urls = sources.copy()
+        for target, source, support in corrections:
+            if target in ("games", table):
+                urls.extend((source, support))
+        return list(dict.fromkeys(url for url in urls if url))
+
     header = " ".join(part for part in (
         (game["series_start"] or "")[:10], game["league_name"], game["stage"],
         f"第{game['game_number']}局" if game["game_number"] is not None else None,
@@ -60,7 +72,7 @@ def _game_documents(cursor, game_id):
     yield {
         "doc_id": f"game:{game_id}:result", "kind": "result", "text": "\n".join(result),
         "metadata": {**base, "hero_ids": sorted({row["hero_id"] for row in lineup})},
-        "sources": sources,
+        "sources": document_sources("lineups"),
     }
 
     if actions:
@@ -75,7 +87,7 @@ def _game_documents(cursor, game_id):
             "text": header + "\n腾讯接口数组位置（实际锁定顺序仅在有录像证据时确认）：" + "；".join(ordered) + "。",
             "metadata": {**base, "hero_ids": sorted({r["hero_id"] for r in actions if r["hero_id"]}),
                          "evidence_ids": []},
-            "sources": sources,
+            "sources": document_sources("bp_actions"),
         }
 
 
@@ -135,6 +147,11 @@ def _guide(cursor, counts, sample):
             "同队的分路标签可能重复，不能据此断定实际走线。`bp_status` 和 `issue_flags` 保留原始接口状态与赛程异常，"
             "核验后的归属与局号以 `games` 为准。巅峰对决和经核实的空 Ban 位不填虚构英雄。",
         ])
+    if cursor.execute("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='schedule_issues'").fetchone():
+        sections.append(
+            "- [赛程异常视图](kpl_dataset/release/schedule_issues.sql) `schedule_issues` 只列有原始标记的小局。"
+            "`resolved = 1` 表示已匹配局号或归属修订，0 表示待核。战队统计还会检查整场局序、双方队伍和胜负。"
+        )
     sections.extend([
         "", "## 查询英雄分路", "",
         "用英雄 ID 或全名查询。赛事 ID 与日期可组合筛选，日期按系列赛开赛日计算，含首尾两日。"
@@ -145,11 +162,13 @@ def _guide(cursor, counts, sample):
         "按日期查询可使用 `--start 2026-01-01 --end 2026-12-31`。"
         "查询按上场人次计数，巅峰对决双方使用同一英雄时各计一次。"
         "结果保留所有有记录的分路，`share_of_known` 为该分路占已知分路出场的比例。"
-        "缺失分路以 `position_name: null` 单列，`missing_appearances` 为缺失总数。"
+        "`repeated_lane_appearances` 是该行出场中同局同阵营另有英雄标记为同一路的次数，已包含在 `appearances` 中。"
+        "例如同队两人均标为游走时，两人的游走记录各计一次重复；对手同路不影响统计。"
+        "空白或“未知”计入缺失，以 `position_name: null` 单列，`missing_appearances` 为缺失总数。"
         "找不到符合条件的出场时返回空数组。可在 SQLite 工具中直接使用"
         "[参数化 SQL](kpl_dataset/release/hero_lane_stats.sql)。",
         "", "## 查询近期 BP 关系", "",
-        "用 `--hero` 指定一位英雄的全名或 ID。以下示例查询 2026 年 KPL 夏季赛的盾山和鲁班大师，"
+        "此查询需要 Python 使用支持 JSON 函数的 SQLite 3.35 或更新版本。用 `--hero` 指定一位英雄的全名或 ID。以下示例查询 2026 年 KPL 夏季赛的盾山和鲁班大师，"
         "第二条命令指定第 6 手。", "",
         "```sh",
         "uv run --locked python -m data.kpl_dataset bp-relations --hero 盾山 --start 2026-08-01 "

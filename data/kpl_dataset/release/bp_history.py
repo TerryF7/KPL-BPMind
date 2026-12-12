@@ -123,7 +123,7 @@ def load_history(*, start: date, before: date, league_id: str | None = None,
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
         games = db.execute("""
-            WITH recent AS (
+            WITH recent AS MATERIALIZED (
                 SELECT league_id, league_name, match_id, game_id, game_number, date(series_start) AS day,
                        blue_team_id, red_team_id, is_peak_showdown, bp_coverage
                 FROM games

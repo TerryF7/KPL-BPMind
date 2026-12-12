@@ -21,6 +21,13 @@ export function readTeamFiles(db: DatabaseSync) {
   const leagues = new Map<string, string>();
   const names = new Map<string, string>();
   const heroes: Record<string, string> = {};
+  // Old releases have no review view. Keep their raw flags until the release is upgraded.
+  const resolved = new Set<string>();
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='schedule_issues'").get()) {
+    for (const row of db.prepare("SELECT game_id FROM schedule_issues WHERE resolved = 1").iterate()) {
+      resolved.add(String(row.game_id));
+    }
+  }
   const rows = db.prepare(`
     SELECT game_id, match_id, league_id, league_name, stage, series_start, bo, game_number,
            blue_team_id, blue_team, red_team_id, red_team, win_camp, duration_ms,
@@ -38,7 +45,7 @@ export function readTeamFiles(db: DatabaseSync) {
         bo: row.bo, flagged: false, games: [] };
       matches.set(row.match_id, match);
     }
-    if (row.issue_flags) match.flagged = true;
+    if (row.issue_flags && !resolved.has(row.game_id)) match.flagged = true;
     const game: HistoryGame = {
       id: row.game_id, number: row.game_number, winner: row.win_camp,
       seconds: row.duration_ms == null ? null : Math.floor(row.duration_ms / 1000),
