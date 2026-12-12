@@ -1,0 +1,187 @@
+"""从近期 KPL 禁选提取搭配和后续选择，频率差只描述职业队的决策。"""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date
+from itertools import combinations, groupby
+from pathlib import Path
+
+from .bp_history import TURNS, Draft, History, blocked_by_pick, load_history
+from .hero_lanes import DATABASE
+
+
+MAX_DAYS = 60
+# 观察门槛用于抑制单场偶然选择，不代表通过统计显著性检验。
+MIN_HITS, MIN_TEAMS, MIN_EXPOSED, MIN_BASE = 3, 2, 5, 10
+# 同队连续 Pick 属于同一决策窗口，内部不推断先后。手次从 1 开始。
+WINDOWS = tuple(tuple(i for i, _ in group) for _, group in groupby(
+    enumerate(TURNS, 1), key=lambda entry: entry[1],
+))
+
+
+@dataclass(frozen=True)
+class _Opportunity:
+    game: Draft
+    team: str
+    own: frozenset[str]
+    enemy: frozenset[str]
+    unavailable: frozenset[str]
+    selected: frozenset[str]
+
+
+def _opportunity(game: Draft, window: tuple[int, ...]) -> _Opportunity:
+    start = window[0] - 1
+    camp, kind = TURNS[start]
+    prior = {1: set(), 2: set()}
+    blocked = set(game.used[camp - 1 if kind == "pick" else 2 - camp])
+    for (side, action), hero in zip(TURNS[:start], game.heroes[:start], strict=True):
+        if action == "pick":
+            prior[side].add(hero)
+            blocked.update(blocked_by_pick(hero))
+        else:
+            blocked.add(hero)
+    return _Opportunity(
+        game, game.teams[camp - 1], frozenset(prior[camp]), frozenset(prior[3 - camp]),
+        frozenset(blocked), frozenset(game.heroes[start:window[-1]]),
+    )
+
+
+def _evidence(kind, anchors, choices, hits, total, base_hits, base_total, window=()):
+    teams = {o.team for o in hits}
+    if (len(hits) < MIN_HITS or len(teams) < MIN_TEAMS or total < MIN_EXPOSED
+            or base_total < MIN_BASE or len(hits) * base_total <= base_hits * total):
+        return None
+    return {
+        "kind": kind, "anchorIds": sorted(anchors), "heroIds": sorted(choices),
+        "turns": list(window), "hits": len(hits), "opportunities": total,
+        "baseHits": base_hits, "baseOpportunities": base_total,
+        "differencePp": round(100 * (len(hits) / total - base_hits / base_total), 2),
+        "teams": len(teams), "series": len({o.game.match_id for o in hits}),
+        "lastSeen": max(o.game.day for o in hits).isoformat(),
+        "exampleGameIds": [o.game.game_id for o in hits[-3:]],
+    }
+
+
+def _partners(history: History, anchors: set[str], candidates: set[str]):
+    # 同队共现按单方阵容统计，不假定 B 是在 A 之后选的，也不称为可选率。
+    lineups = []
+    for game in history.drafts:
+        for side, team in enumerate(game.teams, 1):
+            picked = frozenset(hero for hero, turn in zip(game.heroes, TURNS, strict=True)
+                               if turn == (side, "pick"))
+            lineups.append(_Opportunity(game, team, frozenset(), frozenset(), frozenset(), picked))
+    for anchor in sorted(anchors):
+        group = [o for o in lineups if anchor in o.selected]
+        together = defaultdict(list)
+        for o in group:
+            for hero in (o.selected & candidates) - {anchor}:
+                together[hero].append(o)
+        for hero, hits in together.items():
+            if len(hits) >= MIN_HITS:
+                row = _evidence("partner", {anchor}, {hero}, hits, len(group),
+                                sum(hero in o.selected for o in lineups), len(lineups))
+                if row:
+                    yield row
+
+
+def _responses(history, window, own, enemy, candidates, locked):
+    """只比较相同阵营和手次，分母排除当时已不可操作的目标。"""
+    observations = [_opportunity(game, window) for game in history.drafts]
+    pick = TURNS[window[0] - 1][1] == "pick"
+    groups = [("response" if pick else "breakup", enemy, "enemy")]
+    if not pick:
+        groups.append(("protect", own, "own"))
+    for kind, focus, side in groups:
+        for size in (1, 2):
+            for anchor in combinations(sorted(focus), size):
+                anchors = frozenset(anchor)
+                positive = [o for o in observations if anchors <= getattr(o, side)]
+                if len(positive) < MIN_EXPOSED:
+                    continue
+                controls = [o for o in observations if not anchors <= getattr(o, side)]
+                by_choice = defaultdict(list)
+                for o in positive:
+                    if not locked:
+                        for hero in o.selected & candidates:
+                            by_choice[frozenset({hero})].append(o)
+                    # 双选作为一个整体。第二手已确认的搭档必须在组合中。
+                    if len(window) == 2 and locked <= o.selected and (o.selected - locked) <= candidates:
+                        by_choice[o.selected].append(o)
+                for choices, hits in by_choice.items():
+                    if len(hits) < MIN_HITS:
+                        continue
+                    total = sum(choices.isdisjoint(o.unavailable) for o in positive)
+                    base = [o for o in controls if choices.isdisjoint(o.unavailable)]
+                    row = _evidence(kind, anchors, choices, hits, total,
+                                    sum(choices <= o.selected for o in base), len(base), window)
+                    if row:
+                        yield row
+
+
+def _report(history: History | None, start: date, before: date, rows: list[dict]) -> dict:
+    rows.sort(key=lambda r: (-r["differencePp"], -r["teams"], -r["hits"], r["turns"],
+                             r["kind"], r["anchorIds"], r["heroIds"]))
+    ids = {hero for row in rows for hero in row["anchorIds"] + row["heroIds"]}
+    return {
+        "start": start.isoformat(), "before": before.isoformat(),
+        "leagueId": history.league_id if history else None,
+        "league": history.league_name if history else None, "competitionVersion": "未知",
+        "games": len(history.drafts) if history else 0, "skipped": history.skipped if history else 0,
+        "heroes": {i: history.names[i] for i in sorted(ids)} if history else {},
+        "rows": rows,
+    }
+
+
+def _recent(start, before, league_id, match_ids, database):
+    if not 1 <= (before - start).days <= MAX_DAYS:
+        raise ValueError(f"参考范围须为 1 至 {MAX_DAYS} 天。")
+    return load_history(start=start, before=before, league_id=league_id,
+                        match_ids=match_ids, database=database)
+
+
+def query_hero_relations(
+    hero: str, *, start: date, before: date, league_id: str | None = None,
+    turn: int | None = None, match_ids: tuple[str, ...] | None = None, database: Path = DATABASE,
+) -> dict:
+    """复盘一名英雄的同队搭配、对手应对和两类后续禁用。"""
+    if turn is not None and not 1 <= turn <= len(TURNS):
+        raise ValueError("手次须为 1 到 20。")
+    history = _recent(start, before, league_id, match_ids, database)
+    rows = []
+    if history:
+        focus = {i for i, name in history.names.items() if hero.strip() in (i, name)}
+        if len(focus) > 1:
+            raise ValueError("英雄名称对应多个 ID，请改用 ID 查询。")
+        if focus:
+            candidates = set(history.names)
+            if turn is None:
+                rows.extend(_partners(history, focus, candidates))
+            for window in WINDOWS:
+                if window[0] > 5 and (turn is None or turn in window):
+                    rows.extend(_responses(history, window, focus, focus, candidates, set()))
+    return {"hero": hero.strip(), "turn": turn, "limitedSeries": match_ids is not None,
+            **_report(history, start, before, rows)}
+
+
+def query_turn_relations(
+    *, turn: int, own: dict[str, str], enemy: dict[str, str], legal: dict[str, str],
+    locked: str | None, start: date, before: date, league_id: str | None = None,
+    match_ids: tuple[str, ...] | None = None, database: Path = DATABASE,
+) -> dict:
+    """只让本手已选与合法候选之间的关联进入模型，避免把旧名称或合成 ID 当成真英雄。"""
+    if not 1 <= turn <= len(TURNS):
+        raise ValueError("手次须为 1 到 20。")
+    history = _recent(start, before, league_id, match_ids, database)
+    rows = []
+    if history and history.drafts:
+        def known(heroes):
+            return {i for i, name in heroes.items() if history.names.get(i) == name}
+
+        allies, enemies, candidates = known(own), known(enemy), known(legal)
+        window = next(w for w in WINDOWS if turn in w)
+        pick = TURNS[turn - 1][1] == "pick"
+        rows.extend(_partners(history, allies if pick else enemies, candidates))
+        if locked is None or locked in allies:
+            rows.extend(_responses(history, window, allies, enemies, candidates,
+                                   {locked} if locked else set()))
+    return {"limitedSeries": match_ids is not None, **_report(history, start, before, rows)}

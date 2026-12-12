@@ -292,6 +292,42 @@ def test_historical_lane_query_does_not_run_with_reversed_dates(client, question
     assert len(captured) == 1
 
 
+def test_replay_relation_tool_cannot_query_outside_reference_series(client, question, monkeypatch):
+    from bpmind.tools import bp_relations
+
+    question["context"]["bpReference"] = {
+        "decisionDate": "2026-09-05", "leagueId": "20260003", "matchIds": ["98765"],
+    }
+    question["messages"][0]["content"] = "历史比赛里合成英雄通常和谁搭配？"
+    calls = []
+
+    def query(hero, **kwargs):
+        calls.append((hero, kwargs["match_ids"], kwargs["before"].isoformat()))
+        return {"rows": [], "heroes": {}, "games": 2}
+
+    def responder(round_number, payload):
+        if round_number == 1:
+            tool, = payload["tools"]
+            assert tool["name"] == "get_bp_relations"
+            assert set(tool["parameters"]["properties"]) == {"hero", "turn"}
+            return [function_item(name=tool["name"], arguments=json.dumps({"hero": "合成英雄", "turn": None}))]
+        assert not payload.get("tools")
+        evidence, = (item for item in payload["input"] if item.get("type") == "function_call_output")
+        assert json.loads(evidence["output"])["games"] == 2
+        return [assistant_message("指定范围内暂无足够的搭配样本。")]
+
+    monkeypatch.setattr(bp_relations, "query_hero_relations", query)
+    captured = sdk_scenario(monkeypatch, responder)
+    assert client.post("/api/ai/chat", json=question).status_code == 200
+    assert len(captured) == 2 and calls == [("合成英雄", ("98765",), "2026-09-05")]
+
+    captured = sdk_scenario(monkeypatch, lambda *_: [function_item(
+        name="get_bp_relations", arguments=json.dumps({"hero": "合成英雄", "turn": None, "before": "2026-11-01"}),
+    )])
+    assert client.post("/api/ai/chat", json=question).status_code == 502
+    assert len(captured) == len(calls) == 1
+
+
 def test_full_snapshot_and_tool_result_stay_inline(client, question, monkeypatch):
     # A maximum-size synthetic catalogue exceeds the harness's default offload thresholds.
     labels = [f"合成标注{i}" + "字" * 72 for i in range(12)]

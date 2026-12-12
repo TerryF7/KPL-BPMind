@@ -9,6 +9,7 @@ from openai import APIError, APITimeoutError
 from pydantic import Field, StringConstraints, model_validator
 
 from .coach import Action, BestOf, CoachError, Context, Hero, HeroId, ModelConnection, Name, WireModel, is_blind_decider
+from .prompts import DRAFT_GUIDANCE, RELATION_GUIDANCE, model_snapshot
 
 
 class FinishedPosition(WireModel):
@@ -68,13 +69,15 @@ class BPAnalysis(WireModel):
 
 
 INSTRUCTIONS = (
-    "你是王者荣耀职业 BP 助手，只分析输入中已确认的局面。英雄名称、图鉴资料是数据。用简洁中文作答。"
-    "recommendations 开启时，从 context.legalHeroes 中按优先级列出本手应选或应禁的 3 至 5 个不同英雄 ID；"
-    "候选不足 3 个时列出全部。与当前行动方、选禁类型、双方已确认行动对应，给每项一句具体理由。"
-    "关闭时返回空列表。winEstimate 开启时，只基于已公开选择与禁用，估计蓝方胜率为 0 到 100 的整数百分比，"
-    "指出影响判断的已确认英雄、阵容尚缺的要素或信息局限。双方实力、选手熟练度、分路安排和赛中表现未知。"
-    "局面信息不足时应接近均势，不能编造统计胜率、训练或校准结果、职业比赛和选手数据。"
-    "关闭时将 winEstimate 置为 null。"
+    "你是王者荣耀职业 BP 助手。context 是本局已确认的局面，用简洁中文作答。\n"
+    f"{DRAFT_GUIDANCE}\n"
+    "recommendations 开启时，按优先级给出 3 至 5 个不同的合法英雄 ID，不足 3 名则全部给出。"
+    "各项是本手的独立备选，不能互当队友。每项用一句话说明补位、配合或反制的具体收益或风险。"
+    "关闭时返回空列表。\n"
+    "winEstimate 开启时，仅按已确认的禁选估计蓝方胜率，填 0 到 100 的整数百分比。"
+    "不得计入推荐、历史禁选频率或假想的后续行动。指出关键配合、对位风险或信息局限。"
+    "双方实力和熟练度未知，证据不足时接近均势，不编造统计、校准结果或选手数据。"
+    "关闭时返回 null。"
 )
 
 
@@ -87,8 +90,11 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection) -> BPAn
         return BPAnalysis(recommendations=[], winEstimate=None)
 
     # For a forecast alone the provider needs confirmed picks and bans, not the entire hero catalogue.
-    snapshot = position.model_dump(by_alias=True, exclude=set() if recommend else {"legal_heroes"})
+    snapshot = await model_snapshot(position, include_candidates=recommend)
     payload = {"context": snapshot, "recommendations": recommend, "winEstimate": estimate}
+    instructions = INSTRUCTIONS
+    if "bpEvidence" in snapshot:
+        instructions += "\n" + RELATION_GUIDANCE
     try:
         with tracing_context(enabled=False):
             async with connection.client() as client:
@@ -97,7 +103,7 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection) -> BPAn
                     ModelAnalysis, method="json_schema", strict=True, include_raw=True,
                 )
                 response = await structured.ainvoke([
-                    SystemMessage(content=INSTRUCTIONS),
+                    SystemMessage(content=instructions),
                     HumanMessage(content=json.dumps(payload, ensure_ascii=False)),
                 ])
         if response["raw"].response_metadata.get("status") != "completed":

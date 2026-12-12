@@ -1,4 +1,4 @@
-import { adviceContext, type AdviceContext } from "./advice.ts";
+import { adviceContext, confirmedHistory, type AdviceContext } from "./advice.ts";
 import type { Catalog } from "./catalog.ts";
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import { currentTurns, isPeak, seriesWinner, type Series } from "./series.ts";
@@ -18,7 +18,7 @@ export function analysisContext(series: Series, catalog: Catalog | null): Analys
   return {
     game: series.games.length + 1, bestOf: series.bestOf, globalBP: series.globalBP,
     gameVersion: catalog.gameVersion || "未知", turn: 21, legalHeroes: [],
-    history: series.history.map(({ side, kind, heroId, hero }) => ({ side, kind, heroId, hero })),
+    history: confirmedHistory(series, catalog),
   };
 }
 
