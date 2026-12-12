@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { draftTurn, filterPool, indexCatalog, orderPool, poolEntries, resolveSelection } from "../src/heroPoolModel.ts";
-import { newPeakSeries, newSeries, recordHero, recordPeakLineup } from "../src/series.ts";
+import { finishGame, newPeakSeries, newSeries, recordHero, recordPeakLineup } from "../src/series.ts";
 
 // Synthetic entries and positions. IDs 581 and 582 share a pick identity in the rule engine.
 const catalog = indexCatalog({
@@ -18,7 +18,7 @@ const catalog = indexCatalog({
 
 test("catalog search combines normalized terms with lane and role without crossing field boundaries", () => {
   const { entries } = catalog;
-  for (const query of ["  ＹＡＮＧＬＩＹＩ  ", "样例乙", "破晓", "１０１"]) {
+  for (const query of ["  ＹＡＮＧＬＩＹＩ  ", "yáng li yi", "yly", "样例乙", "破晓", "１０１"]) {
     const matches = filterPool(entries, query, "对抗路", "刺客");
     assert.deepEqual(matches.map(item => item.hero.id), ["101"]);
   }
@@ -27,15 +27,34 @@ test("catalog search combines normalized terms with lane and role without crossi
   assert.equal(filterPool(entries, "限时", "", "全部").length, 1);
 });
 
-test("search keeps the original recommendation ranks and sends unavailable heroes to the end", () => {
+test("pinyin search tolerates catalog spellings and matches initials from the start of a name", () => {
+  const { entries } = indexCatalog({
+    fetchedAt: "2026-01-01", sourceUrl: "https://example.com",
+    heroes: [
+      { id: "1", name: "周瑜", pinyin: "zhouyv", avatar: "", roles: [] },
+      { id: "2", name: "赵云", pinyin: "zhaoyun", avatar: "", roles: [] },
+      { id: "3", name: "姜子牙", pinyin: "jiangziya", avatar: "", roles: [] },
+      { id: "4", name: "上官婉儿", pinyin: "shangguanwaner", avatar: "", roles: [] },
+    ],
+  });
+  const find = (query: string) => filterPool(entries, query, "", "全部").map(item => item.hero.name);
+  assert.deepEqual(find("ＺＹ"), ["周瑜", "赵云"]);
+  assert.deepEqual(find("zhōu yú"), ["周瑜"]);
+  assert.deepEqual(find("zhouyv"), ["周瑜"]);
+  assert.deepEqual(find("sgwe"), ["上官婉儿"]);
+});
+
+test("legal recommendations lead the pool once and keep their ranks after filtering", () => {
   const series = recordHero(newSeries(), catalog.byId.get("100")!);
-  const recommendations = ["100", "900", "582", "101"].map(heroId => ({ heroId, reason: "合成样例" }));
-  const { ordered, suggestions } = orderPool(poolEntries(catalog, series), undefined, recommendations);
+  const recommendations = ["100", "900", "582", "582", "101"].map(heroId => ({ heroId, reason: "合成样例" }));
+  const entries = poolEntries(catalog, series);
+  const { ordered, suggestions } = orderPool(entries, undefined, recommendations);
   assert.deepEqual(ordered.map(item => item.hero.id), ["582", "101", "102", "581", "100"]);
   assert.deepEqual([...suggestions.keys()], ["582", "101"]);
   const [match] = filterPool(ordered, "破晓", "打野", "战士");
   assert.equal(suggestions.get(match.hero.id)?.rank, 2);
   assert.equal(ordered.at(-1)?.reason, "本局已禁");
+  assert.equal(ordered.at(-1)?.usage?.when, "第 1 手");
 });
 
 test("a restored double pick excludes invalid IDs and conflicting forms without changing the confirmed pool", () => {
@@ -47,13 +66,32 @@ test("a restored double pick excludes invalid IDs and conflicting forms without 
   assert.equal(turn.side, "red");
   assert.equal(turn.min, 1);
   assert.equal(turn.max, 2);
+  assert.equal(turn.nextLabel, "连选后 蓝方连选");
+  assert.equal(draftTurn(recordHero(series, catalog.byId.get("581")!))?.nextLabel, "下一手 蓝方连选");
   const picked = resolveSelection(["100", "900", "999", "581", "581", "582", "101", "102"], catalog.byId, series, turn.max);
   assert.deepEqual(picked.map(hero => hero.id), ["581", "101"]);
   const entries = poolEntries(catalog, series);
   const pending = orderPool(entries, picked, [{ heroId: "582", reason: "合成样例" }]);
   assert.equal(pending.suggestions.has("582"), false);
   assert.equal(pending.ordered.find(item => item.hero.id === "582")?.reason, "己方已选其他形态");
+  assert.deepEqual(pending.ordered.map(item => item.hero.id), orderPool(entries).ordered.map(item => item.hero.id));
   assert.equal(orderPool(entries).ordered.find(item => item.hero.id === "582")?.reason, null);
+});
+
+test("unavailable cards identify the original pick and team after switching sides", () => {
+  let series = newSeries();
+  for (let hand = 1; hand <= 20; hand++) {
+    if (hand === 20) assert.equal(draftTurn(series)?.nextLabel, "登记胜方");
+    series = recordHero(series, hand === 5 ? catalog.byId.get("581")! : { id: String(200 + hand), name: `合成英雄${hand}` });
+  }
+  const next = { ...finishGame(series, "A"), blueTeam: "B" as const };
+  const entries = poolEntries(catalog, next);
+  const original = entries.find(item => item.hero.id === "581")!;
+  const otherForm = entries.find(item => item.hero.id === "582")!;
+  assert.equal(original.usage?.label, "A 队已选");
+  assert.equal(original.usage?.when, "第 1 局");
+  assert.equal(otherForm.usage?.label, "形态冲突");
+  assert.equal(otherForm.usage?.detail, "第 1 局第 5 手，蓝方 A 队选用形态甲");
 });
 
 test("a locked blue lineup does not restrict or reveal red's blind choices", () => {

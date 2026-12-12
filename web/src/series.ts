@@ -86,26 +86,41 @@ export function consecutiveTurnCount(series: Series): number {
   return consecutiveTurnsAt(currentTurns(series), series.history.length);
 }
 
-export function unavailableReason(series: Series, hero: Hero): string | null {
+export function heroRestriction(series: Series, hero: Hero) {
   const turn = currentTurns(series)[series.history.length];
   if (!turn) return null;
   const peak = isPeak(series);
-  const used = series.history.find(action =>
+  const index = series.history.findIndex(action =>
     (!peak || action.side === turn.side) && actionUsesHero(action, hero),
   );
-  if (used) return used.kind === "ban" ? "本局已禁" : "本局已选";
+  if (index >= 0) {
+    const action = series.history[index];
+    return {
+      reason: action.kind === "ban" ? "本局已禁" : "本局已选",
+      action, hand: index + 1, team: teamOnSide(series.blueTeam, action.side), game: null,
+    };
+  }
   if (!series.globalBP || peak) return null;
 
   // A pick consumes a hero for its own team across games. A ban targets
   // the opponent's available picks, including the shared Yuanliu pick identity.
   const ownTeam = teamOnSide(series.blueTeam, turn.side);
   const restrictedTeam = turn.kind === "pick" ? ownTeam : otherTeam(ownTeam);
-  const usedBefore = series.games.some(game =>
-    game.history.some(action => action.kind === "pick" &&
-      teamOnSide(game.blueTeam, action.side) === restrictedTeam && actionUsesHero(action, hero)),
-  );
-  if (!usedBefore) return null;
-  return turn.kind === "pick" ? "己方用过，不可选" : "对手用过不用禁";
+  for (const [gameIndex, game] of series.games.entries()) {
+    const pickIndex = game.history.findIndex(action => action.kind === "pick" &&
+      teamOnSide(game.blueTeam, action.side) === restrictedTeam && actionUsesHero(action, hero));
+    if (pickIndex >= 0) {
+      return {
+        reason: turn.kind === "pick" ? "己方用过，不可选" : "对手用过不用禁",
+        action: game.history[pickIndex], hand: pickIndex + 1, team: restrictedTeam, game: gameIndex + 1,
+      };
+    }
+  }
+  return null;
+}
+
+export function unavailableReason(series: Series, hero: Hero): string | null {
+  return heroRestriction(series, hero)?.reason ?? null;
 }
 
 export function peakLineupConflict(pendingLineup: readonly Hero[], hero: Hero): string | null {

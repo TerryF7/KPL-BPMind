@@ -181,7 +181,7 @@ function App() {
   }
 
   function confirmSelection() {
-    if (!turn || selected.length < turn.min) return;
+    if (!turn || selected.length < turn.min) return false;
     try {
       const next = peak ? recordPeakLineup(series, turn.side, selected) : recordHeroes(series, selected);
       setSeries(next);
@@ -189,9 +189,11 @@ function App() {
       if (next.history.length === currentTurns(next).length) {
         requestAnimationFrame(() => document.getElementById("series-result-title")?.focus());
       }
+      return true;
     } catch (cause) {
       const fallback = peak ? "无法锁定巅峰对决阵容。" : "无法记录该行动。";
       setError(cause instanceof Error ? cause.message : fallback);
+      return false;
     }
   }
 

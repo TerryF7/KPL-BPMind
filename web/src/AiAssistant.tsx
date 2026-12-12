@@ -1,4 +1,4 @@
-import { Cable, ChartColumn, ListChecks, MessagesSquare, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { ChartColumn, ListChecks, MessagesSquare, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { ModelSettings } from "./ModelSettings";
 import { SettingsSwitch } from "./SettingsSwitch";
 import { featureNames, localAssistant, type AssistantSettings, type Feature } from "./useAssistantSettings";
@@ -17,16 +17,18 @@ export function AiAssistant({ settings, active, analysisError, chatError, onRetr
     <section className="panel" aria-labelledby="ai-settings-title">
       <header className="panel-heading">
         <h2 id="ai-settings-title"><SlidersHorizontal size={17} aria-hidden="true"/>助手设置</h2>
+        {!localAssistant && <span className="ai-meta-pill">仅本地版可用</span>}
       </header>
       <div className="ai-panel-body ai-preferences">
+        {!localAssistant && <p className="ai-notice">在线版支持 BP 模拟和英雄图鉴。如需使用以下 AI 功能，请在本地运行 BPMind 并连接模型。</p>}
         <div className="ai-master-switch">
-          <SettingsSwitch label="AI 辅助" checked={settings.enabled} onChange={settings.toggleEnabled}/>
+          <SettingsSwitch label="AI 辅助" checked={localAssistant && settings.enabled} disabled={!localAssistant} onChange={settings.toggleEnabled}/>
         </div>
         <div className="ai-feature-list" role="group" aria-label="BP 辅助功能">
           {features.map(({ key, icon: Icon, description }) => <div className="ai-feature" key={key}>
             <Icon className="ai-feature-icon" size={32} aria-hidden="true"/>
             <SettingsSwitch label={featureNames[key]} description={description}
-              checked={settings.features[key]} disabled={!settings.enabled}
+              checked={localAssistant && settings.features[key]} disabled={!localAssistant || !settings.enabled}
               onChange={value => settings.toggleFeature(key, value)}/>
           </div>)}
         </div>
@@ -39,15 +41,9 @@ export function AiAssistant({ settings, active, analysisError, chatError, onRetr
         </div>}
       </div>
     </section>
-    <section className="panel" aria-labelledby="model-settings-title">
-      {localAssistant ? <ModelSettings active={active} connection={settings.connection} onChange={settings.changeConnection}
+    {localAssistant && <section className="panel" aria-labelledby="model-settings-title">
+      <ModelSettings active={active} connection={settings.connection} onChange={settings.changeConnection}
         reading={settings.readingConnection} statusError={settings.statusError} onRetryStatus={settings.refresh}/>
-        : <>
-          <header className="panel-heading">
-            <h2 id="model-settings-title"><Cable size={17} aria-hidden="true"/>模型连接</h2>
-          </header>
-          <p className="ai-panel-body ai-notice">请在本地开发版配置模型连接并使用 BP 辅助功能。</p>
-        </>}
-    </section>
+    </section>}
   </div>;
 }

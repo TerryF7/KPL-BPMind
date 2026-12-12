@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Grid2X2, Route, Search, Shapes, Undo2, X } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Grid2X2, Route, Search, Shapes, Undo2, X } from "lucide-react";
 import type { Recommendation } from "./bpAnalysis";
 import { officialHeroSource, snapshotDate, type Hero } from "./catalog";
 import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
@@ -18,7 +18,7 @@ type DraftControls = {
   picked: readonly Hero[];
   onToggle: (hero: Hero) => void;
   onClear: () => void;
-  onConfirm: () => void;
+  onConfirm: () => boolean;
   onUndo?: () => void;
   recommendations?: readonly Recommendation[];
   recommendationsPending: boolean;
@@ -94,23 +94,30 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
         {browse ? <span className="pool-source" title={`本地采集：${snapshotDate(catalog.fetchedAt)}`}>
           <CalendarDays size={14} aria-hidden="true"/>
           {snapshotDate(catalog.sourceUpdatedAt || catalog.fetchedAt)}</span>
-          : turn && <span className="pool-turn">{turn.label}</span>}
-        {turn && <span role="status" className={recommendationsPending ? "recommendation-status" : "visually-hidden"}>
-          {recommendationsPending ? <><span className="analysis-wait" aria-hidden="true"/>AI 推荐中</>
-            : suggestions.size > 0 && "本手推荐已就绪"}
-        </span>}
+          : turn && <span className="pool-turn">
+            <span className="turn-team">{turn.teamLabel}</span>
+            {turn.progress && <span className="turn-progress">{turn.progress}</span>}
+            <strong>{turn.actionLabel}</strong>
+            <span className="turn-next"><ArrowRight size={14} aria-hidden="true"/>{turn.nextLabel}</span>
+          </span>}
       </div>
       {!compact && pageActions}
     </header>
     <div className="pool-controls">
-      <div className="hero-search field-surface">
-        <Search size={16} aria-hidden="true"/>
-        <label htmlFor={searchId} className="visually-hidden">搜索英雄</label>
-        <input id={searchId} ref={searchBox} placeholder="搜索英雄名称或拼音" value={query}
-          type="search" onChange={e => { setQuery(e.target.value); changePage(0); }}/>
-        <button type="button" className="icon-button search-clear" data-visible={query ? "true" : "false"}
-          tabIndex={query ? 0 : -1} aria-hidden={!query} aria-label="清空搜索"
-          onClick={() => { setQuery(""); changePage(0); searchBox.current?.focus(); }}><X size={14} aria-hidden="true"/></button>
+      <div className="pool-search-row">
+        <div className="hero-search field-surface">
+          <Search size={16} aria-hidden="true"/>
+          <label htmlFor={searchId} className="visually-hidden">搜索英雄</label>
+          <input id={searchId} ref={searchBox} placeholder={compact && recommendationsPending ? "搜索英雄" : "英雄名、拼音或首字母"} value={query}
+            type="search" onChange={e => { setQuery(e.target.value); changePage(0); }}/>
+          <button type="button" className="icon-button search-clear" data-visible={query ? "true" : "false"}
+            tabIndex={query ? 0 : -1} aria-hidden={!query} aria-label="清空搜索"
+            onClick={() => { setQuery(""); changePage(0); searchBox.current?.focus(); }}><X size={14} aria-hidden="true"/></button>
+        </div>
+        {turn && <span role="status" className={recommendationsPending ? "recommendation-status" : "visually-hidden"}>
+          {recommendationsPending ? <>AI 推荐中<span className="ai-thinking-dots" aria-hidden="true"><i/><i/><i/></span></>
+            : suggestions.size > 0 && `已置顶 ${suggestions.size} 名推荐英雄`}
+        </span>}
       </div>
       <div className="pool-filter-field">
         <select className="branded-select pool-filter" aria-label="分路筛选" value={lane}
@@ -136,7 +143,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
       {hasMatches ? <div ref={grid} className={`hero-grid ${browse ? "catalog-grid" : "bp-grid"}`} data-page-anim={pageAnim}
         role={browse || multiple ? "group" : "radiogroup"}
         aria-label={browse ? "查看英雄资料" : turn?.groupLabel ?? "本局 BP 已完成"}>
-        {slice.map(({ hero, reason }) => <HeroTile key={hero.id} hero={hero} reason={reason}
+        {slice.map(({ hero, reason, usage }) => <HeroTile key={hero.id} hero={hero} reason={reason} usage={usage}
           mode={browse ? "browse" : multiple ? "multiple" : "single"} kind={turn?.kind}
           selected={pickedOrder.has(hero.id)} order={multiple ? pickedOrder.get(hero.id) : undefined}
           full={full} suggestion={suggestions.get(hero.id)} onActivate={draft?.onToggle ?? setDetail}/>)}
@@ -147,7 +154,11 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
         }}>清除筛选</button>
       </div>}
       {draft && <SelectionTray turn={draft.turn} picked={draft.picked} compact={compact} suggestions={suggestions}
-        onClear={draft.onClear} onConfirm={draft.onConfirm}/>}
+        onClear={draft.onClear} onRemove={draft.onToggle} onConfirm={() => {
+          if (!draft.onConfirm()) return;
+          setQuery("");
+          changePage(0);
+        }}/>}
     </div>
     {detail && <HeroDialog detail={detail} onClose={() => setDetail(null)}/>}
   </section>;

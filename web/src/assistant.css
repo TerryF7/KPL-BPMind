@@ -56,6 +56,11 @@
 }
 .ai-exchange p, .ai-notice { font-size: 14px; line-height: 1.5; letter-spacing: -0.224px; overflow-wrap: anywhere; text-wrap: pretty; }
 .ai-notice { color: var(--muted); margin: 0; }
+.ai-preferences .ai-notice {
+  margin-block: 14px 4px; padding: 12px 14px; border-radius: var(--radius-md);
+  color: var(--ink-80); background: var(--primary-tint);
+}
+.ai-preferences .switch-target:has(input:disabled) { opacity: .62; }
 .ai-feature-feedback {
   display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding-block: 10px;
   font-size: 12px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere;

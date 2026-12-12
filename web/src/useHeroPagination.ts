@@ -17,21 +17,21 @@ export function useHeroPagination(count: number, browse: boolean) {
     const element = grid.current;
     if (!element) return;
     const workspace = browse ? element.closest(".workspace") : null;
-    const footer = browse ? document.querySelector(".site-footer") : null;
+    const footer = browse ? document.querySelector(".site-footer") : element.parentElement?.querySelector(".selection-tray");
     const measurePage = () => {
       if (!element.clientWidth) return;
       const style = getComputedStyle(element);
       // The resolved auto-fill template lists a length for each column, including empty tracks.
       const columns = style.gridTemplateColumns.trim().split(/\s+/).length;
       let rows = Math.ceil(targetPageSize / columns);
-      const card = workspace && element.firstElementChild;
-      if (workspace && card) {
+      const card = element.firstElementChild;
+      if (card) {
         const cardRect = card.getBoundingClientRect();
         const gap = Number.parseFloat(style.rowGap);
         if (cardRect.width > 0) {
-          const gridBottom = element.getBoundingClientRect().bottom;
+          const gridRect = element.getBoundingClientRect();
           const spaceBelow = Number.parseFloat(style.paddingBottom)
-            + (workspace.getBoundingClientRect().bottom - gridBottom)
+            + (workspace ? workspace.getBoundingClientRect().bottom - gridRect.bottom : 0)
             + (footer?.getBoundingClientRect().height ?? 0);
           // Measure from the top of the page so scrolling does not change pagination.
           const available = document.documentElement.clientHeight - cardRect.top - window.scrollY - spaceBelow;
@@ -44,10 +44,10 @@ export function useHeroPagination(count: number, browse: boolean) {
     const observer = new ResizeObserver(measurePage);
     observer.observe(element);
     if (footer) observer.observe(footer);
-    if (browse) window.addEventListener("resize", measurePage);
+    window.addEventListener("resize", measurePage);
     return () => {
       observer.disconnect();
-      if (browse) window.removeEventListener("resize", measurePage);
+      window.removeEventListener("resize", measurePage);
     };
   }, [browse, hasMatches]);
 
