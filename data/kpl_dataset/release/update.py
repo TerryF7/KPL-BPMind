@@ -81,6 +81,7 @@ def update_release(data_dir: Path, archive, *, since_year=2026) -> UpdateResult:
                 db.row_factory = sqlite3.Row
                 db.execute("PRAGMA foreign_keys=ON")
                 legacy = db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='hero_changes'").fetchone()
+                schema_before = db.execute("PRAGMA schema_version").fetchone()[0]
                 removed = 0
                 added = set()
                 def fetch(url):
@@ -90,6 +91,9 @@ def update_release(data_dir: Path, archive, *, since_year=2026) -> UpdateResult:
                     if legacy:
                         removed = db.execute("SELECT count(*) FROM hero_changes").fetchone()[0]
                         db.execute("DROP TABLE hero_changes")
+                    # 早期发布包没有修订表，继续按原始异常标记处理。
+                    if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='data_corrections'").fetchone():
+                        db.execute(Path(__file__).with_name("schedule_issues.sql").read_text(encoding="utf-8"))
                     for record in collect_new_games(db, fetch, since_year=since_year):
                         _insert(db, "games", [record.game])
                         _insert(db, "lineups", record.lineups)
@@ -100,8 +104,9 @@ def update_release(data_dir: Path, archive, *, since_year=2026) -> UpdateResult:
                 if db.execute("PRAGMA quick_check").fetchone()[0] != "ok" or db.execute("PRAGMA foreign_key_check").fetchone():
                     raise ValueError("增量 SQLite 的完整性检查未通过")
                 write_release_exports(db, data_dir / CORPUS, stage / CORPUS, stage / GUIDE, added)
+                schema_changed = db.execute("PRAGMA schema_version").fetchone()[0] != schema_before
             # SQLite 在线备份的页头可能变化。无逻辑修改时，保留原数据库字节。
-            changed = [DATABASE] if added or legacy else []
+            changed = [DATABASE] if added or schema_changed else []
             changed += [name for name in (CORPUS, GUIDE)
                         if not filecmp.cmp(data_dir / name, stage / name, shallow=False)]
             if changed:

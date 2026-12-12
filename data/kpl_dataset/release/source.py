@@ -40,6 +40,35 @@ def _detail(fetch, game_id):
     return source._payload(raw, "data", expected=game_id)
 
 
+def _known_text(value):
+    value = source._id(value)
+    return None if value == "未知" else value
+
+
+def _validate_actions(game_id, lineup, actions, *, has_bans):
+    """只核对已知英雄，不从局号或缺失动作推断禁选顺序。"""
+    heroes = {hero_id for _, hero_id in lineup}
+    if has_bans and len(heroes) != len(lineup):
+        raise ValueError(f"小局 {game_id} 常规禁选的双方阵容有重复英雄")
+
+    seen = set()
+    for row in actions:
+        hero_id, camp = row["hero_id"], row["camp"]
+        if hero_id is None:
+            continue
+        # 盲选或赛制待定时允许双方镜像，接口也可能只返回部分 Pick。
+        key = hero_id if has_bans else (camp, hero_id)
+        label = f"小局 {game_id} 的 BP 数组第 {row['source_order']} 项"
+        if key in seen:
+            raise ValueError(f"{label} 重复禁选英雄 {hero_id}")
+        seen.add(key)
+        if row["action"] == "ban":
+            if hero_id in heroes:
+                raise ValueError(f"{label} 禁用的英雄 {hero_id} 出现在最终阵容")
+        elif lineup.get((camp, hero_id)) != row["hero_name"]:
+            raise ValueError(f"{label} 的 Pick 与最终阵容不符（阵营 {camp}，英雄 {hero_id}）")
+
+
 def _match_game(league, match, game_id, number, detail):
     status = source._int(detail.get("status"))
     if status in (0, 1):
@@ -56,18 +85,19 @@ def _match_game(league, match, game_id, number, detail):
 
     players = []
     camps = Counter()
-    identities = set()
+    lineup = {}
     for _, _, camp, _, player, hero_id, hero, _, lane, _ in source._lineup_rows(game_id, detail):
+        hero = _known_text(hero)
         if camp not in (1, 2) or not hero_id or not hero:
             continue
         camps[camp] += 1
-        identities.add((camp, hero_id))
+        lineup[camp, hero_id] = hero
         players.append(dict(game_id=game_id, camp=camp, hero_id=hero_id, hero_name=hero,
-                            player_name=player or None, position_name=lane or None))
+                            player_name=_known_text(player), position_name=_known_text(lane)))
     winner = source._winner(status, detail.get("win_camp"))
     duration = source._int(detail.get("game_duration")) or None
     if (not winner or len(detail.get("battle_player_list") or ()) != 10
-            or len(identities) != 10 or camps != {1: 5, 2: 5}):
+            or len(lineup) != 10 or camps != {1: 5, 2: 5}):
         logger.warning("小局 %s 的最终阵容或胜方尚未齐全，下次更新将重试", game_id)
         return None
 
@@ -79,6 +109,7 @@ def _match_game(league, match, game_id, number, detail):
     for _, order, camp, verb, hero_id, hero, _, _ in raw_actions:
         if camp not in (1, 2) or not verb:
             raise ValueError(f"小局 {game_id} 的第 {order} 个 BP 元素缺少有效阵营或动作")
+        hero = _known_text(hero)
         if not hero or not hero_id:
             # 官方空英雄位仍占用原始数组位置。
             hero = hero_id = None
@@ -89,20 +120,24 @@ def _match_game(league, match, game_id, number, detail):
 
     bo = source._int(match.get("bo"))
     bans = any(row["action"] == "ban" for row in actions)
+    _validate_actions(game_id, lineup, actions, has_bans=bans)
     named_solo = bo == 1 and "巅峰对决" in (match.get("match_stage_desc"), match.get("match_desc"))
     mirrored_decider = bo == number == 9 and len({p["hero_id"] for p in players}) < 10
     peak = not bans and (bo == number == 7 or named_solo or mirrored_decider)
     coverage = {"missing": "lineup_only", "partial": "partial_api", "count_complete": "count_complete"}[bp_status]
     if peak:
         bp_status = coverage = "blind_pick"
-        actions = []  # 盲选不产生逐手 BP 记录；两侧各自的十个选择保存在最终阵容。
+        actions = []  # 盲选不产生逐手 BP 记录，双方十个选择保存在最终阵容。
     issue = "ban_in_bo7_decider" if bo == number == 7 and bans else None
     blue, red = source._dict(detail.get("camp1")), source._dict(detail.get("camp2"))
+    blue_id, red_id = source._id(blue.get("team_id")), source._id(red.get("team_id"))
+    if blue_id and blue_id == red_id:
+        raise ValueError(f"小局 {game_id} 的蓝红方战队 ID 相同：{blue_id}")
     game = dict(game_id=game_id, match_id=source._id(match["match_id"]), league_id=source._id(league["league_id"]),
                 league_name=league["league_name"], stage=match.get("match_stage_desc"),
                 series_start=match.get("start_time"), bo=bo, game_number=number,
-                blue_team_id=source._id(blue.get("team_id")), blue_team=blue.get("team_name") or None,
-                red_team_id=source._id(red.get("team_id")), red_team=red.get("team_name") or None,
+                blue_team_id=blue_id, blue_team=blue.get("team_name") or None,
+                red_team_id=red_id, red_team=red.get("team_name") or None,
                 win_camp=winner, duration_ms=duration, is_peak_showdown=1 if peak else (0 if bans else None),
                 bp_status=bp_status, bp_coverage=coverage, issue_flags=issue,
                 game_url=source.game_url(game_id), schedule_url=source.schedule_url(league["league_id"]),

@@ -116,3 +116,32 @@ test("static export isolates teams, disambiguates namesakes and uses the regular
     db.close();
   }
 });
+
+test("reviewed schedules count again, unresolved flags still exclude the entire series", () => {
+  // Synthetic review view isolates the consumer from the SQL classification tests.
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`
+      CREATE TABLE games (game_id, match_id, league_id, league_name, stage, series_start, bo, game_number,
+        blue_team_id, blue_team, red_team_id, red_team, win_camp, duration_ms, is_peak_showdown, bp_coverage, issue_flags);
+      CREATE TABLE lineups (game_id, camp, hero_id, hero_name, player_name, position_name);
+      CREATE TABLE bp_actions (game_id, camp, hero_id, hero_name, action);
+      INSERT INTO games VALUES
+        ('a','1','10','合成赛',NULL,'2026-06-01',3,1,'1','甲','2','乙',1,NULL,0,'lineup_only','duplicate_game_number'),
+        ('b','1','10','合成赛',NULL,'2026-06-01',3,2,'2','乙','1','甲',2,NULL,0,'lineup_only',NULL);
+    `);
+    function stats() {
+      const history = JSON.parse(readTeamFiles(db).get("1")!);
+      return summarize(teamMatches(history, "1")).series;
+    }
+    assert.equal(stats().count, 0);
+    db.exec("CREATE VIEW schedule_issues AS SELECT game_id, game_id='a' AS resolved FROM games WHERE issue_flags IS NOT NULL");
+    assert.deepEqual(stats(), { count: 1, wins: 1 });
+    db.exec("UPDATE games SET issue_flags='other' WHERE game_id='b'");
+    assert.equal(stats().count, 0);
+    db.exec("UPDATE games SET issue_flags=NULL, game_number=1 WHERE game_id='b'");
+    assert.equal(stats().count, 0);
+  } finally {
+    db.close();
+  }
+});

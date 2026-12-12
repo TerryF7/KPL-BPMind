@@ -267,6 +267,7 @@ def test_chat_passes_historical_lane_query_to_the_model(client, question, monkey
         assert {key: statistics[key] for key in params} == params
         if expected_count:
             row, = statistics["rows"]
+            assert row["repeated_lane_appearances"] == 0
             assert (row["position_name"], row["appearances"], row["missing_appearances"]) == (
                 "游走", expected_count, 0,
             )
