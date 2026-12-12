@@ -121,11 +121,21 @@ def _guide(cursor, counts, sample):
         "做赛前或逐手推荐时，输入只能使用决策当时已公开的信息，必须排除当前局的最终阵容、胜方和后续禁选动作。", "",
         "- `games` 记录赛事、赛段、系列赛、局号、当局蓝红方、胜方和时长；"
         "`lineups` 每行是一名上场英雄，记录当局阵营、英雄以及已知选手和分路。",
-        "- `bp_actions` 每行是一手 Ban 或 Pick，`source_order`（从 1 开始）沿用腾讯接口数组顺序。"
+        "- `bp_actions` 每行是一手 Ban 或 Pick，`source_order`（从 1 开始）记录归档时的腾讯接口数组位置，重复请求的顺序可能不同。"
         "经历史录像核验的手次或区间见 `verified_order_from`、`verified_order_to` 和 `bp_evidence`"
         "（同队双选窗口内的先后可能未知）。整局 `bp` 文档包含完整后续手次，仅适合赛后复盘。",
         f"- 共标记 {peaks:,} 局巅峰对决（`is_peak_showdown = 1`），双方直接盲选阵容且允许镜像英雄。"
         "这类对局保留阵容与赛果，常规禁选为空。",
+    ])
+    if cursor.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='data_corrections'").fetchone():
+        sections.extend([
+            "- `data_corrections` 逐项记录历史核验的原值、修订值、来源和依据。"
+            "`row_key` 在 `games` 中留空，在 `lineups` 中为 `阵营:英雄 ID`，在 `bp_actions` 中为 `action_id`。",
+            "- 选手与分路优先保留腾讯小局详情。缺项按当局战报或转播的选手名和分路标记补录，"
+            "同队的分路标签可能重复，不能据此断定实际走线。`bp_status` 和 `issue_flags` 保留原始接口状态与赛程异常，"
+            "核验后的归属与局号以 `games` 为准。巅峰对决和经核实的空 Ban 位不填虚构英雄。",
+        ])
+    sections.extend([
         "", "## 查询英雄分路", "",
         "用英雄 ID 或全名查询。赛事 ID 与日期可组合筛选，日期按系列赛开赛日计算，含首尾两日。"
         "例如查询 2026 年 KPL 夏季赛的墨子出场分路。", "",
