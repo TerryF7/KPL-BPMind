@@ -69,7 +69,7 @@ function MatchList({ matches, ...directory }: Directory & { matches: TeamMatch[]
     <header className="panel-heading">
       <h2><Swords size={18} aria-hidden="true"/>比赛记录<span className="pool-count">{matches.length}</span></h2>
       <button type="button" className="text-button" onClick={() => { setOlderFirst(!olderFirst); setPage(0); }}>
-        <ArrowUpDown size={14} aria-hidden="true"/>{olderFirst ? "最早优先" : "最近优先"}
+        <ArrowUpDown size={14} aria-hidden="true"/>{olderFirst ? "从旧到新" : "从新到旧"}
       </button>
     </header>
     <div className="history-row stat-columns">
