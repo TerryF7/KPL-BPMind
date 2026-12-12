@@ -1,12 +1,14 @@
 """合成 BP 局面覆盖本地分路核对、连选推演及 HTTP / CLI 隔离。"""
 
 import json
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from bpmind import coach, model_store
+from bpmind import connection, model_store
 from bpmind.__main__ import main
 from bpmind.api import app
 from bpmind.contracts import Context
@@ -47,7 +49,7 @@ def client(monkeypatch):
         pytest.fail("本地核对不应读取模型连接或访问服务商")
 
     monkeypatch.setattr(model_store, "current", unexpected)
-    monkeypatch.setattr(coach, "AsyncOpenAI", unexpected)
+    monkeypatch.setattr(connection.ModelConnection, "client", unexpected)
     with TestClient(app, base_url="http://localhost") as session:
         yield session
 
@@ -160,3 +162,21 @@ def test_cli_final_pick_uses_only_the_requested_snapshot(client, tmp_path, capsy
     assert reply == client.post("/api/ai/chat", json=body).json()
     assert "2 名英雄可补齐五路" in reply["reply"]
     assert "射手" in reply["reply"] and "形态甲" in reply["reply"] and "形态乙" not in reply["reply"]
+
+
+def test_local_question_starts_without_loading_model_packages(tmp_path):
+    # 用新进程避免其他测试预先导入 SDK，检查自然语言分流也能走轻量路径。
+    path = tmp_path / "local.json"
+    body = {"context": position(20), "messages": [{"role": "user", "content": "本手谁能补位？"}]}
+    path.write_text(json.dumps(body), encoding="utf-8")
+    script = """
+import sys
+from bpmind.__main__ import main
+main()
+assert {"openai", "langchain", "langgraph", "langchain_openai", "bpmind.bp_agent"}.isdisjoint(sys.modules)
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(path), "--json"], cwd=Path(__file__).resolve().parents[2],
+        check=True, stdout=subprocess.PIPE, text=True,
+    )
+    assert "2 名英雄可补齐五路" in json.loads(result.stdout)["reply"]

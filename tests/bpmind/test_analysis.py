@@ -7,14 +7,14 @@ import pytest
 from fastapi.testclient import TestClient
 from openai import AsyncOpenAI
 
-from bpmind import coach, model_store
+from bpmind import connection, model_store
 from bpmind.api import app
 
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):
     monkeypatch.setattr(model_store, "SETTINGS_FILE", tmp_path / "private" / "model.json")
-    model_store.save(coach.ModelConnection("openai", "analysis-fixture", "synthetic-test-key"))
+    model_store.save(connection.ModelConnection("openai", "analysis-fixture", "synthetic-test-key"))
     with TestClient(app, base_url="http://localhost") as session:
         yield session
 
@@ -49,7 +49,7 @@ def mock_provider(monkeypatch, result, status="completed"):
                 {"type": "output_text", "text": json.dumps(result), "annotations": []},
             ]}],
         })
-    monkeypatch.setattr(coach, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
+    monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
     ))
     return captured
@@ -59,6 +59,29 @@ def post(client, context, recommendations=True, estimate=True, headers=None):
     return client.post("/api/ai/analysis", headers=headers, json={
         "context": context, "recommendations": recommendations, "winEstimate": estimate,
     })
+
+
+def test_chat_and_analysis_release_separate_clients_on_failure(client, monkeypatch):
+    sessions, budgets = [], []
+
+    def unavailable(request):
+        budgets.append(json.loads(request.content)["max_output_tokens"])
+        return httpx.Response(429, json={"error": {"message": "synthetic"}})
+
+    def provider(**kwargs):
+        session = httpx.AsyncClient(transport=httpx.MockTransport(unavailable))
+        sessions.append(session)
+        return AsyncOpenAI(**kwargs, http_client=session)
+
+    monkeypatch.setattr("openai.AsyncOpenAI", provider)
+    context = position()
+    response = client.post("/api/ai/chat", json={
+        "context": context, "messages": [{"role": "user", "content": "请给本手建议"}],
+    })
+    assert response.status_code == 502
+    assert post(client, context).status_code == 502
+    assert budgets == [1000, 1200]
+    assert len(sessions) == 2 and all(session.is_closed for session in sessions)
 
 
 @pytest.mark.parametrize(("hand", "pool", "recommend", "estimate", "count", "forecast"), [

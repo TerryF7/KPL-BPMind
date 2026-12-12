@@ -90,7 +90,7 @@ def test_model_transport_and_errors(client, question, monkeypatch, upstream_stat
             return httpx.Response(upstream_status, json={"error": {"message": "private-upstream-details"}})
         return provider_response(body, [assistant_message("蓝方可禁合成英雄。")])
 
-    monkeypatch.setattr(coach, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
+    monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(model_endpoint)),
     ))
     assert client.get("/api/ai/status").json()["available"] is True
@@ -112,7 +112,7 @@ def sdk_scenario(monkeypatch, responder):
         items = responder(len(captured), payload)
         return provider_response(payload, items, len(captured))
 
-    monkeypatch.setattr(coach, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
+    monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
     ))
     return captured
@@ -415,7 +415,7 @@ def test_panel_saves_and_uses_verified_connection(client, question, monkeypatch,
             output = [assistant_message(json.dumps({"callId": "call_synthetic", "exampleHeroId": "101"}))]
         return provider_response(body, output, len(received))
 
-    monkeypatch.setattr(coach, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
+    monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
     ))
     result = client.post("/api/ai/connection/test", headers=headers)
@@ -472,7 +472,7 @@ def test_probe_failure_hides_provider_error(client, monkeypatch, status, message
     def endpoint(request):
         return httpx.Response(status, json={"error": {"message": "synthetic-private-detail"}})
 
-    monkeypatch.setattr(coach, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
+    monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
     ))
     response = client.post("/api/ai/connection/test", headers={"X-BPMind-Provider": "openai",
@@ -507,7 +507,7 @@ def test_custom_base_url_is_normalized_persisted_and_used(client, question, monk
         body = json.loads(request.content)
         return provider_response(body, [assistant_message("已通过自定义端点回复。")], len(seen_urls))
 
-    monkeypatch.setattr(coach, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
+    monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
     ))
     headers = {
@@ -558,3 +558,73 @@ def test_legacy_saved_connection_without_base_url_defaults_to_provider_url(clien
             "id": "a" * 32, "provider": "openai", "model": "gpt-6-luna", "baseUrl": "https://api.openai.com/v1",
         },
     }
+
+
+@pytest.mark.parametrize(("scenario", "rounds", "queries"), [
+    ("outside_scope", 1, 0), ("invalid_turn", 1, 0), ("repeat", 2, 1),
+])
+def test_history_query_boundaries(client, question, monkeypatch, scenario, rounds, queries):
+    from bpmind.tools import bp_relations, hero_lane_stats
+
+    question["context"]["bpReference"] = {
+        "decisionDate": "2026-09-05", "leagueId": "20260003", "matchIds": ["98765"],
+    }
+    question["messages"][0]["content"] = "历史比赛里合成英雄和谁搭配？"
+    calls = []
+
+    def query(hero, **kwargs):
+        calls.append(hero)
+        return {"rows": [], "heroes": {}}
+
+    monkeypatch.setattr(bp_relations, "query_hero_relations", query)
+    monkeypatch.setattr(hero_lane_stats, "query_hero_lanes", lambda **kw: pytest.fail("回放不得查询全库"))
+
+    def responder(number, payload):
+        if number == 1:
+            assert [tool["name"] for tool in payload["tools"]] == ["get_bp_relations"]
+        else:
+            assert not payload.get("tools")
+        if scenario == "outside_scope":
+            args = {"hero": "合成英雄", "league": None, "start": None, "end": None}
+            return [function_item(name="get_hero_lane_stats", arguments=json.dumps(args))]
+        args = {"hero": "合成英雄", "turn": 21 if scenario == "invalid_turn" else 7}
+        return [function_item(name="get_bp_relations", arguments=json.dumps(args), call_id=f"call_{number}")]
+
+    captured = sdk_scenario(monkeypatch, responder)
+    assert client.post("/api/ai/chat", json=question).status_code == 502
+    assert len(captured) == rounds and calls == ["合成英雄"] * queries
+
+
+def test_concurrent_answers_isolate_evidence_with_same_call_id(question, monkeypatch):
+    import asyncio
+
+    barrier = asyncio.Barrier(2)
+
+    async def endpoint(request):
+        payload = json.loads(request.content)
+        if payload.get("tools"):
+            await asyncio.wait_for(barrier.wait(), timeout=5)
+            return provider_response(payload, [function_item(lane=None)])
+        snapshot = next(item for item in payload["input"] if item.get("role") == "user")
+        hero, = json.loads(snapshot["content"])["legalHeroes"]
+        citation = {"callId": "call_synthetic", "exampleHeroId": hero["id"]}
+        return provider_response(payload, [assistant_message(json.dumps(citation))], 2)
+
+    monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
+        **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
+    ))
+    config = coach.ModelConnection("openai", "offline-model", "offline-test-only")
+
+    async def ask(hero_id):
+        request = coach.ChatRequest.model_validate(question)
+        hero, = request.context.legal_heroes
+        hero.id, hero.name = hero_id, f"合成英雄{hero_id}"
+        return await coach.answer(request, config)
+
+    async def run():
+        return await asyncio.gather(ask("101"), ask("102"))
+
+    for result, expected in zip(asyncio.run(run()), ("101", "102"), strict=True):
+        assert result.evidence.callId == "call_synthetic"
+        hero, = result.evidence.heroes
+        assert hero.id == expected and f"合成英雄{expected}" in result.reply

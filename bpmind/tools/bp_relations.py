@@ -1,10 +1,7 @@
 """把有时间边界的 KPL 观察提供给推荐和咨询，不允许模型自行扩大参考范围。"""
 
-import json
 import sqlite3
-from typing import Any
 
-from langchain.tools import ToolRuntime, tool
 from pydantic import Field
 
 from data.kpl_dataset.release.bp_history import TURNS
@@ -61,20 +58,13 @@ def current_relations(position: Context) -> dict | None:
     return _compact(result)
 
 
-@tool
-def get_bp_relations(hero: str, turn: int | None, runtime: ToolRuntime[Any]) -> str:
-    """查一位英雄在本次限定的近期 KPL 比赛里的常见搭档、后续应对、双选和禁用。
-
-    hero 填英雄全名或 ID。turn 填要观察的后续操作手次（1–20），查全部手次及同队搭配填 null。
-    不能用它判断合法性或证明胜率、因果关系。模型不能更改日期或赛事。
-    """
-    reference = runtime.context.position.bp_reference
+def hero_relations(reference: BPReference | None, args: RelationLookup) -> dict:
+    """查询范围只来自已确认的局面。"""
     if reference is None:
-        return json.dumps({"error": "未提供参考范围。"}, ensure_ascii=False)
+        return {"error": "未提供参考范围。"}
     try:
-        result = _compact(query_hero_relations(hero, turn=turn, **_scope(reference)))
+        return _compact(query_hero_relations(args.hero, turn=args.turn, **_scope(reference)))
     except (OSError, sqlite3.Error):
-        result = {"error": "本地赛事库不可用。"}
+        return {"error": "本地赛事库不可用。"}
     except ValueError as error:
-        result = {"error": str(error)}
-    return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+        return {"error": str(error)}

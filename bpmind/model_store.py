@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
-from .coach import PROVIDER_URLS, CoachError, ModelConnection, normalize_base_url
+from .connection import PROVIDER_URLS, CoachError, ModelConnection, normalize_base_url
 
 SETTINGS_FILE = Path.home() / ".config" / "bpmind" / "model-connection.json"
 

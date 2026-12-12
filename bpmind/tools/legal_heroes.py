@@ -1,12 +1,6 @@
 """只读查询当前手的英雄候选，并用本次工具输出核对引用。"""
 
-from typing import Any
-
-from langchain.tools import ToolRuntime, tool
-
 from ..contracts import CandidateEvidence, ChatAnswer, Context, EvidenceHero, Lane, StrictModel
-
-TOOL_NAME = "list_legal_heroes"
 
 
 class Lookup(StrictModel):
@@ -27,13 +21,6 @@ def lookup(context: Context, args: Lookup, call_id: str) -> CandidateEvidence:
         callId=call_id, lane=args.lane, heroes=heroes,
         unknownLaneCount=sum(not h.lanes for h in context.legal_heroes),
     )
-
-
-@tool(TOOL_NAME, response_format="content_and_artifact")
-def list_legal_heroes(lane: Lane | None, runtime: ToolRuntime[Any]) -> tuple[str, CandidateEvidence]:
-    """列出本手合法候选。lane 填图鉴分路，查询全部英雄时填 null。"""
-    evidence = lookup(runtime.context.position, Lookup(lane=lane), runtime.tool_call_id)
-    return evidence.model_dump_json(), evidence
 
 
 def verified_answer(context: Context, evidence: CandidateEvidence, citation: Citation) -> ChatAnswer:

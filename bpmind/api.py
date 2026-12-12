@@ -9,7 +9,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import model_store
 from .analysis import AnalysisRequest, BPAnalysis, analyze
-from .coach import PROVIDER_URLS, CoachError, ModelConnection, consult, normalize_base_url, probe_connection
+from .coach import consult
+from .connection import PROVIDER_URLS, CoachError, ModelConnection, normalize_base_url, probe_connection
 from .contracts import ChatAnswer, ChatRequest
 from .local import LaneCheck
 

@@ -3,12 +3,9 @@
 import json
 from typing import Annotated, Self
 
-from langchain_core.messages import HumanMessage, SystemMessage
-from langsmith import tracing_context
-from openai import APIError, APITimeoutError
 from pydantic import Field, StringConstraints, model_validator
 
-from .coach import CoachError, ModelConnection
+from .connection import CoachError, ModelConnection, model_session
 from .contracts import Context, FinishedPosition, HeroId, WireModel
 from .prompts import DRAFT_GUIDANCE, RELATION_GUIDANCE, model_snapshot
 
@@ -74,6 +71,9 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection) -> BPAn
     if not (recommend or estimate):
         return BPAnalysis(recommendations=[], winEstimate=None)
 
+    from langchain_core.messages import HumanMessage, SystemMessage
+    from openai import APIError, APITimeoutError
+
     # For a forecast alone the provider needs confirmed picks and bans, not the entire hero catalogue.
     snapshot = await model_snapshot(position, include_candidates=recommend)
     payload = {"context": snapshot, "recommendations": recommend, "winEstimate": estimate}
@@ -81,16 +81,14 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection) -> BPAn
     if "bpEvidence" in snapshot:
         instructions += "\n" + RELATION_GUIDANCE
     try:
-        with tracing_context(enabled=False):
-            async with connection.client() as client:
-                model = connection.chat_model(client, max_tokens=1200)
-                structured = model.with_structured_output(
-                    ModelAnalysis, method="json_schema", strict=True, include_raw=True,
-                )
-                response = await structured.ainvoke([
-                    SystemMessage(content=instructions),
-                    HumanMessage(content=json.dumps(payload, ensure_ascii=False)),
-                ])
+        async with model_session(connection, max_tokens=1200) as model:
+            structured = model.with_structured_output(
+                ModelAnalysis, method="json_schema", strict=True, include_raw=True,
+            )
+            response = await structured.ainvoke([
+                SystemMessage(content=instructions),
+                HumanMessage(content=json.dumps(payload, ensure_ascii=False)),
+            ])
         if response["raw"].response_metadata.get("status") != "completed":
             raise CoachError(502, "模型未完成本手分析，请重试或切换模型。")
         result = response["parsed"]

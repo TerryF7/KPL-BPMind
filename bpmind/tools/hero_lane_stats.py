@@ -1,12 +1,10 @@
 """供 BP 问答查询腾讯赛事发布库的英雄分路统计。"""
 
-import json
 import re
 import sqlite3
 from datetime import date
 from typing import Self
 
-from langchain.tools import tool
 from pydantic import model_validator
 
 from data.kpl_dataset.release.hero_lanes import query_hero_lanes
@@ -35,25 +33,19 @@ class HeroLaneLookup(StrictModel):
         return self
 
 
-@tool(args_schema=HeroLaneLookup)
-def get_hero_lane_stats(hero: str, league: str | None, start: str | None, end: str | None) -> str:
-    """查询一位英雄在已收录职业比赛的分路出场次数和比例。
-
-    hero 填英雄全名或 ID。league 填带年份的腾讯赛事名称或赛事 ID。
-    start 和 end 填 YYYY-MM-DD，按系列赛开赛日筛选，包含首尾。
-    省略的筛选填 null。用户只指定赛年时，用对应年份的起止日期。
-    """
-    hero = hero.strip()
-    league = league.strip() if league else None
+def lane_stats(args: HeroLaneLookup) -> dict:
+    hero = args.hero.strip()
+    league = args.league.strip() if args.league else None
     hero_is_id = hero.isascii() and hero.isdecimal()
     league_is_id = bool(league and league.isascii() and league.isdecimal())
-    result = {"hero": hero, "league": league, "start": start, "end": end}
+    result = {"hero": hero, "league": league, "start": args.start, "end": args.end}
     try:
         result["rows"] = query_hero_lanes(
             hero_id=hero if hero_is_id else None, hero_name=None if hero_is_id else hero,
             league_id=league if league_is_id else None, league_name=None if league_is_id else league,
-            start=date.fromisoformat(start) if start else None, end=date.fromisoformat(end) if end else None,
+            start=date.fromisoformat(args.start) if args.start else None,
+            end=date.fromisoformat(args.end) if args.end else None,
         )
     except (OSError, sqlite3.Error):
         result["error"] = "本地 KPL 赛事库暂时无法读取。"
-    return json.dumps(result, ensure_ascii=False)
+    return result

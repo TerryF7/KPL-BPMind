@@ -19,6 +19,8 @@
 | --- | --- |
 | `web/` | BP 模拟器、战队历史查询、英雄图鉴与 AI 辅助前端，`web/scripts/` 存放图鉴同步脚本 |
 | `bpmind/` | 本机 AI 问答与自动分析服务（FastAPI + CLI） |
+| `bpmind/bp_agent/` | 自由问答的工具授权、单次查询和证据核对 |
+| `bpmind/tools/` | 候选、历史分路和近期 BP 关系查询，可独立于模型框架使用 |
 | `data/` | KPL 发布数据，包含 `kpl-data.sqlite3`（发布库）、`kpl-data.jsonl`（RAG 语料）与 `kpl-data.md`（覆盖统计与样例） |
 | `data/kpl_dataset/` | 数据集工具包：`sources/` 抓腾讯接口，`snapshot/` 构建离线分析快照，`release/` 增量更新发布包 |
 | `tests/bpmind/`、`tests/kpl_dataset/` | 后端应用测试与数据集测试 |
@@ -83,7 +85,7 @@ uv run --locked uvicorn bpmind.api:app --host 127.0.0.1 --port 8000
 | 连选首手指定英雄 | `"check": "fit", "heroId": "540"`，示例 ID 必须在本手合法池 | 无需 |
 | 自由问答 | `"messages": [{"role":"user","content":"本手有哪些风险？"}]` | 使用已保存的连接 |
 
-`check` 和 `messages` 不能混用。本地核对返回 `reply`，不会调用模型。自由问答中独立提问「双方还缺哪些分路？」或「本手谁能补位？」也会在本机处理。
+`check` 和 `messages` 不能混用。本地核对只返回 `reply`。CLI 运行这类查询时不会加载模型 SDK 或 Agent 框架。自由问答中独立提问「双方还缺哪些分路？」或「本手谁能补位？」也会在本机处理。
 
 ### 3. 更新 KPL 比赛数据
 
