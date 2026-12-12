@@ -12,6 +12,7 @@ import pytest
 
 from data.kpl_dataset.sources.matches import INDEX, game_url, schedule_url
 from data.kpl_dataset import __main__ as cli
+from data.kpl_dataset.release.source import collect_new_games
 from data.kpl_dataset.release.update import UpdateResult, update_release
 
 
@@ -220,3 +221,28 @@ def test_unpublished_detail_and_missing_duration(legacy_release):
         series_docs = [doc["doc_id"] for doc in map(json.loads, stream) if doc["metadata"]["match_id"] == MATCH]
     expected = [f"game:{gid}:{kind}" for gid in GAMES[:-1] for kind in ("result", "bp")]
     assert series_docs == [*expected, f"game:{GAMES[-1]}:result"]
+
+
+def test_verified_schedule_only_accepts_original_or_corrected_slot():
+    # 合成赛程的第 2 局原被列为第 1 局，且挂在另一场系列赛。两处修订必须成对生效。
+    api = OfficialFixture()
+    old_match = "2026120102"
+    api.match["match_battle_video_list"] = [{"battle_id": GAMES[1], "battle_seq": 1}]
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.executescript("""
+            CREATE TABLE games (game_id, league_id, match_id, game_number);
+            CREATE TABLE data_corrections (game_id, target, field, old_value, new_value);
+        """)
+        db.execute("INSERT INTO games VALUES (?, ?, ?, 2)", (GAMES[1], LEAGUE, MATCH))
+        db.executemany("INSERT INTO data_corrections VALUES (?, 'games', ?, ?, ?)", [
+            (GAMES[1], "match_id", old_match, MATCH),
+            (GAMES[1], "game_number", "1", "2"),
+        ])
+        api.match["match_id"] = old_match
+        assert not list(collect_new_games(db, api.fetch))
+        api.match["match_id"] = MATCH
+        with pytest.raises(ValueError, match="对应多个赛事、系列赛或局号"):
+            list(collect_new_games(db, api.fetch))
+        api.match["match_battle_video_list"][0]["battle_seq"] = 2
+        assert not list(collect_new_games(db, api.fetch))
+        assert game_url(GAMES[1]) not in api.calls

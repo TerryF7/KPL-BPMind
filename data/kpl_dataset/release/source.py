@@ -110,12 +110,35 @@ def _match_game(league, match, game_id, number, detail):
     return MatchGame(game, players, actions)
 
 
+def _original_slots(db, known):
+    """只认有核验记录的旧赛程位置。未补录的旧版发布库仍沿用严格的冲突检查。"""
+    if not db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='data_corrections'").fetchone():
+        return {}
+    original = {}
+    for gid, field, old, new in db.execute("""
+        SELECT game_id, field, old_value, new_value FROM data_corrections
+        WHERE target = 'games' AND field IN ('match_id', 'game_number')
+    """):
+        lid, mid, seq = original.get(gid, known[gid])
+        if field == "match_id":
+            if mid != new:
+                raise ValueError(f"小局 {gid} 的系列赛与核验记录不一致")
+            mid = old
+        else:
+            if seq != int(new):
+                raise ValueError(f"小局 {gid} 的局号与核验记录不一致")
+            seq = int(old)
+        original[gid] = lid, mid, seq
+    return original
+
+
 def collect_new_games(db: sqlite3.Connection, fetch: Callable[[str], bytes], *,
                       since_year: int = 2026) -> Iterator[MatchGame]:
     """重读指定年份以来的赛程（目录无修订时间），只下载尚未入库的小局详情。"""
     known = {gid: (lid, mid, seq) for gid, lid, mid, seq in db.execute(
         "SELECT game_id, league_id, match_id, game_number FROM games"
     )}
+    original_slots = _original_slots(db, known)
     slots = {slot: gid for gid, slot in known.items() if slot[2] is not None}
     games = {}
     leagues = source._payload(fetch(source.INDEX), "results", "league_id")
@@ -154,6 +177,8 @@ def collect_new_games(db: sqlite3.Connection, fetch: Callable[[str], bytes], *,
                 if not gid or gid == "0":  # 尚未分配 ID 的赛前占位
                     continue
                 slot = lid, mid, seq
+                if original_slots.get(gid) == slot:
+                    continue
                 last = known.get(gid) or games.get(gid)
                 if last and (last[:2] != slot[:2] or (last[2] and seq and last[2] != seq)):
                     raise ValueError(f"小局 {gid} 对应多个赛事、系列赛或局号")
