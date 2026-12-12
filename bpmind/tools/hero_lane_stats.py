@@ -7,14 +7,14 @@ from datetime import date
 from typing import Self
 
 from langchain.tools import tool
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import model_validator
 
 from data.kpl_dataset.release.hero_lanes import query_hero_lanes
 
+from ..contracts import StrictModel
 
-class HeroLaneLookup(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
 
+class HeroLaneLookup(StrictModel):
     hero: str
     league: str | None
     start: str | None

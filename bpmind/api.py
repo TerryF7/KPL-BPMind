@@ -9,8 +9,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import model_store
 from .analysis import AnalysisRequest, BPAnalysis, analyze
-from .tools.legal_heroes import ChatAnswer
-from .coach import PROVIDER_URLS, ChatRequest, CoachError, ModelConnection, answer, normalize_base_url, probe_connection
+from .coach import PROVIDER_URLS, CoachError, ModelConnection, answer, normalize_base_url, probe_connection
+from .contracts import ChatAnswer, ChatRequest
 
 app = FastAPI(title="BPMind 本地问答")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])

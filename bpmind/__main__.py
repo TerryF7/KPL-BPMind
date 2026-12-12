@@ -7,7 +7,8 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from . import model_store
-from .coach import ChatRequest, CoachError, answer
+from .coach import CoachError, answer
+from .contracts import ChatRequest
 
 
 def main() -> None:

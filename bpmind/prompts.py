@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, get_args
+from typing import get_args
 
-from .coach import Action, Context
+from .contracts import Action, Context, FinishedPosition, Lane
+from .routing import TurnPolicy
 from .tools.bp_relations import current_relations
-from .tools.legal_heroes import Lane
-
-if TYPE_CHECKING:
-    from .analysis import FinishedPosition
 
 
 RELATION_GUIDANCE = (
@@ -43,6 +40,45 @@ DRAFT_GUIDANCE = (
     "区分事实与战术推测，不编造技能效果、统计或比赛引用。缺少证据时只谈成立条件，不断言固定搭档或必然克制。"
     "双方都未选人时只谈通用价值和取舍，不假设对方会选谁。"
 )
+
+
+CHAT_GUIDANCE = (
+    "你是 BPMind 的王者荣耀 BP 助手，用简洁的中文回答。首条消息的 JSON 是当前已确认局面，"
+    "由模拟器的规则引擎提供。旧对话仅用于理解追问，本手以当前 JSON 为准，禁选由用户确认。\n"
+    f"{DRAFT_GUIDANCE}\n"
+    "问战术或推荐时直接给结论和依据，缺少资料时说明限制。禁止编造胜率、选手偏好和版本数值。"
+    "仅查询本手某一分路或全部合法名单时调用 list_legal_heroes。lanes 为空表示分路未收录。"
+    "未开放查询工具时如实说明，不能假装已经查询。不要为本手建议查历史分路。"
+    "只问图鉴定位或其他手次的合法池时，直接回答或说明缺少的资料。"
+)
+
+CITATION_GUIDANCE = "核实本次工具结果。引用它的 callId，exampleHeroId 填其中一个英雄 ID；空列表时填 null。"
+
+RELATION_REPLY = (
+    "用简洁中文回答近期 BP 关系问题，核对返回赛事和日期，范围不符或 error 时说明限制。"
+    "工具只用于复盘，本手建议仍须以首条局面 JSON 为准。\n"
+    f"{DRAFT_GUIDANCE}\n{RELATION_GUIDANCE}"
+)
+
+LANE_REPLY = (
+    "用简洁中文根据本次赛事工具结果回答历史问题，说明查询范围。"
+    "如还问本手建议，单独按首条局面 JSON 回答，不用历史出场分布推断合法性、配合或克制。\n"
+    f"{DRAFT_GUIDANCE}\n{RELATION_GUIDANCE}\n"
+    "share_of_known 以已知分路出场为分母，缺失分路单列。"
+    "rows 为空时说明该范围无匹配记录，不能断言英雄从未走过该路。"
+    "工具返回 error 时只说明数据暂不可用。"
+)
+
+
+def chat_instructions(policy: TurnPolicy, *, has_evidence: bool) -> str:
+    instructions = CHAT_GUIDANCE
+    if policy.history == "lanes":
+        instructions += "\n仅当用户查询一位英雄历史赛事分路或出场分布时调用 get_hero_lane_stats，按指定赛事和日期筛选。"
+    if has_evidence or policy.history == "relations":
+        instructions += "\n" + RELATION_GUIDANCE
+    if policy.history == "relations":
+        instructions += "\n查询具体英雄的近期职业搭配或应对时调用 get_bp_relations，单纯本手建议直接用已附证据。"
+    return instructions
 
 
 def _lane_gaps(picks: list[Action]) -> list[tuple[str, ...]] | str:

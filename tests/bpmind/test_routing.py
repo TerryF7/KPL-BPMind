@@ -1,0 +1,58 @@
+"""合成局面独立验证工具权限和进入问答、分析的共同约束。"""
+
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import pytest
+from pydantic import ValidationError
+
+from bpmind.analysis import AnalysisRequest
+from bpmind.contracts import ChatRequest, Context
+from bpmind.routing import TurnPolicy, plan_turn
+
+
+@pytest.fixture
+def draft():
+    return {
+        "game": 1, "turn": 2, "team": "B", "side": "red", "kind": "ban",
+        "phase": "合成禁用", "bestOf": 3, "globalBP": True, "gameVersion": "合成",
+        "history": [{"side": "blue", "kind": "ban", "heroId": "581", "hero": "合成形态甲"}],
+        "legalHeroes": [{"id": "582", "name": "合成形态乙", "lanes": ["游走"], "roles": []}],
+    }
+
+
+@pytest.mark.parametrize(("question", "policy"), [
+    ("历史上对手常用打野，本手能禁哪些游走？", TurnPolicy("required", ("游走",), "none")),
+    ("本手有中路和游走可以禁吗？", TurnPolicy("none", ("中路", "游走"), "none")),
+    ("上一局有哪些游走可以禁？", TurnPolicy("none", ("游走",), "none")),
+    ("历史上合成英雄打过什么位置？", TurnPolicy("none", (), "lanes")),
+    ("请给本手禁用建议", TurnPolicy("none", (), "none")),
+    ("历史上合成英雄与谁搭配走中路？", TurnPolicy("none", ("中路",), "relations")),
+])
+def test_live_tool_scope(draft, question, policy):
+    draft["bpReference"] = {"decisionDate": datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()}
+    assert plan_turn(Context.model_validate(draft), question) == policy
+
+
+def test_replay_does_not_offer_unrestricted_history(draft):
+    draft["bpReference"] = {"decisionDate": "2026-09-03", "leagueId": "20260003", "matchIds": ["12"]}
+    position = Context.model_validate(draft)
+    assert plan_turn(position, "历史赛事中合成英雄走哪条路？").history == "none"
+    assert plan_turn(position, "历史赛事中合成英雄有哪些搭配？").history == "relations"
+
+
+@pytest.mark.parametrize("invalid", ["overlap", "occupied_form", "repeated_action"])
+def test_invalid_pool_never_enters_either_path(draft, invalid):
+    # 禁用一种形态后，另一形态仍可使用。选用则占用所有形态。
+    Context.model_validate(draft)
+    if invalid == "overlap":
+        draft["legalHeroes"][0]["id"] = "581"
+    elif invalid == "occupied_form":
+        draft["history"][0]["kind"] = "pick"
+    else:
+        draft["history"] *= 2
+        draft["turn"] = 3
+    with pytest.raises(ValidationError):
+        ChatRequest(context=draft, messages=[{"role": "user", "content": "合成问题"}])
+    with pytest.raises(ValidationError):
+        AnalysisRequest(context=draft, recommendations=True, winEstimate=False)

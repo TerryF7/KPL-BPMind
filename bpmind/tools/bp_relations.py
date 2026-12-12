@@ -10,11 +10,10 @@ from pydantic import Field
 from data.kpl_dataset.release.bp_history import TURNS
 from data.kpl_dataset.release.bp_relations import query_hero_relations, query_turn_relations
 
-from ..coach import BPReference, Context, Name
-from .legal_heroes import ToolModel
+from ..contracts import BPReference, Context, Name, StrictModel
 
 
-class RelationLookup(ToolModel):
+class RelationLookup(StrictModel):
     hero: Name
     turn: int | None = Field(ge=1, le=20)
 

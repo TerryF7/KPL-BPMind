@@ -1,25 +1,16 @@
 """按已确认的局面生成候选和阵容估计，服务端核对输出。"""
 
 import json
-from typing import Annotated, Literal, Self
+from typing import Annotated, Self
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langsmith import tracing_context
 from openai import APIError, APITimeoutError
 from pydantic import Field, StringConstraints, model_validator
 
-from .coach import Action, BestOf, CoachError, Context, Hero, HeroId, ModelConnection, Name, WireModel, is_blind_decider
+from .coach import CoachError, ModelConnection
+from .contracts import Context, FinishedPosition, HeroId, WireModel
 from .prompts import DRAFT_GUIDANCE, RELATION_GUIDANCE, model_snapshot
-
-
-class FinishedPosition(WireModel):
-    game: int = Field(ge=1, le=9)
-    turn: Literal[21]
-    best_of: BestOf
-    global_bp: bool = Field(alias="globalBP")
-    game_version: Name
-    history: list[Action] = Field(min_length=20, max_length=20)
-    legal_heroes: list[Hero] = Field(max_length=0)
 
 
 class AnalysisRequest(WireModel):
@@ -28,15 +19,9 @@ class AnalysisRequest(WireModel):
     win_estimate: bool
 
     @model_validator(mode="after")
-    def check_position(self) -> Self:
-        position = self.context
+    def check_features(self) -> Self:
         if not self.recommendations and not self.win_estimate:
             raise ValueError("请至少启用一项分析。")
-        if position.game > position.best_of or is_blind_decider(position.best_of, position.game, position.global_bp):
-            raise ValueError("仅支持普通局已公开的禁选。")
-        played = {a.hero_id for a in position.history}
-        if len(played) != len(position.history) or any(h.id in played for h in position.legal_heroes):
-            raise ValueError("已禁选英雄与合法池不一致。")
         return self
 
 
