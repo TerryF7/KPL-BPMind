@@ -1,7 +1,16 @@
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
-import type { Catalog } from "./catalog.ts";
+import { snapshotDate, type Catalog } from "./catalog.ts";
 import { phaseNames } from "./bpRules.ts";
 import { currentTurns, isPeak, teamOnSide, unavailableReason, type Series } from "./series.ts";
+
+export function confirmedHistory(series: Series, catalog: Catalog) {
+  return series.history.map(({ side, kind, heroId, hero }) => {
+    const action = { side, kind, heroId, hero };
+    if (kind === "ban") return action;
+    const entry = catalog.heroes.find(h => h.id === heroId && h.name === hero);
+    return entry ? { ...action, roles: entry.roles, lanes: entry.lanes ?? [] } : action;
+  });
+}
 
 export function adviceContext(series: Series, catalog: Catalog | null) {
   const turn = currentTurns(series)[series.history.length];
@@ -16,7 +25,8 @@ export function adviceContext(series: Series, catalog: Catalog | null) {
     bestOf: series.bestOf,
     globalBP: series.globalBP,
     gameVersion: catalog.gameVersion || "未知",
-    history: series.history.map(({ side, kind, heroId, hero }) => ({ side, kind, heroId, hero })),
+    bpReference: { decisionDate: snapshotDate(new Date().toISOString()) },
+    history: confirmedHistory(series, catalog),
     legalHeroes: catalog.heroes
       .filter(hero => !hero.scopeNote && !unavailableReason(series, hero))
       .map(({ id, name, roles, lanes }) => ({ id, name, roles, lanes })),

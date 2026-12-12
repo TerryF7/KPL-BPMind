@@ -84,6 +84,81 @@ def test_outputs_are_legal_and_relative_to_confirmed_lineups(
     assert captured[0]["store"] is False and captured[0]["text"]["format"]["strict"] is True
 
 
+def test_last_pick_keeps_alternative_lanes_and_detects_conflicts_without_changing_legality(client, monkeypatch):
+    context = position(20)
+    # 蓝方标签合计覆盖五路，但两名英雄只能走中路。红方最后一选仍可中游摇摆。
+    lanes = {
+        "blue": iter([["中路"], ["中路"], ["打野", "游走"], ["对抗路"], ["发育路"]]),
+        "red": iter([["中路", "游走"], ["打野"], ["对抗路"], ["发育路"]]),
+    }
+    for action in context["history"]:
+        if action["kind"] == "pick":
+            action["lanes"] = next(lanes[action["side"]])
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(3), "winEstimate": None})
+    assert post(client, context, estimate=False).status_code == 200
+    snapshot = json.loads(captured[0]["input"][1]["content"])["context"]
+    assert snapshot["laneGaps"]["blue"] == "图鉴分路冲突"
+    assert sorted(snapshot["laneGaps"]["red"]) == [["中路"], ["游走"]]
+    assert snapshot["legalHeroes"] == context["legalHeroes"]
+
+
+def test_completed_forecast_keeps_pick_metadata_and_does_not_infer_missing_lanes_from_roles(client, monkeypatch):
+    context = position(21)
+    lanes = {"blue": iter([["中路", "游走"], ["中路"], ["打野"], ["发育路"], ["对抗路"]]),
+             "red": iter([[], ["中路"], ["打野"], ["发育路"], ["对抗路"]])}
+    for action in context["history"]:
+        if action["kind"] == "pick":
+            action["lanes"] = next(lanes[action["side"]])
+            if not action["lanes"]:
+                action["roles"] = ["辅助"]
+    captured = mock_provider(monkeypatch, {"recommendations": [], "winEstimate": {"blue": 50, "reason": "合成估计"}})
+    assert post(client, context, recommendations=False).status_code == 200
+    snapshot = json.loads(captured[0]["input"][1]["content"])["context"]
+    assert snapshot["laneGaps"] == {"blue": "五路齐全", "red": "分路资料不足"}
+    assert snapshot["history"] == context["history"]
+    assert "legalHeroes" not in snapshot
+
+
+@pytest.mark.parametrize(("hand", "locked"), [(7, "105"), (11, None)])
+def test_relation_scope_stays_local_and_a_ban_is_never_a_double_pick(client, monkeypatch, hand, locked):
+    from bpmind.tools import bp_relations
+
+    context = position(hand)
+    context["bpReference"] = {"decisionDate": "2026-09-05", "leagueId": "20260003",
+                              "matchIds": ["98765"], "before": "2026-09-03"}
+    queries = []
+
+    def query(**kwargs):
+        queries.append(kwargs)
+        return {"rows": [], "heroes": {}, "games": 3}
+
+    monkeypatch.setattr(bp_relations, "query_turn_relations", query)
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(3), "winEstimate": None})
+    assert post(client, context, estimate=False).status_code == 200
+    request, = queries
+    assert request["locked"] == locked and request["match_ids"] == ("98765",)
+    assert request["before"].isoformat() == "2026-09-03"
+    snapshot = json.loads(captured[0]["input"][1]["content"])["context"]
+    assert snapshot["bpEvidence"]["games"] == 3 and "bpReference" not in snapshot
+
+    captured = mock_provider(monkeypatch, {"recommendations": [], "winEstimate": {"blue": 50, "reason": "合成"}})
+    assert post(client, context, recommendations=False).status_code == 200
+    assert len(queries) == 1
+    assert "bpEvidence" not in captured[0]["input"][1]["content"]
+
+
+@pytest.mark.parametrize("scope", [
+    {"decisionDate": "2026-02-30"}, {"decisionDate": "9999-01-01"},
+    {"decisionDate": "2026-10-06", "before": "2026-10-07"},
+    {"decisionDate": "2026-10-06", "start": "2026-08-01"},
+    {"decisionDate": "2026-10-06", "matchIds": ["123"]},
+])
+def test_invalid_reference_never_reaches_provider(client, monkeypatch, scope):
+    captured = mock_provider(monkeypatch, None)
+    assert post(client, {**position(), "bpReference": scope}).status_code == 422
+    assert not captured
+
+
 @pytest.mark.parametrize("bad", [
     {"recommendations": suggest(2), "winEstimate": None},
     {"recommendations": suggest(6), "winEstimate": None},

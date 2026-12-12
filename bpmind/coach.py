@@ -1,9 +1,11 @@
 """本地 HTTP 服务和命令行共用的只读问答。"""
 
 from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 import re
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from langchain.agents.structured_output import StructuredOutputError
 from langchain_core.exceptions import ModelRefusalError
@@ -14,10 +16,15 @@ from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 
+from data.kpl_dataset.release.bp_relations import MAX_DAYS
+
 from .tools.legal_heroes import ChatAnswer
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 HeroId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,9}$")]
+MatchId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,32}$")]
+ISODate = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+REFERENCE_WINDOW = timedelta(days=MAX_DAYS)
 Side = Literal["blue", "red"]
 Kind = Literal["ban", "pick"]
 BestOf = Literal[1, 3, 5, 7, 9]
@@ -36,6 +43,8 @@ class Action(WireModel):
     kind: Kind
     hero_id: HeroId
     hero: Name
+    roles: list[Name] | None = Field(default=None, max_length=12)
+    lanes: list[Name] | None = Field(default=None, max_length=12)
 
 
 class Hero(WireModel):
@@ -43,6 +52,44 @@ class Hero(WireModel):
     name: Name
     roles: list[Name] = Field(max_length=12)
     lanes: list[Name] = Field(default_factory=list, max_length=12)
+
+
+class BPReference(WireModel):
+    """按上海日期取 [start, before) 内的参考系列赛，决策当日不纳入。"""
+
+    decision_date: ISODate
+    league_id: Literal["20260001", "20260003", "20260004"] | None = None
+    start: ISODate | None = None
+    before: ISODate | None = None
+    match_ids: list[MatchId] | None = Field(default=None, min_length=1, max_length=256)
+
+    @property
+    def since(self) -> date:
+        if self.start is not None:
+            return date.fromisoformat(self.start)
+        return date.fromisoformat(self.decision_date) - REFERENCE_WINDOW
+
+    @property
+    def cutoff(self) -> date:
+        return date.fromisoformat(self.before or self.decision_date)
+
+    @property
+    def live(self) -> bool:
+        # 全库分路工具无法限定到参考系列赛，回放时不能开放。
+        return (self.league_id is None and self.start is None and self.before is None
+                and self.cutoff == datetime.now(ZoneInfo("Asia/Shanghai")).date())
+
+    @model_validator(mode="after")
+    def check_scope(self) -> Self:
+        decision = date.fromisoformat(self.decision_date)
+        if decision > datetime.now(ZoneInfo("Asia/Shanghai")).date():
+            raise ValueError("决策日期不能晚于上海今日。")
+        if (decision < date.min + REFERENCE_WINDOW
+                or not decision - REFERENCE_WINDOW <= self.since < self.cutoff <= decision):
+            raise ValueError(f"参考范围须在决策日前 {MAX_DAYS} 天内，起始日须早于截止日。")
+        if self.match_ids is not None and self.league_id is None:
+            raise ValueError("指定参考系列赛时须同时指定赛事。")
+        return self
 
 
 class Context(WireModel):
@@ -57,6 +104,7 @@ class Context(WireModel):
     best_of: BestOf
     global_bp: bool = Field(alias="globalBP")
     game_version: Name
+    bp_reference: BPReference | None = None
 
     @model_validator(mode="after")
     def check_position(self) -> Self:

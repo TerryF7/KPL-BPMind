@@ -13,6 +13,14 @@ const catalog: Catalog = {
   })),
 };
 
+test("live BP references use the decision day in Shanghai, independent of the catalogue date", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-01T15:59:59Z") });
+  const series = newSeries();
+  assert.deepEqual(adviceContext(series, catalog)!.bpReference, { decisionDate: "2026-10-01" });
+  t.mock.timers.tick(1000);
+  assert.deepEqual(adviceContext(series, catalog)!.bpReference, { decisionDate: "2026-10-02" });
+});
+
 test("only confirmed actions and currently legal catalogue entries enter the AI context", () => {
   const [first, second] = catalog.heroes;
   const played = recordHero(newSeries(), first);

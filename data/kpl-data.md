@@ -66,6 +66,21 @@ uv run --locked python -m data.kpl_dataset hero-lanes --hero-name 墨子 --leagu
 
 按日期查询可使用 `--start 2026-01-01 --end 2026-12-31`。查询按上场人次计数，巅峰对决双方使用同一英雄时各计一次。结果保留所有有记录的分路，`share_of_known` 为该分路占已知分路出场的比例。缺失分路以 `position_name: null` 单列，`missing_appearances` 为缺失总数。找不到符合条件的出场时返回空数组。可在 SQLite 工具中直接使用[参数化 SQL](kpl_dataset/release/hero_lane_stats.sql)。
 
+## 查询近期 BP 关系
+
+用 `--hero` 指定一位英雄的全名或 ID。以下示例查询 2026 年 KPL 夏季赛的盾山和鲁班大师，第二条命令指定第 6 手。
+
+```sh
+uv run --locked python -m data.kpl_dataset bp-relations --hero 盾山 --start 2026-08-01 --before 2026-09-30 --league-id 20260003
+uv run --locked python -m data.kpl_dataset bp-relations --hero 鲁班大师 --start 2026-08-01 --before 2026-09-30 --league-id 20260003 --turn 6
+```
+
+按系列赛开赛日筛选，包含 `--start`，不含必填的 `--before` 当日。`--before` 不能晚于上海当天。查询跨度为 1–60 天，省略 `--start` 时取此前 60 天。`--league-id` 支持 2026 年 KPL 春季赛（`20260001`）、夏季赛（`20260003`）和年度总决赛（`20260004`）。未指定赛事时，只取范围内最近一届适用赛事。`--turn` 可指定第 1–20 手。
+
+仅统计可还原的常规 BP。省略手次时，`partner` 比较有该英雄的单方阵容中搭档的出现率和全部单方阵容中的出现率。指定手次时只看对应窗口。对手已选目标后的选人记为 `response`，禁用记为 `breakup`，己方已选目标后的禁用记为 `protect`。这些名称仅区分禁选顺序和方向，不能证明教练意图、实际克制或胜率提升。比赛服版本未知。
+
+`hits/opportunities` 是观察组频率，`baseHits/baseOpportunities` 是对照频率，`differencePp` 为百分点差。手次统计只比较同一窗口，按此前是否已选目标分组，排除当时已不可操作的英雄。双选组合必须两人均可选，组内不推定先后。保留观察组至少 5 次机会、命中至少 3 次且涉及至少 2 支战队、对照至少 10 次机会且频率差为正的记录。结果按频率差降序，包含最近出现日期、战队和系列赛数以及最多 3 个示例小局 ID。空结果表示没有符合这些条件的记录。
+
 ## 最近一局常规禁选样例
 
 ### BP 记录

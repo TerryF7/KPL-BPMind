@@ -32,6 +32,19 @@ test("analysis uses only confirmed positions and withholds percentages until a p
   assert.equal(analysisContext(game, null), null);
 });
 
+test("only confirmed picks with matching catalogue identities carry role and lane evidence", () => {
+  const firstPick = heroes[4];
+  for (const moves of [5, 20]) {
+    const game = afterMoves(moves);
+    const snapshot = analysisContext(game, catalog)!;
+    const action = { side: "blue", kind: "pick", heroId: firstPick.id, hero: firstPick.name };
+    assert.deepEqual(snapshot.history[4], { ...action, roles: firstPick.roles, lanes: firstPick.lanes });
+    assert.equal("lanes" in snapshot.history[0], false);
+    const changed = { ...catalog, heroes: heroes.map(h => h === firstPick ? { ...h, name: "另一英雄" } : h) };
+    assert.deepEqual(analysisContext(game, changed)!.history[4], action);
+  }
+});
+
 test("blind decider data stays local even after both hidden lineups are filled", () => {
   const blind = newSeries(7, true);
   blind.games = Array.from({ length: 6 }, (_, i) => ({ blueTeam: "A", history: [], winner: i % 2 ? "B" : "A" }));
