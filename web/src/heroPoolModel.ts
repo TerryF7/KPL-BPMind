@@ -48,6 +48,15 @@ export function draftTurn(series: Series, names = defaultTeamNames) {
 
 export type DraftTurn = NonNullable<ReturnType<typeof draftTurn>>;
 
+// Keep the two views independent. Neither may reveal the previous blind picker's searches.
+export function heroViewKeys(series: Series, session: number) {
+  const game = `${session}-${series.games.length}`;
+  if (!isPeak(series)) return { pool: `pool-${game}`, catalog: "catalog" };
+  const side = currentTurns(series)[series.history.length]?.side ?? "done";
+  const blind = `blind-${game}-${series.blueTeam}-${side}`;
+  return { pool: `pool-${blind}`, catalog: `catalog-${blind}` };
+}
+
 // A saved practice session may refer to heroes outside the current catalog or turn.
 export function resolveSelection(ids: readonly string[], heroes: ReadonlyMap<string, Hero>, series: Series, max: number) {
   const picked: Hero[] = [];

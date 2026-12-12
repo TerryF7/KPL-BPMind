@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { draftTurn, filterPool, indexCatalog, orderPool, poolEntries, resolveSelection, searchTarget } from "../src/heroPoolModel.ts";
+import { draftTurn, filterPool, heroViewKeys, indexCatalog, orderPool, poolEntries, resolveSelection, searchTarget } from "../src/heroPoolModel.ts";
 import { finishGame, newPeakSeries, newSeries, recordHero, recordPeakLineup } from "../src/series.ts";
 
 // Synthetic entries and positions. IDs 581 and 582 share a pick identity in the rule engine.
@@ -14,6 +14,32 @@ const catalog = indexCatalog({
     { id: "582", name: "形态乙", avatar: "", roles: ["法师"], lanes: ["中路"] },
     { id: "900", name: "限时英雄", avatar: "", roles: [], scopeNote: "仅图鉴" },
   ],
+});
+
+test("regular turns share a pool view until a new game or restart and keep a separate catalog", () => {
+  let series = newSeries();
+  const keys = heroViewKeys(series, 0);
+  assert.notEqual(keys.pool, keys.catalog);
+  for (let n = 1; n <= 20; n++) {
+    series = recordHero(series, { id: String(300 + n), name: `合成英雄${n}` });
+    assert.deepEqual(heroViewKeys(series, 0), keys);
+  }
+  const next = heroViewKeys(finishGame(series, "A"), 0);
+  assert.notEqual(next.pool, keys.pool);
+  assert.equal(next.catalog, keys.catalog);
+  assert.notEqual(heroViewKeys(newSeries(), 1).pool, keys.pool);
+});
+
+test("blind picks discard both previous search views on handoff, side swap, reset and reveal", () => {
+  const blue = newPeakSeries();
+  const heroes = catalog.heroes.slice(0, 4).concat({ id: "201", name: "合成英雄", roles: [], avatar: "" });
+  const red = recordPeakLineup(blue, "blue", heroes);
+  const revealed = recordPeakLineup(red, "red", heroes);
+  const views = [heroViewKeys(newSeries(), 0), heroViewKeys(blue, 0), heroViewKeys(red, 0),
+    heroViewKeys(revealed, 0), heroViewKeys({ ...blue, blueTeam: "B" }, 0), heroViewKeys(blue, 1)];
+  for (const field of ["pool", "catalog"] as const) {
+    assert.equal(new Set(views.map(keys => keys[field])).size, views.length);
+  }
 });
 
 test("catalog search combines normalized terms with lane and role without crossing field boundaries", () => {

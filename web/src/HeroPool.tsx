@@ -1,13 +1,12 @@
-import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { SimulationTeams } from "./TeamPicker";
 import { ArrowRight, BookOpen, CalendarDays, Grid2X2, RotateCcw, Route, Search, Shapes, Undo2, X } from "lucide-react";
 import type { Recommendation } from "./bpAnalysis";
-import { officialHeroSource, snapshotDate, type Hero } from "./catalog";
-import { lightDismissHandlers, lightDismissProps } from "./dialogDismiss";
+import { snapshotDate, type Hero } from "./catalog";
+import { HeroDialog } from "./HeroDialog";
 import { filterPool, orderPool, poolEntries, searchTarget, type DraftTurn, type IndexedCatalog, type Suggestion } from "./heroPoolModel";
-import { HeroTile } from "./HeroTile";
+import { HeroName, HeroTile } from "./HeroTile";
 import { Pagination } from "./Pagination";
-import { Portrait } from "./Portrait";
 import { SelectionTray } from "./SelectionTray";
 import type { Series } from "./series";
 import { useCompactLayout } from "./useCompactLayout";
@@ -30,25 +29,6 @@ type DraftControls = {
 const roles = ["坦克", "战士", "刺客", "法师", "射手", "辅助"];
 const lanes = ["对抗路", "打野", "中路", "发育路", "游走"];
 const noSuggestions: ReadonlyMap<string, Suggestion> = new Map();
-
-function HeroDialog({ detail, onClose }: { detail: Hero; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const detailSource = officialHeroSource(detail);
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog className="hero-dialog" ref={dialog} aria-labelledby="detail-name" onClose={onClose}
-    {...lightDismissProps} {...lightDismissHandlers()}>
-    <div className="dialog-body"><div className="dialog-head"><span className="detail-eyebrow"><BookOpen size={14} aria-hidden="true"/>英雄资料</span>
-      <button type="button" className="icon-button" aria-label="关闭英雄资料" autoFocus onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true"/></button></div>
-      <div className="detail-identity"><Portrait hero={detail} eager/><div><h2 id="detail-name">{detail.name}</h2><p>{detail.title || detail.roles.join(" / ")}</p></div></div>
-      <dl className="detail-fields"><dt>官方 ID</dt><dd>{detail.id}</dd><dt>职业</dt><dd>{detail.roles.join(" / ") || "官网未列明"}</dd>
-      {!!detail.lanes?.length && <><dt>分路</dt><dd>{detail.lanes.join(" / ")}</dd></>}
-      {detail.releasedOn && <><dt>图鉴收录的上线日</dt><dd>{detail.releasedOn}</dd></>}</dl>
-      {detail.scopeNote && <p className="scope-note">{detail.scopeNote}</p>}
-      {detail.note && <p>{detail.note}</p>}
-      {detailSource && <a className="source-link" href={detailSource} target="_blank" rel="noreferrer">查看官方来源 ↗</a>}
-    </div>
-  </dialog>;
-}
 
 export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: DraftControls }) {
   const compact = useCompactLayout();
@@ -74,6 +54,8 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
     : orderPool(entries, pending, recommendations), [browse, entries, pending, recommendations]);
   const matches = useMemo(() => filterPool(ordered, query, lane, role), [ordered, query, lane, role]);
   const target = searchTarget(query, matches, draft);
+  // A blocked or already selected hero can still be inspected.
+  const match = draft && matches.length === 1 ? matches[0] : undefined;
   const { grid, page, pages, start, pageSize, changePage, pageAnim } = useHeroPagination(matches.length, browse);
   const slice = matches.slice(start, start + pageSize);
   const hasMatches = matches.length > 0;
@@ -202,7 +184,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
         title="重置英雄筛选" onClick={resetFilters}><RotateCcw size={15} aria-hidden="true"/><span>重置筛选</span></button>}
       {compact && pageActions}
     </div>
-    <div className="pool-results">
+    <div className="pool-results" data-lookup={match ? "true" : undefined}>
       {hasMatches ? <div ref={grid} className={`hero-grid ${browse ? "catalog-grid" : "bp-grid"}`} data-page-anim={pageAnim}
         role={browse || multiple ? "group" : "radiogroup"}
         aria-label={browse ? "查看英雄资料" : turn?.groupLabel ?? "本局 BP 已完成"}>
@@ -214,6 +196,15 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
         <Search size={22} aria-hidden="true"/><strong>没有匹配的英雄</strong>
         <button type="button" className="text-button" onClick={resetFilters}>清除筛选</button>
       </div>}
+      {match && <div className="match-info">
+        <div>
+          <h3><HeroName name={match.hero.name}/>{match.hero.title && <span className="match-title">{match.hero.title}</span>}</h3>
+          <p>{[match.hero.roles.join(" / "), match.hero.lanes?.join(" / ")].filter(Boolean).join(" · ") || "官网未列明职业与分路"}</p>
+          {match.reason && <p className="match-restriction">{match.usage?.detail ?? match.reason}</p>}
+        </div>
+        <button type="button" className="quiet" aria-haspopup="dialog" aria-label={`查看${match.hero.name}资料`}
+          onClick={() => setDetail(match.hero)}><BookOpen size={15} aria-hidden="true"/><span>查看资料</span></button>
+      </div>}
       {draft && <SelectionTray turn={draft.turn} picked={draft.picked} compact={compact} suggestions={suggestions}
         onClear={clearPicks} onRemove={draft.onToggle} onConfirm={event => {
           if (!draft.onConfirm(event.detail === 0)) return;
@@ -221,6 +212,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
           showResults();
         }}/>}
     </div>
-    {detail && <HeroDialog detail={detail} onClose={() => setDetail(null)}/>}
+    {detail && <HeroDialog detail={detail} entries={browse ? matches : undefined}
+      onBrowse={setDetail} onClose={() => setDetail(null)}/>}
   </section>;
 }

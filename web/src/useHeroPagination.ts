@@ -19,9 +19,12 @@ export function useHeroPagination(count: number, browse: boolean) {
     const workspace = browse ? element.closest(".workspace") : null;
     const footer = browse ? document.querySelector(".site-footer") : element.parentElement?.querySelector(".selection-tray");
     let measuredWidth = 0;
+    let measuredHeight = 0;
     const measurePage = () => {
+      // Hidden tabs have no layout. Keep the last visible measurements until they return.
+      if (!element.clientWidth) return;
       measuredWidth = element.clientWidth;
-      if (!measuredWidth) return;
+      measuredHeight = document.documentElement.clientHeight;
       const style = getComputedStyle(element);
       // The resolved auto-fill template lists a length for each column, including empty tracks.
       const columns = style.gridTemplateColumns.trim().split(/\s+/).length;
@@ -36,7 +39,7 @@ export function useHeroPagination(count: number, browse: boolean) {
             + (workspace ? workspace.getBoundingClientRect().bottom - gridRect.bottom : 0)
             + (footer?.getBoundingClientRect().height ?? 0);
           // Measure from the top of the page so scrolling does not change pagination.
-          const available = document.documentElement.clientHeight - cardRect.top - window.scrollY - spaceBelow;
+          const available = measuredHeight - cardRect.top - window.scrollY - spaceBelow;
           rows = Math.max(rows, Math.floor((available + gap) / (cardRect.width + gap)));
         }
       }
@@ -45,7 +48,7 @@ export function useHeroPagination(count: number, browse: boolean) {
     measurePage();
     // A taller selection tray must not move the focused hero onto another page.
     const observer = new ResizeObserver(() => {
-      if (browse || element.clientWidth !== measuredWidth) measurePage();
+      if (browse || element.clientWidth !== measuredWidth || document.documentElement.clientHeight !== measuredHeight) measurePage();
     });
     observer.observe(element);
     if (browse && footer) observer.observe(footer);

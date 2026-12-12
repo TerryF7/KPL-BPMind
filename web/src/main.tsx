@@ -13,7 +13,7 @@ import {
 import { restoreSession, serializeSession } from "./simulationSession";
 import { fetchCatalog, type Hero } from "./catalog";
 import { HeroPool } from "./HeroPool";
-import { defaultTeamNames, draftTurn, indexCatalog, resolveSelection, type IndexedCatalog } from "./heroPoolModel";
+import { defaultTeamNames, draftTurn, heroViewKeys, indexCatalog, resolveSelection, type IndexedCatalog } from "./heroPoolModel";
 import { SimulationTeams, TeamFileStatus, TeamPicker, useTeamFile } from "./TeamPicker";
 import { DeferredTab } from "./DeferredTab";
 import type { TeamIndex } from "./teamHistoryModel";
@@ -294,7 +294,7 @@ function App() {
     navigate("bp");
   }
 
-  const poolKey = `${series.games.length}-${peak ? turn?.side ?? "done" : "regular"}`;
+  const viewKeys = heroViewKeys(series, seriesSession);
   const catalogStatus = !catalog && <section className="panel catalog-status" aria-live="polite"><Grid2X2 size={24} aria-hidden="true"/>
       <h2>{catalogFailed ? "本地英雄图鉴不可用" : "正在加载英雄图鉴…"}</h2>
       {catalogFailed && <><p>在项目根目录运行 README 中的英雄资料同步命令，再重新加载。</p><button type="button" className="quiet" onClick={() => { setCatalogFailed(false); setAttempt(n => n + 1); }}>重新加载</button></>}
@@ -335,7 +335,9 @@ function App() {
             )}
           </SeriesControls>
         )}
-        {tab === "heroes" && (catalog ? <HeroPool catalog={catalog}/> : catalogStatus)}
+        <DeferredTab key={viewKeys.catalog} active={tab === "heroes"} name={pageName.heroes}>
+          {catalog ? <HeroPool catalog={catalog}/> : catalogStatus}
+        </DeferredTab>
         <DeferredTab active={tab === "teams"} name={pageName.teams}>
           <TeamHistory active={tab === "teams"} directory={directory} heroes={heroes} initialTeam={clubs.A?.id ?? clubs.B?.id}/>
         </DeferredTab>
@@ -356,16 +358,18 @@ function App() {
               onError={message => setChatFailure({ key: chatKey, message })}/>
           </div>
         </div>
-        {bpVisible && <div className="bp-workspace" hidden={historyOpen}>
-          {catalog ? <HeroPool key={poolKey} catalog={catalog} draft={{
-            series, turn, picked: selected, searchBox: draftSearch,
-            onToggle: toggleHero, onClear: clearSelection, onConfirm: confirmSelection,
-            onUndo: canUndo ? undo : undefined,
-            recommendations: bpAI && assistant.features.recommendations ? analysis.recommendations : undefined,
-            recommendationsPending: analysis.recommendationsPending,
-          }}/> : catalogStatus}
-          {error && <p className="error" role="alert">{error}</p>}
-        </div>}
+        {!winner && <DeferredTab key={viewKeys.pool} active={bpVisible && !historyOpen} name={pageName.bp}>
+          <div className="bp-workspace">
+            {catalog ? <HeroPool catalog={catalog} draft={{
+              series, turn, picked: selected, searchBox: draftSearch,
+              onToggle: toggleHero, onClear: clearSelection, onConfirm: confirmSelection,
+              onUndo: canUndo ? undo : undefined,
+              recommendations: bpAI && assistant.features.recommendations ? analysis.recommendations : undefined,
+              recommendationsPending: analysis.recommendationsPending,
+            }}/> : catalogStatus}
+            {error && <p className="error" role="alert">{error}</p>}
+          </div>
+        </DeferredTab>}
         <DeferredTab active={tab === "ai"} name={pageName.ai}>
           <AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}
             analysisError={analysis.error} chatError={chatError} onRetry={retryAssistant}/>

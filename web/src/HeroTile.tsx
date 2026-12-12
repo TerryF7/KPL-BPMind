@@ -31,7 +31,7 @@ export const HeroTile = memo(function HeroTile({
     <span className="tile-caption"><HeroName name={hero.name}/></span>
   </>;
   if (mode === "browse") {
-    return <button type="button" className="hero-tile" aria-label={`查看${hero.name}资料`}
+    return <button type="button" className="hero-tile" aria-haspopup="dialog" aria-label={`查看${hero.name}资料`}
       onClick={() => onActivate(hero)}>{content}</button>;
   }
 

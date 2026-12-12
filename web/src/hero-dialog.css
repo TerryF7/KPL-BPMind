@@ -1,0 +1,30 @@
+.hero-dialog[open] { display: flex; flex-direction: column; }
+.hero-dialog .dialog-body { overflow: auto; overscroll-behavior: contain; }
+.hero-dialog .dialog-body:has(+ .detail-browse) { padding-bottom: 12px; }
+.hero-dialog .detail-identity .portrait { flex: none; }
+.hero-dialog .detail-identity h2 { display: block; text-wrap: wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.hero-dialog .source-link { display: inline-flex; align-items: center; min-height: 34px; }
+.detail-browse {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 14px 24px max(18px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--hairline);
+  font-size: 13px; color: var(--primary-text); font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.detail-browse .quiet[aria-disabled="true"] {
+  background: var(--parchment); border-color: var(--hairline); color: var(--ink-48);
+  opacity: .68; cursor: default;
+}
+@media (min-width: 521px) {
+  /* Extra notes should not move navigation under the pointer. */
+  .hero-dialog:has(.detail-browse) { block-size: min(32rem, calc(100dvh - 2rem)); }
+  .hero-dialog .dialog-body:has(+ .detail-browse) { flex: 1; }
+}
+@media (max-width: 380px) {
+  .hero-dialog .dialog-body, .detail-browse { padding-inline: 16px; }
+  .hero-dialog .detail-identity { gap: 12px; }
+  .detail-browse .quiet { padding-inline: 7px; gap: 2px; }
+}
+@media (any-pointer: coarse) {
+  .hero-dialog .source-link, .detail-browse .quiet { min-height: 44px; }
+}
