@@ -40,6 +40,19 @@ export function canPair(context: AdviceContext) {
   return context.kind === "pick" && consecutiveTurnsAt(turns, context.turn - 1) === 2;
 }
 
+// Only standalone checks bypass the model. Keep tactical follow-ups in the conversation.
+export function localCheck(text: string, context: AdviceContext): LaneCheck | { error: string } | null {
+  const question = text.normalize("NFKC").trim().replace(/[。?]+$/, "").trimEnd();
+  if (question === "双方分路" || question === "双方还缺哪些分路") return { check: "lineups" };
+  if (question === "本手补位" || question === "本手谁能补位") return { check: "fit" };
+  const pair = /^双选补位(?:\s+(\S+))?$/.exec(question);
+  if (!pair) return null;
+  if (!canPair(context)) return { error: "只能在连选的第一手核对双选补位。" };
+  if (!pair[1]) return { check: "fit" };
+  const hero = context.legalHeroes.find(candidate => candidate.name.normalize("NFKC") === pair[1]);
+  return hero ? { check: "fit", heroId: hero.id } : { error: "请填写本手可选英雄的完整名称。" };
+}
+
 type Message = { role: "user" | "assistant"; content: string };
 
 export type LookupEvidence = {

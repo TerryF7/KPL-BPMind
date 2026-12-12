@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adviceContext, askAssistant, canPair, readAssistantReply } from "../src/advice.ts";
+import { adviceContext, askAssistant, canPair, localCheck, readAssistantReply } from "../src/advice.ts";
 import type { Catalog } from "../src/catalog.ts";
 import { finishGame, newSeries, recordHero, type Series } from "../src/series.ts";
 
@@ -80,7 +80,17 @@ test("lookup evidence uses complete lane data for the requested position, while 
   assert.throws(() => readAssistantReply(answer, next), /局面不一致/);
 });
 
-test("local partner checks are available only on the first turn of a consecutive pick", () => {
+test("typed local checks leave other questions and tactical follow-ups to chat", () => {
+  const context = adviceContext(newSeries(), catalog)!;
+  assert.deepEqual(localCheck("双方分路", context), { check: "lineups" });
+  assert.deepEqual(localCheck(" 双方还缺哪些分路？ ", context), { check: "lineups" });
+  assert.deepEqual(localCheck("本手补位", context), { check: "fit" });
+  assert.deepEqual(localCheck("本手谁能补位？", context), { check: "fit" });
+  assert.equal(localCheck("本手补位应该优先考虑谁？", context), null);
+  assert.equal(localCheck("双方分路有什么风险？", context), null);
+});
+
+test("typed partner checks use only legal heroes on the first turn of a consecutive pick", () => {
   const pool: Catalog = { ...catalog, heroes: Array.from({ length: 22 }, (_, i) => ({
     id: String(i + 100), name: `样例${i}`, roles: [], lanes: ["中路"], avatar: "",
   })) };
@@ -88,7 +98,16 @@ test("local partner checks are available only on the first turn of a consecutive
   const pairs: number[] = [];
   for (const hero of pool.heroes.slice(0, 20)) {
     const context = adviceContext(series, pool)!;
-    if (canPair(context)) pairs.push(context.turn);
+    const query = localCheck("双选补位", context);
+    if (canPair(context)) {
+      pairs.push(context.turn);
+      assert.deepEqual(query, { check: "fit" });
+      assert.deepEqual(localCheck(`双选补位  ${hero.name}`, context), { check: "fit", heroId: hero.id });
+      const unavailable = localCheck("双选补位 样例100", context);
+      assert.ok(unavailable && "error" in unavailable);
+    } else {
+      assert.ok(query && "error" in query);
+    }
     series = recordHero(series, hero);
   }
   assert.deepEqual(pairs, [6, 8, 18]);
