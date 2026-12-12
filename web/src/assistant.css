@@ -19,7 +19,7 @@
 .ai-feature { display: flex; align-items: center; gap: 12px; }
 .ai-feature-icon {
   flex: none; padding: 7px; border-radius: var(--radius-sm);
-  background: var(--blue-tint); color: var(--primary-text);
+  background: var(--primary-tint); color: var(--primary-text);
 }
 .ai-feature + .ai-feature { border-top: 1px solid var(--hairline-soft); }
 .ai-feature .settings-switch { flex: 1; min-width: 0; min-height: 64px; }
@@ -156,8 +156,8 @@
   content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none;
   background: var(--ink-48);
 }
-.model-status.connected { color: var(--pick); border-color: var(--pick-border); background: var(--pick-tint); }
-.model-status.connected::before { background: var(--pick); }
+.model-status.connected { color: var(--success); border-color: var(--success-border); background: var(--success-tint); }
+.model-status.connected::before { background: var(--success); }
 
 .model-fields { display: grid; gap: 14px; margin-bottom: 20px; }
 .model-field-row { display: grid; align-items: start; gap: 12px; }
@@ -179,7 +179,7 @@
 }
 .model-settings input::placeholder { color: var(--ink-48); }
 .model-settings input.field-surface[aria-invalid="true"],
-.model-secret-field:has(input[aria-invalid="true"]) { border-color: var(--ban); }
+.model-secret-field:has(input[aria-invalid="true"]) { border-color: var(--danger); }
 
 .model-secret-field { position: relative; display: flex; align-items: center; min-width: 0; }
 .model-secret-field:has(input:disabled) { opacity: .68; }
@@ -191,7 +191,6 @@
 }
 .model-settings .model-api-key:focus { color: var(--ink); }
 .model-settings .model-api-key:focus-visible { outline: none; border-color: transparent; }
-.model-settings .model-api-key::selection { background: rgba(0, 102, 204, 0.16); color: var(--ink); }
 .model-settings .model-api-key:placeholder-shown {
   font-family: inherit; font-size: 14px; letter-spacing: normal;
 }
@@ -221,10 +220,10 @@
 .model-connection-feedback button { flex: none; }
 .model-actions .model-disconnect { min-height: 38px; }
 .model-actions .model-disconnect:enabled {
-  border: 1px solid var(--ban); background: transparent; color: var(--ban);
+  border: 1px solid var(--danger); background: transparent; color: var(--danger);
 }
 .model-actions .model-disconnect:hover:enabled {
-  border-color: var(--ban); background: var(--ban); color: #ffffff; text-decoration: none;
+  border-color: var(--danger); background: var(--danger); color: #ffffff; text-decoration: none;
 }
 .model-settings .provider-select { color-scheme: light; font-weight: 400; cursor: pointer; }
 .model-settings .provider-select:open { background: var(--parchment); border-color: var(--primary-focus); }

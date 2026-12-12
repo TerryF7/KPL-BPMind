@@ -24,7 +24,7 @@ export function draftTurn(series: Series) {
   const label = peak ? `${team} · 盲选 ${max} 人` : `${team} · ${hand}`;
   const count = min === max ? String(max) : `${min}–${max}`;
   const groupLabel = max > 1 ? `为${team}选择 ${count} 名英雄` : "选择本手英雄";
-  return { side, kind, label, groupLabel, peak, min, max };
+  return { side, kind, sideLabel: sideNames[side], teamLabel: team, label, groupLabel, peak, min, max };
 }
 
 export type DraftTurn = NonNullable<ReturnType<typeof draftTurn>>;

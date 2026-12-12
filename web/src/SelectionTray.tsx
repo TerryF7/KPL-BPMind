@@ -1,4 +1,4 @@
-import { ArrowRight, Grid2X2, X } from "lucide-react";
+import { Ban, Check, Grid2X2, LockKeyhole, X } from "lucide-react";
 import type { Hero } from "./catalog";
 import type { DraftTurn, Suggestion } from "./heroPoolModel";
 import { Portrait } from "./Portrait";
@@ -12,15 +12,10 @@ type Props = {
   onConfirm: () => void;
 };
 
-function confirmLabel(turn: DraftTurn, count: number, compact: boolean) {
-  if (turn.peak) {
-    const suffix = compact ? "visually-hidden" : undefined;
-    return turn.side === "blue"
-      ? <span>锁定蓝方<span className={suffix}> {turn.max} 人阵容</span></span>
-      : <span>锁定红方并揭晓<span className={suffix}>双方</span></span>;
-  }
-  if (count > 1) return `确认连选 ${count} 名`;
-  return turn.kind === "ban" ? "确认禁用" : "确认选择";
+function confirmAction(turn: DraftTurn, count: number) {
+  if (turn.peak) return <><LockKeyhole size={15} aria-hidden="true"/>{turn.side === "blue" ? "锁定阵容" : "锁定并揭晓"}</>;
+  if (turn.kind === "ban") return <><Ban size={15} aria-hidden="true"/>确认禁用</>;
+  return <><Check size={16} aria-hidden="true"/>{count > 1 ? `确认连选 ${count} 名` : "确认选用"}</>;
 }
 
 function emptyPrompt(turn: DraftTurn) {
@@ -32,6 +27,7 @@ export function SelectionTray({ turn, compact, picked, suggestions, onClear, onC
   const multiple = !!turn && turn.max > 1;
   const clearLabel = multiple ? "清空已选" : "取消选择";
   const single = picked.length === 1 && !turn?.peak ? picked[0] : undefined;
+  const teamBadge = turn && <span className="tray-team">{compact ? turn.sideLabel : turn.teamLabel}</span>;
   const detail = single && [single.roles.join(" / "), single.lanes?.join(" / ")].filter(Boolean).join(" · ");
   const suggestion = single && suggestions.get(single.id);
   const reason = suggestion && <small className="selection-reason">
@@ -46,11 +42,13 @@ export function SelectionTray({ turn, compact, picked, suggestions, onClear, onC
         </div> : <span className="selection-icon" aria-hidden="true"><Grid2X2 size={18}/></span>}
         <div className="selection-copy" role="group" aria-label="英雄选择摘要" tabIndex={picked.length ? 0 : undefined}>
           {single ? <>
-            <strong>{single.name}</strong>
+            <strong className="choice-title">{single.name}{teamBadge}</strong>
             <small className="choice-detail">{detail}{multiple && !compact && "（可再点 1 名连选，或直接确认）"}</small>
             {compact && reason}
           </> : turn && picked.length > 0 ? <>
-            <strong>已选 {picked.length} / {turn.max} 名</strong>
+            <strong className="choice-title">
+              {compact ? `已选 ${picked.length}/${turn.max}` : `已选 ${picked.length} / ${turn.max} 名`}{teamBadge}
+            </strong>
             <small>{picked.map(hero => hero.name).join("、")}{picked.length < turn.min && `（还需 ${turn.min - picked.length} 名）`}</small>
           </> : turn ? <>
             <strong className="tray-turn">{turn.label}</strong>
@@ -67,7 +65,7 @@ export function SelectionTray({ turn, compact, picked, suggestions, onClear, onC
         {compact ? <X size={16} aria-hidden="true"/> : multiple ? "清空" : clearLabel}
       </button>}
       <button type="button" className="primary" disabled={picked.length < turn.min} onClick={onConfirm}>
-        {confirmLabel(turn, picked.length, compact)}<ArrowRight size={15} aria-hidden="true"/>
+        {confirmAction(turn, picked.length)}
       </button>
     </div>}
   </footer>;

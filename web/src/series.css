@@ -42,7 +42,7 @@
 .draft-phases [aria-current] { color: var(--primary-text); font-weight: 600; }
 .phase-steps [data-state="done"] { background: var(--primary); }
 .phase-steps [data-state="current"] { background: var(--canvas); outline: 1px solid var(--primary); }
-.draft-phases [aria-current] .phase-steps i:not([data-state]) { background: var(--blue-border); }
+.draft-phases [aria-current] .phase-steps i:not([data-state]) { background: var(--primary-border); }
 .series-settings {
   display: grid; gap: 2px; margin-bottom: 6px; padding-bottom: 6px;
   border-bottom: 1px solid var(--hairline);
@@ -176,7 +176,7 @@
     color: var(--ink);
   }
   .branded-select option:checked {
-    background: var(--blue-tint);
+    background: var(--primary-tint);
     color: var(--primary);
     font-weight: 600;
   }
@@ -234,7 +234,7 @@
 }
 .settings-switch input:checked + .switch-track {
   border-color: var(--primary); background-color: var(--primary);
-  box-shadow: inset 0 1px 2px rgba(0, 40, 90, .18);
+  box-shadow: inset 0 1px 2px rgba(35, 31, 42, .18);
 }
 .settings-switch input:checked + .switch-track::after { translate: 18px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -260,7 +260,7 @@
 .series-peak-pill {
   display: inline-flex; align-items: center;
   padding: 2px 9px; border-radius: var(--radius-pill);
-  background: var(--blue-tint);
+  background: var(--primary-tint);
   color: var(--primary); font-size: 11px; font-weight: 600; line-height: 1.35;
   white-space: nowrap;
 }
@@ -345,10 +345,9 @@ dialog.side-picker {
 .series-winner-options { display: flex; gap: 8px; }
 .series-winner-options button {
   min-height: 36px; padding: 7px 16px; border: 1px solid transparent;
+  background: var(--team-ink);
   border-radius: var(--radius-pill); font-size: 13px; font-weight: 400; color: #ffffff;
 }
-.series-winner-options .blue { background: var(--primary); }
-.series-winner-options .red { background: var(--red); }
 .series-winner-options button:hover { filter: brightness(0.94); }
 
 @media (prefers-reduced-motion: no-preference) {

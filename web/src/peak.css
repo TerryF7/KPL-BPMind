@@ -111,8 +111,8 @@
 }
 
 .peak-slot-remove:hover {
-  border-color: var(--ban);
-  background: var(--ban);
+  border-color: var(--danger);
+  background: var(--danger);
   color: #ffffff;
 }
 @media (prefers-reduced-motion: no-preference) {
