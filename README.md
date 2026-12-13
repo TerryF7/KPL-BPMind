@@ -37,9 +37,9 @@ KPL-BPMind 统一维护前端和后端。两个入口使用[指定版本](data/k
 
 以下命令从 KPL-BPMind 根目录运行。前端需要 Node.js 22.13 或更高版本（推荐 24）和 Python 3。后端、语料导出与图鉴同步另需 [uv](https://docs.astral.sh/uv/) 和 Python 3.12。建议使用 macOS、Linux 或 WSL。
 
-### 1. 准备比赛数据并启动前端
+### 1. 校验比赛数据并启动前端
 
-本项目使用 **KPL-Dataset v1.0.0 核验版**。请将本地比赛库放在 `data/kpl-release/kpl-data.sqlite3`。文件已就位时，直接从项目根目录运行以下命令。
+仓库已包含 **KPL-Dataset v1.0.0 核验版**（`data/kpl-release/kpl-data.sqlite3`）。克隆后即可校验比赛库并启动前端，无需另行下载数据集。
 
 ```sh
 python3 scripts/check_kpl.py
@@ -47,7 +47,7 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-前端和后端直接读取同一份本地 SQLite 文件。数据库不随仓库分发。程序不会联网获取或替换比赛库。
+前端和后端读取同一份本地 SQLite 文件。程序不会联网获取或替换比赛库。
 
 打开 `http://127.0.0.1:5173/#bp` 开始模拟。战队和图鉴可通过 `#teams` 和 `#heroes` 访问。浏览器按站点保存系列赛进度，切换主机名或端口时存档独立。
 
@@ -133,7 +133,7 @@ uv run --no-project --python 3.12 frontend/scripts/sync_heroes.py --export-pages
 
 ## 测试与构建
 
-准备好比赛库和前端依赖后，从根目录运行以下命令。测试无需模型密钥。跨模块测试用一局合成的 20 手禁选核对前端模拟器、AI 请求和后端规则的手序、连选与形态限制。
+安装前端依赖后，从根目录运行以下命令。测试无需模型密钥。跨模块测试用一局合成的 20 手禁选核对前端模拟器、AI 请求和后端规则的手序、连选与形态限制。
 
 ```sh
 python3 scripts/check_kpl.py
@@ -148,12 +148,12 @@ npm --prefix frontend run preview
 
 `build` 将纯模拟器写入 `frontend/dist/`。运行 `preview` 后，默认在 `http://127.0.0.1:4173/#bp` 预览。公开版导航只有 BP 模拟、战队数据和英雄图鉴。访问旧链接 `#ai` 会回到 `#bp`。构建拒绝引入 `frontend/src/assistant/` 下的模块，`check:pages` 还会检查产物中的 AI 路由、接口、样式、资源范围及战队文件。
 
-[持续集成](.github/workflows/test.yml)在主分支推送和拉取请求时运行。[Pages 工作流](.github/workflows/pages.yml)仅从 `main` 手动触发，依据站点路径设置 `--base`，检查通过后只上传 `frontend/dist/`。两个工作流都先校验运行环境中的本地比赛库。GitHub 托管的运行器默认没有这份文件，缺库时会停止，无法完成完整测试或部署。
+[持续集成](.github/workflows/test.yml)在主分支推送和拉取请求时运行。[Pages 工作流](.github/workflows/pages.yml)仅从 `main` 手动触发，依据站点路径设置 `--base`，检查通过后只上传 `frontend/dist/`。两个工作流都在检出代码后校验仓库中的 SQLite 文件。文件缺失或摘要不匹配时，工作流会停止。
 
 ## 数据与声明
 
 - 前端开发和构建时通过 Node.js 内置的 SQLite 模块只读访问发布库。静态构建会生成战队目录和分队历史文件，浏览器按需加载。更新发布库后，静态站点需重新构建。
 - 战队标识取自腾讯公开赛程的队标地址，按战队 ID 与名称匹配。缺少匹配或图片加载失败时显示盾牌。队标及商标归各自权利方所有。
-- KPL 比赛数据由 KPL-Dataset 独立维护。应用使用指定版本的 SQLite，数据库、导出的语料和本地资源缓存不纳入 Git。模型密钥保存在仓库外部。
+- KPL 比赛数据由 KPL-Dataset 独立维护。本仓库仅收录核验版 SQLite 和版本清单，导出的语料和本地资源缓存不纳入 Git。模型密钥保存在仓库外部。
 - 当前核验版按赛事归属年区分分路来源。2019、2020 赛季使用接口分路，保留重复与缺失。2021 赛季起沿用已审核的分路。分路标签用于复盘，无法证明整局实际走线。
 - 王者荣耀与 KPL 相关游戏数据、英雄名称及美术素材归腾讯及相关权利方所有。KPL-BPMind 仅用于个人与团队的 BP 练习、复盘和研究。
