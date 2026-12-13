@@ -27,7 +27,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install uv
         run: python3 -m pip install uv==0.13.13
-      - name: Verify the KPL database
+      - name: Download and verify the pinned compact KPL database
         run: python3 scripts/check_kpl.py
       - name: Install frontend dependencies
         run: npm --prefix frontend ci

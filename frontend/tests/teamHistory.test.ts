@@ -11,7 +11,7 @@ import {
 function game(number: number, winner: 1 | 2, swapped: boolean): HistoryGame {
   const own = { team: "1", picks: [["101", "示例甲", "打野"]], bans: ["202", null] } as HistoryGame["blue"];
   const rival = { team: "2", picks: [["105", null, null]], bans: ["203"] } as HistoryGame["red"];
-  return { id: String(number), number, winner, seconds: null, coverage: "count_complete",
+  return { id: String(number), number, winner, seconds: null, coverage: "count_complete", bansOrdered: true,
     blue: swapped ? rival : own, red: swapped ? own : rival };
 }
 function series(): HistoryMatch {
@@ -21,10 +21,11 @@ function series(): HistoryMatch {
   games[2].blue.picks[0][0] = "101";
   games[2].red.bans = games[2].blue.bans = [];
   games[2].coverage = "blind_pick";
+  games[2].bansOrdered = false;
   return { id: "a", league: "10", stage: "样例", date: "2026-04-01", bo: 3, flagged: false, games };
 }
 
-test("history follows team IDs through side swaps and excludes unknown bans from the denominator", () => {
+test("history follows team IDs through side swaps and excludes games with only empty ban slots from the denominator", () => {
   const match = series();
   const [a] = teamMatches([match], "1");
   assert.equal(a.opponent, "2");
@@ -86,19 +87,35 @@ test("KPL names sort by pronunciation alongside Latin names, then other clubs by
   assert.equal(matchesClub(clubs[2], "zhongqing"), false);
 });
 
-test("static export isolates teams, disambiguates namesakes and uses the regular season instead of the finals", () => {
+// Synthetic subset of the compact release tables.
+function historyDatabase() {
   const db = new DatabaseSync(":memory:");
+  db.exec(`
+    CREATE TABLE leagues (league_id, league_name);
+    CREATE TABLE matches (match_id, league_id, stage_name, start_time, bo, team1_score, team2_score);
+    CREATE TABLE games (game_id, match_id, game_number, blue_team_id, blue_team_name, red_team_id,
+      red_team_name, win_camp, duration_ms, bp_status, order_status, pick_count, ban_count);
+    CREATE TABLE lineups (game_id, camp, hero_id, hero_name, player_name, position_name);
+    CREATE TABLE bp_actions (game_id, camp, hero_id, hero_name, action, order_min);
+    INSERT INTO leagues VALUES ('10','样例KPL夏季赛'), ('11','样例KPL年度总决赛');
+  `);
+  return db;
+}
+
+test("static export isolates teams, disambiguates namesakes and uses the regular season instead of the finals", () => {
+  const db = historyDatabase();
   try {
     db.exec(`
-      CREATE TABLE games (game_id, match_id, league_id, league_name, stage, series_start, bo, game_number,
-        blue_team_id, blue_team, red_team_id, red_team, win_camp, duration_ms, is_peak_showdown, bp_coverage, issue_flags);
+      INSERT INTO matches VALUES
+        ('1','10','常规赛','2026-06-01 18:00',1,1,0),
+        ('2','11','决赛','2026-08-01 20:00',1,0,1);
       INSERT INTO games VALUES
-        ('a','1','10','样例KPL夏季赛',NULL,'2026-06-01 18:00',1,1,'1','样例','2','样例',1,62001,0,'lineup_only',NULL),
-        ('b','2','11','样例KPL年度总决赛',NULL,'2026-08-01 20:00',1,1,'3','甲','1','样例',2,NULL,1,'blind_pick',NULL);
-      CREATE TABLE lineups (game_id, camp, hero_id, hero_name, player_name, position_name);
+        ('a','1',1,'1','样例','2','样例',1,62001,'count_complete','turn_ranges',10,10),
+        ('b','2',1,'3','甲','1','样例',2,NULL,'partial','blind_pick',10,0);
       INSERT INTO lineups VALUES ('a',1,'101','示例英雄',NULL,'中路'),('a',1,'102','示例英雄二','甲','打野');
-      CREATE TABLE bp_actions (game_id, camp, hero_id, hero_name, action);
-      INSERT INTO bp_actions VALUES ('a',1,'101','示例英雄','pick');
+      INSERT INTO bp_actions VALUES
+        ('a',1,'101','示例英雄','pick',5), ('a',1,'201','丙','ban',12),
+        ('a',1,NULL,NULL,'ban',3), ('a',1,'202','乙','ban',1);
     `);
     const files = readTeamFiles(db);
     const index: TeamIndex = JSON.parse(files.get("index")!);
@@ -106,40 +123,62 @@ test("static export isolates teams, disambiguates namesakes and uses the regular
       ["样例 · 1", 2, true], ["样例 · 2", 1, true], ["甲", 1, false],
     ]);
     assert.equal(index.kplSeason, "样例KPL夏季赛");
+    assert.equal(Object.hasOwn(index.heroes, "null"), false);
     const rows: HistoryMatch[] = JSON.parse(files.get("1")!);
     assert.deepEqual(rows.map(m => m.id), ["2", "1"]);
     assert.equal(JSON.parse(files.get("2")!).length, 1);
+    assert.equal(rows[0].games[0].coverage, "blind_pick");
+    assert.equal(rows[1].stage, "常规赛");
+    assert.equal(rows[1].date, "2026-06-01");
     assert.equal(rows[1].games[0].seconds, 62);
     assert.deepEqual(rows[1].games[0].blue.picks, [["102", "甲", "打野"], ["101", null, "中路"]]);
-    assert.deepEqual(rows[1].games[0].blue.bans, []);
+    assert.equal(rows[1].games[0].bansOrdered, true);
+    assert.deepEqual(rows[1].games[0].blue.bans, ["202", null, "201"]);
   } finally {
     db.close();
   }
 });
 
-test("reviewed schedules count again, unresolved flags still exclude the entire series", () => {
-  // Synthetic review view isolates the consumer from the SQL classification tests.
-  const db = new DatabaseSync(":memory:");
+test("unobserved order distinguishes 2019 blind picks from missing BP and ordinary drafts", () => {
+  const db = historyDatabase();
   try {
     db.exec(`
-      CREATE TABLE games (game_id, match_id, league_id, league_name, stage, series_start, bo, game_number,
-        blue_team_id, blue_team, red_team_id, red_team, win_camp, duration_ms, is_peak_showdown, bp_coverage, issue_flags);
-      CREATE TABLE lineups (game_id, camp, hero_id, hero_name, player_name, position_name);
-      CREATE TABLE bp_actions (game_id, camp, hero_id, hero_name, action);
+      INSERT INTO matches VALUES ('1','10',NULL,'2019-06-01',3,2,1);
       INSERT INTO games VALUES
-        ('a','1','10','合成赛',NULL,'2026-06-01',3,1,'1','甲','2','乙',1,NULL,0,'lineup_only','duplicate_game_number'),
-        ('b','1','10','合成赛',NULL,'2026-06-01',3,2,'2','乙','1','甲',2,NULL,0,'lineup_only',NULL);
+        ('a','1',1,'1','甲','2','乙',1,NULL,'missing','not_observed',0,0),
+        ('b','1',2,'1','甲','2','乙',2,NULL,'count_complete','not_observed',10,8),
+        ('c','1',3,'1','甲','2','乙',1,NULL,'partial','not_observed',10,0);
+      INSERT INTO lineups VALUES ('b',1,'1','甲',NULL,'下路'), ('b',1,'2','乙',NULL,'打野'),
+        ('b',1,'3','丙',NULL,'上路'), ('b',1,'4','丁',NULL,'未知');
+    `);
+    const [match]: HistoryMatch[] = JSON.parse(readTeamFiles(db).get("1")!);
+    assert.deepEqual(match.games.map(g => g.coverage), ["missing", "count_complete", "blind_pick"]);
+    assert.equal(match.games.some(g => g.bansOrdered), false);
+    assert.deepEqual(match.games[1].blue.picks.map(p => p[2]), ["上路", "打野", "下路", "未知"]);
+  } finally {
+    db.close();
+  }
+});
+
+test("reviewed schedules count despite source issues, incomplete series and duplicate numbers do not", () => {
+  const db = historyDatabase();
+  try {
+    db.exec(`
+      INSERT INTO matches VALUES ('1','10',NULL,'2026-06-01',3,2,0);
+      CREATE TABLE match_data_issues (match_id, game_id, issue);
+      INSERT INTO match_data_issues VALUES ('1','a','duplicate_game_number');
+      INSERT INTO games VALUES
+        ('a','1',1,'1','甲','2','乙',1,NULL,'count_complete','turn_ranges',10,10),
+        ('b','1',2,'2','乙','1','甲',2,NULL,'count_complete','turn_ranges',10,10);
     `);
     function stats() {
       const history = JSON.parse(readTeamFiles(db).get("1")!);
       return summarize(teamMatches(history, "1")).series;
     }
-    assert.equal(stats().count, 0);
-    db.exec("CREATE VIEW schedule_issues AS SELECT game_id, game_id='a' AS resolved FROM games WHERE issue_flags IS NOT NULL");
     assert.deepEqual(stats(), { count: 1, wins: 1 });
-    db.exec("UPDATE games SET issue_flags='other' WHERE game_id='b'");
+    db.exec("UPDATE matches SET team2_score=1");
     assert.equal(stats().count, 0);
-    db.exec("UPDATE games SET issue_flags=NULL, game_number=1 WHERE game_id='b'");
+    db.exec("UPDATE matches SET team2_score=0; UPDATE games SET game_number=1 WHERE game_id='b'");
     assert.equal(stats().count, 0);
   } finally {
     db.close();

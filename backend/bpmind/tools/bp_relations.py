@@ -4,7 +4,6 @@ import sqlite3
 
 from pydantic import Field
 
-from ..dataset import DATABASE
 from ..draft.rules import TURNS
 from ..history.relations import query_hero_relations, query_turn_relations
 from ..schemas import BPReference, Context, Name, StrictModel
@@ -16,7 +15,7 @@ class RelationLookup(StrictModel):
 
 
 def _scope(reference: BPReference) -> dict:
-    return dict(database=DATABASE, start=reference.since, before=reference.cutoff, league_id=reference.league_id,
+    return dict(start=reference.since, before=reference.cutoff, league_id=reference.league_id,
                 match_ids=tuple(reference.match_ids) if reference.match_ids else None)
 
 

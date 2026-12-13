@@ -4,7 +4,7 @@ from contextlib import closing
 from datetime import date
 from pathlib import Path
 
-from ..dataset import DATABASE, connect
+from ..dataset import connect
 
 QUERY = Path(__file__).with_name("hero_lane_stats.sql")
 
@@ -12,7 +12,7 @@ QUERY = Path(__file__).with_name("hero_lane_stats.sql")
 def query_hero_lanes(
     *, hero_id: str | None = None, hero_name: str | None = None,
     league_id: str | None = None, league_name: str | None = None,
-    start: date | None = None, end: date | None = None, database: Path = DATABASE,
+    start: date | None = None, end: date | None = None, database: Path | None = None,
 ) -> list[dict]:
     params = {
         "hero_id": hero_id,

@@ -43,12 +43,8 @@ build/
 dist/
 *.tsbuildinfo
 
-# Track only the verified SQLite snapshot and its checksum manifest.
-/data/*
-!/data/kpl-release/
-/data/kpl-release/*
-!/data/kpl-release/kpl-release.json
-!/data/kpl-release/kpl-data.sqlite3
+# Downloaded data, exports and verification reports stay local.
+/data/
 
 # Local hero snapshots and portrait cache
 /frontend/data/heroes/

@@ -7,7 +7,6 @@ from typing import Self
 
 from pydantic import model_validator
 
-from ..dataset import DATABASE
 from ..history.lanes import query_hero_lanes
 from ..schemas import StrictModel
 
@@ -41,7 +40,6 @@ def lane_stats(args: HeroLaneLookup) -> dict:
     result = {"hero": hero, "league": league, "start": args.start, "end": args.end}
     try:
         result["rows"] = query_hero_lanes(
-            database=DATABASE,
             hero_id=hero if hero_is_id else None, hero_name=None if hero_is_id else hero,
             league_id=league if league_is_id else None, league_name=None if league_is_id else league,
             start=date.fromisoformat(args.start) if args.start else None,

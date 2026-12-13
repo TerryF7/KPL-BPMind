@@ -1,20 +1,16 @@
--- 先限定英雄。按 ID 查询走 lineup_hero 索引，按名称或全量查询只读一次阵容。
 -- 未指定的筛选参数绑定为 NULL。只比较同局同阵营的其他英雄，保留盲选镜像。
-WITH selected AS (
-    SELECT game_id, camp, hero_id, position_name FROM lineups
-    WHERE hero_id = :hero_id AND (:hero_name IS NULL OR hero_name = :hero_name)
-    UNION ALL
-    SELECT game_id, camp, hero_id, position_name FROM lineups
-    WHERE :hero_id IS NULL AND (:hero_name IS NULL OR hero_name = :hero_name)
-), appearances AS (
+WITH appearances AS (
     SELECT l.game_id, l.camp, l.hero_id,
            NULLIF(NULLIF(trim(l.position_name), ''), '未知') AS lane
-    FROM selected AS l JOIN games AS g USING (game_id)
-    WHERE (:league_id IS NULL OR g.league_id = :league_id)
+    FROM lineups AS l JOIN games USING (game_id)
+    JOIN matches AS m USING (match_id) JOIN leagues AS e USING (league_id)
+    WHERE (:hero_id IS NULL OR l.hero_id = :hero_id)
+      AND (:hero_name IS NULL OR l.hero_name = :hero_name)
+      AND (:league_id IS NULL OR m.league_id = :league_id)
       AND (:league_name IS NULL
-           OR replace(replace(g.league_name, ' ', ''), '年', '') = :league_name COLLATE NOCASE)
-      AND (:start IS NULL OR date(g.series_start) >= :start)
-      AND (:end IS NULL OR date(g.series_start) <= :end)
+           OR replace(replace(e.league_name, ' ', ''), '年', '') = :league_name COLLATE NOCASE)
+      AND (:start IS NULL OR date(m.start_time) >= :start)
+      AND (:end IS NULL OR date(m.start_time) <= :end)
 ), appearances_by_lane AS (
     SELECT a.hero_id, a.lane AS position_name, count(*) AS appearances,
            sum(EXISTS (

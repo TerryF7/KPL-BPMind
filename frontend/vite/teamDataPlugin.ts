@@ -1,10 +1,15 @@
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { Plugin } from "vite";
 import { compareClubs, matchTeams, type HistoryGame, type HistoryMatch, type Lineup, type TeamIndex } from "../src/teams/teamHistoryModel.ts";
 import teamProfiles from "./teamProfiles.json" with { type: "json" };
 
-const laneOrder = ["对抗路", "打野", "中路", "发育路", "游走"];
+const laneOrder = ["对抗路", "上路", "打野", "中路", "发育路", "下路", "游走"];
+function laneRank(lane: string | null) {
+  const rank = lane ? laneOrder.indexOf(lane) : -1;
+  return rank < 0 ? laneOrder.length : rank;
+}
+
 // Tencent's public schedule identifies each team_icon by team_id, including namesakes.
 const profiles = new Map<string, { name: string; logo: string; pinyin?: string }>(Object.entries(teamProfiles));
 
@@ -19,35 +24,34 @@ export function readTeamFiles(db: DatabaseSync) {
   const leagues = new Map<string, string>();
   const names = new Map<string, string>();
   const heroes: Record<string, string> = {};
-  // Old releases have no review view. Keep their raw flags until the release is upgraded.
-  const resolved = new Set<string>();
-  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='schedule_issues'").get()) {
-    for (const row of db.prepare("SELECT game_id FROM schedule_issues WHERE resolved = 1").iterate()) {
-      resolved.add(String(row.game_id));
-    }
-  }
+  // match_data_issues describes the original feed. Check the reviewed scores and official game numbers.
   const rows = db.prepare(`
-    SELECT game_id, match_id, league_id, league_name, stage, series_start, bo, game_number,
-           blue_team_id, blue_team, red_team_id, red_team, win_camp, duration_ms,
-           is_peak_showdown, bp_coverage, issue_flags
-    FROM games ORDER BY series_start DESC, match_id DESC, game_number IS NULL, game_number, game_id
+    SELECT g.game_id, match_id, league_id, l.league_name, m.stage_name, m.start_time, m.bo, g.game_number,
+           g.blue_team_id, g.blue_team_name, g.red_team_id, g.red_team_name, g.win_camp, g.duration_ms,
+           g.bp_status, g.order_status, g.pick_count, g.ban_count,
+           count(*) OVER (PARTITION BY match_id) IS NOT (m.team1_score + m.team2_score) AS incomplete
+    FROM games g JOIN matches m USING (match_id) JOIN leagues l USING (league_id)
+    ORDER BY m.start_time DESC, match_id DESC, g.game_number IS NULL, g.game_number, g.game_id
   `);
   for (const row of rows.iterate()) {
     if (!leagues.has(row.league_id)) leagues.set(row.league_id, row.league_name);
-    for (const [id, name] of [[row.blue_team_id, row.blue_team], [row.red_team_id, row.red_team]]) {
+    for (const [id, name] of [[row.blue_team_id, row.blue_team_name], [row.red_team_id, row.red_team_name]]) {
       if (id && name && !names.has(id)) names.set(id, name);
     }
     let match = matches.get(row.match_id);
     if (!match) {
-      match = { id: row.match_id, league: row.league_id, stage: row.stage, date: row.series_start?.slice(0, 10) ?? "",
-        bo: row.bo, flagged: false, games: [] };
+      match = { id: row.match_id, league: row.league_id, stage: row.stage_name, date: row.start_time?.slice(0, 10) ?? "",
+        bo: row.bo, flagged: Boolean(row.incomplete), games: [] };
       matches.set(row.match_id, match);
     }
-    if (row.issue_flags && !resolved.has(row.game_id)) match.flagged = true;
+    // Some 2019 deciders have no observed order, but contain all ten blind picks and no bans.
+    const blind = row.order_status === "blind_pick"
+      || (row.bp_status === "partial" && row.pick_count === 10 && row.ban_count === 0);
     const game: HistoryGame = {
       id: row.game_id, number: row.game_number, winner: row.win_camp,
       seconds: row.duration_ms == null ? null : Math.floor(row.duration_ms / 1000),
-      coverage: row.is_peak_showdown ? "blind_pick" : row.bp_coverage,
+      coverage: blind ? "blind_pick" : row.bp_status,
+      bansOrdered: row.order_status === "turn_ranges",
       blue: lineup(row.blue_team_id), red: lineup(row.red_team_id),
     };
     games.set(game.id, game);
@@ -62,14 +66,14 @@ export function readTeamFiles(db: DatabaseSync) {
     heroes[row.hero_id] = row.hero_name;
     side(row.game_id, row.camp).picks.push([row.hero_id, row.player_name, row.position_name]);
   }
-  // Group bans by camp. Source array indices do not certify lock order.
-  for (const row of db.prepare("SELECT game_id, camp, hero_id, hero_name FROM bp_actions WHERE action = 'ban' ORDER BY game_id, hero_id").iterate()) {
+  // Ban ranges are singletons. Use hero IDs for stable display when no order is available.
+  for (const row of db.prepare("SELECT game_id, camp, hero_id, hero_name FROM bp_actions WHERE action = 'ban' ORDER BY game_id, order_min, hero_id").iterate()) {
     if (row.hero_id) heroes[row.hero_id] = row.hero_name;
     side(row.game_id, row.camp).bans.push(row.hero_id);
   }
   for (const game of games.values()) {
     for (const team of [game.blue, game.red]) {
-      team.picks.sort((a, b) => (a[2] ? laneOrder.indexOf(a[2]) : 5) - (b[2] ? laneOrder.indexOf(b[2]) : 5));
+      team.picks.sort((a, b) => laneRank(a[2]) - laneRank(b[2]));
     }
   }
 
@@ -116,22 +120,23 @@ function releaseFiles(database: string) {
   finally { db.close(); }
 }
 
-export function teamDataPlugin(database: string): Plugin {
+export function teamDataPlugin(prepareDatabase: () => string): Plugin {
   return {
     name: "kpl-team-data",
-    buildStart() {
-      if (!existsSync(database)) {
-        this.error("缺少本地比赛库，请将 KPL v1.0.0 核验版放在 data/kpl-release/kpl-data.sqlite3");
-      }
-    },
     configureServer(server) {
-      let cache: { modified: number; files: Map<string, string> } | undefined;
+      let database = prepareDatabase();
+      let modified = statSync(database).ctimeMs;
+      let files: Map<string, string> | undefined;
       server.middlewares.use(server.config.base + "team-data", (req, res, next) => {
         const key = /^\/(index|\d+)\.json(?:\?.*)?$/.exec(req.url ?? "")?.[1];
         if (!key) return next();
-        const modified = statSync(database).mtimeMs;
-        if (cache?.modified !== modified) cache = { modified, files: releaseFiles(database) };
-        const json = cache.files.get(key);
+        if (statSync(database, { throwIfNoEntry: false })?.ctimeMs !== modified) {
+          database = prepareDatabase();
+          modified = statSync(database).ctimeMs;
+          files = undefined;
+        }
+        files ??= releaseFiles(database);
+        const json = files.get(key);
         if (!json) return next();
         res.setHeader("Content-Type", "application/json; charset=utf-8");
         res.setHeader("Cache-Control", "no-cache");
@@ -139,7 +144,7 @@ export function teamDataPlugin(database: string): Plugin {
       });
     },
     generateBundle() {
-      for (const [key, source] of releaseFiles(database)) {
+      for (const [key, source] of releaseFiles(prepareDatabase())) {
         this.emitFile({ type: "asset", fileName: `team-data/${key}.json`, source });
       }
     },

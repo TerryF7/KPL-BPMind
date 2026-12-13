@@ -171,7 +171,7 @@ const TeamResults = memo(function TeamResults({ active, index, heroes, initialTe
       </div>
       {!source.data ? <TeamFileStatus {...source}/> : matches.length ? <>
         {stats.series.count > 0 && <SummaryStats stats={stats}/>}
-        {excluded > 0 && <p className="stats-warning">{excluded} 场比赛的局号或比分待核对，保留原始记录，不计入统计。</p>}
+        {excluded > 0 && <p className="stats-warning">{excluded} 场比赛的局号或赛果不完整或有冲突，可查看详情，不计入统计。</p>}
       </> : <div className="stats-empty" role="status"><Search size={22} aria-hidden="true"/>
         <strong>没有符合条件的比赛</strong><button className="text-button" type="button" onClick={reset}>清除筛选</button>
       </div>}
@@ -189,10 +189,10 @@ const TeamResults = memo(function TeamResults({ active, index, heroes, initialTe
     {dialog === "period" && <PeriodPicker filter={filter} close={close}
       apply={(start, end) => { setFilter({ ...filter, start, end }); close(); }}/>}
     {dialog === "info" && <Sheet title="统计说明" close={close}>
-      <p>腾讯赛事数据 · {index.firstDay} 至 {index.lastDay}，共 {index.leagues.length} 项赛事、{index.teams.length} 支战队。按赛事库中的战队 ID 区分同名队伍。</p>
+      <p>KPL-Dataset 人工核验版 · {index.firstDay} 至 {index.lastDay}，共 {index.leagues.length} 项赛事、{index.teams.length} 支战队。按赛事库中的战队 ID 区分同名队伍。</p>
       {index.kplSeason && <p>KPL 战队按{index.kplSeason}参赛名单分组。选择对手时，场次为两队在完整收录范围内的交手次数。</p>}
-      <p>系列赛按场计数，小局按每局实际蓝红方归属计算。局号重复、缺失或比分异常的系列赛仅展示原始记录。近况只看筛选范围内最近的有效系列赛。</p>
-      <p>英雄出场和胜率来自最终阵容，包含巅峰对决。禁用占比为该英雄被本队禁用的局数除以本队有可识别禁用记录的局数。早期禁用记录可能缺失。</p>
+      <p>系列赛按场计数，小局按每局实际蓝红方归属计算。局号重复、缺失或比分异常的系列赛仅展示详情。近况只看筛选范围内最近的有效系列赛。</p>
+      <p>英雄出场和胜率来自最终阵容，包含巅峰对决。禁用占比为该英雄被本队禁用的局数除以本队有可识别禁用记录的局数。空 Ban 表示该禁用位未禁用英雄。整局只有空 Ban 的一方不计入该局的禁用统计。</p>
       <p>历史数据仅供复盘，选择战队不会改变模拟 BP 的禁选规则。</p>
     </Sheet>}
   </div>;
@@ -260,7 +260,7 @@ function HeroStats({ stats, ...directory }: Directory & { stats: Summary }) {
           </li>)}
       </ol>
       <footer>
-        <span>{bans ? `${stats.knownBans} 局有禁用记录` : `共 ${items.length} 名英雄`}</span>
+        <span>{bans ? `${stats.knownBans} 局禁用了英雄` : `共 ${items.length} 名英雄`}</span>
         <Pagination label="英雄统计" page={page} pages={Math.ceil(items.length / size)} onChange={setPage}/>
       </footer>
     </> : <p className="stats-empty">{bans ? "这些小局没有可核对的禁用记录。" : "暂无可统计的阵容。"}</p>}
@@ -282,7 +282,7 @@ function LineupDetails({ lineup, side, won, ...directory }: Directory & {
     </div>)}
     {!!lineup.bans.length && <div className="history-bans">
       <strong><Ban size={13} aria-hidden="true"/>禁用</strong>
-      {lineup.bans.map(id => id ? directory.index.heroes[id] : "未知").join("、")}
+      {lineup.bans.map(id => id ? directory.index.heroes[id] : "空 Ban").join("、")}
     </div>}
   </section>;
 }
@@ -301,8 +301,8 @@ function MatchDetails({ item, close, ...directory }: Directory & { item: TeamMat
     return sameNumber.length === 1 ? label : `${label} · 记录 ${sameNumber.indexOf(round) + 1}`;
   }
   const coverage = game.coverage === "blind_pick" ? "巅峰对决 · 双方盲选，无禁用"
-    : game.coverage === "lineup_only" ? "仅有最终阵容，未收录禁用"
-    : game.coverage === "partial_reviewed" ? "禁选仅部分可核实" : "按分路展示最终阵容";
+    : game.coverage === "missing" ? "仅有最终阵容，未收录禁用"
+    : game.coverage === "partial" ? "禁选仅部分可核实" : "按分路展示最终阵容";
   return <Sheet wide title={title} close={close}>
     <div className="series-caption">{[match.date, league, match.stage, "BO" + match.bo].filter(Boolean).join(" · ")}</div>
     <div className="game-tabs" role="group" data-flagged={!item.valid || undefined}
@@ -312,7 +312,7 @@ function MatchDetails({ item, close, ...directory }: Directory & { item: TeamMat
         {gameLabel(round)}{item.valid && <span data-won={won}>{won ? "胜" : "负"}</span>}
       </button>)}
     </div>
-    {!item.valid && <p className="stats-warning">局号或赛果有异常，以下为原始记录，本场不计入统计。</p>}
+    {!item.valid && <p className="stats-warning">局号或赛果不完整或有冲突，本场不计入统计。</p>}
     <div className="match-caption">
       <span>{coverage}</span>
       {game.seconds != null && <span><Clock3 size={13} aria-hidden="true"/>{Math.floor(game.seconds / 60)}:{String(game.seconds % 60).padStart(2, "0")}</span>}
@@ -322,7 +322,8 @@ function MatchDetails({ item, close, ...directory }: Directory & { item: TeamMat
       <LineupDetails side="red" lineup={game.red} won={game.winner === 2} {...directory}/>
     </div>
     <footer>
-      <span>{game.blue.bans.length || game.red.bans.length ? "禁用名单不表示操作顺序" : ""}</span>
+      <span>{game.bansOrdered ? "各队禁用按手次排列"
+        : game.blue.bans.length || game.red.bans.length ? "禁用名单不表示操作顺序" : ""}</span>
       <a href={`https://prod.comp.smoba.qq.com/leaguesite/battle/open?battle_id=${encodeURIComponent(game.id)}`}
         target="_blank" rel="noreferrer">腾讯原始记录<ExternalLink size={13} aria-hidden="true"/></a>
     </footer>

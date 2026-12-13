@@ -3,21 +3,16 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
-from itertools import combinations, groupby
+from itertools import combinations
 from pathlib import Path
 
-from ..dataset import DATABASE
 from ..draft.rules import TURNS, blocked_by_pick
-from .drafts import Draft, History, load_history
+from .drafts import WINDOWS, Draft, History, load_history
 
 
 MAX_DAYS = 60
 # 观察门槛用于抑制单场偶然选择，不代表通过统计显著性检验。
 MIN_HITS, MIN_TEAMS, MIN_EXPOSED, MIN_BASE = 3, 2, 5, 10
-# 同队连续 Pick 属于同一决策窗口，内部不推断先后。手次从 1 开始。
-WINDOWS = tuple(tuple(i for i, _ in group) for _, group in groupby(
-    enumerate(TURNS, 1), key=lambda entry: entry[1],
-))
 
 
 @dataclass(frozen=True)
@@ -36,14 +31,18 @@ def _opportunity(game: Draft, window: tuple[int, ...]) -> _Opportunity:
     prior = {1: set(), 2: set()}
     blocked = set(game.used[camp - 1 if kind == "pick" else 2 - camp])
     for (side, action), hero in zip(TURNS[:start], game.heroes[:start], strict=True):
+        if hero is None:  # 空 Ban 不占用英雄。
+            continue
         if action == "pick":
             prior[side].add(hero)
             blocked.update(blocked_by_pick(hero))
         else:
             blocked.add(hero)
+    # 对手前局已选其他形态时，实际 Ban 仍保留在历史里，但没有限制对手的选择。
+    selected = frozenset(h for h in game.heroes[start:window[-1]] if h is not None and h not in blocked)
     return _Opportunity(
         game, game.teams[camp - 1], frozenset(prior[camp]), frozenset(prior[3 - camp]),
-        frozenset(blocked), frozenset(game.heroes[start:window[-1]]),
+        frozenset(blocked), selected,
     )
 
 
@@ -142,7 +141,7 @@ def _recent(start, before, league_id, match_ids, database):
 
 def query_hero_relations(
     hero: str, *, start: date, before: date, league_id: str | None = None,
-    turn: int | None = None, match_ids: tuple[str, ...] | None = None, database: Path = DATABASE,
+    turn: int | None = None, match_ids: tuple[str, ...] | None = None, database: Path | None = None,
 ) -> dict:
     """复盘一名英雄的同队搭配、对手应对和两类后续禁用。"""
     if turn is not None and not 1 <= turn <= len(TURNS):
@@ -167,7 +166,7 @@ def query_hero_relations(
 def query_turn_relations(
     *, turn: int, own: dict[str, str], enemy: dict[str, str], legal: dict[str, str],
     locked: str | None, start: date, before: date, league_id: str | None = None,
-    match_ids: tuple[str, ...] | None = None, database: Path = DATABASE,
+    match_ids: tuple[str, ...] | None = None, database: Path | None = None,
 ) -> dict:
     """只让本手已选与合法候选之间的关联进入模型，避免把旧名称或合成 ID 当成真英雄。"""
     if not 1 <= turn <= len(TURNS):

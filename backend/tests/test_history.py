@@ -36,14 +36,32 @@ def test_series_filter_and_team_usage_after_swapping_sides():
     assert second.used[0] == {"548", "312", "194", "549", "120"}
 
 
+def test_verified_first_pick_precedes_the_source_array_leader():
+    history = load_history(start=date(2026, 10, 22), before=date(2026, 10, 23), match_ids=("2026102201",))
+    draft = history.drafts[0]
+    # 接口第 5 行的夏洛特属于红方双选，第 6 行的海月才是蓝方首选。
+    assert draft.game_id == "1054884368_15_1792663236"
+    assert draft.heroes[4] == "521" and "536" in draft.heroes[5:7]
+
+
+def test_previous_yuanliu_pick_does_not_invalidate_a_ban_of_another_form():
+    history = load_history(start=date(2026, 7, 25), before=date(2026, 7, 26), match_ids=("2026072502",))
+    first, second, third = history.drafts
+    assert history.skipped == 0
+    assert first.heroes[16] == "581"  # KSG 选坦克
+    assert second.game_id == "48251408_38_1784972928" and second.heroes[0] == "585"  # 广州 TTG 禁辅助
+    assert {"581", "585"} <= second.used[1]
+    assert second.teams == third.teams[::-1] and {"581", "585"} <= third.used[0]
+
+
 def test_lanes_exclude_unknown_from_share_but_count_duplicate_labels():
-    rows = query_hero_lanes(hero_name="盾山", league_id="20190001")
+    rows = query_hero_lanes(hero_name="盾山", league_id="20190002")
     lanes = {row["position_name"]: row for row in rows}
     roam = lanes["游走"]
-    assert (roam["total_appearances"], roam["known_appearances"]) == (127, 123)
-    assert roam["repeated_lane_appearances"] == 30
-    assert roam["share_of_known"] == pytest.approx(78 / 123)
-    assert lanes[None]["appearances"] == 4 and lanes[None]["share_of_known"] is None
+    assert (roam["total_appearances"], roam["known_appearances"]) == (9, 7)
+    assert lanes["对抗路"]["repeated_lane_appearances"] == 1
+    assert roam["share_of_known"] == pytest.approx(6 / 7)
+    assert lanes[None]["appearances"] == 2 and lanes[None]["share_of_known"] is None
 
 
 def test_missing_database_is_not_created(tmp_path):
@@ -55,10 +73,11 @@ def test_missing_database_is_not_created(tmp_path):
 
 def test_partner_base_counts_both_sides_of_each_complete_game():
     report = query_hero_relations("盾山", start=date(2026, 8, 1), before=date(2026, 9, 30))
-    assert (report["games"], report["skipped"]) == (158, 1)
+    # 包含 2026081401 第五局蓝方第 14 手空 Ban。
+    assert (report["games"], report["skipped"]) == (159, 0)
     pair, = [r for r in report["rows"] if r["kind"] == "partner" and r["heroIds"] == ["155"]]
     assert (pair["hits"], pair["opportunities"]) == (23, 28)
-    assert (pair["baseHits"], pair["baseOpportunities"]) == (30, 316)
+    assert (pair["baseHits"], pair["baseOpportunities"]) == (30, 318)
 
 
 def test_cli_lane_end_date_inclusive_and_relation_turn_filter(capsys):
@@ -76,3 +95,11 @@ def test_cli_rejects_over_sixty_days():
     with pytest.raises(SystemExit) as exc:
         main(["bp-relations", "--hero", "盾山", "--start", "2026-08-01", "--before", "2026-10-01"])
     assert exc.value.code == 2
+
+
+def test_cli_checks_explicit_database_before_reading(tmp_path, capsys):
+    path = tmp_path / "unverified.sqlite3"
+    path.write_bytes(b"wrong version")
+    with pytest.raises(SystemExit) as exc:
+        main(["hero-lanes", "--hero-name", "关羽", "--db", str(path)])
+    assert exc.value.code == 2 and "SHA-256" in capsys.readouterr().err

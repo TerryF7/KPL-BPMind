@@ -74,3 +74,13 @@ def test_ban_distinguishes_which_team_has_the_anchor_and_checks_opponent_usage(h
     )["rows"]
     assert {r["kind"]: r["anchorIds"] for r in rows} == {"protect": ["902"], "breakup": ["901"]}
     assert all((r["opportunities"], r["baseOpportunities"]) == (5, 10) for r in rows)
+
+
+def test_ban_of_spent_yuanliu_form_is_not_a_tactical_response():
+    # 合成第二轮禁用。蓝方前局用过坦克，红方禁辅助不会减少蓝方的可选英雄。
+    heroes = tuple(str(100 + n) if n != 10 else "585" for n in range(20))
+    used = (frozenset({"581", "582", "583", "584", "585"}), frozenset())
+    game = Draft("g", "m", DATES["start"], ("A", "B"), used, heroes)
+    ban = relations._opportunity(game, (11,))
+    assert "585" in ban.unavailable and not ban.selected
+    assert "585" in relations._opportunity(game, (12,)).unavailable

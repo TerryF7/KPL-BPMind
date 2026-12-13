@@ -1,4 +1,4 @@
-"""合成赛程，覆盖近期赛事选择、录像纠错和换边后的全局 BP。"""
+"""合成赛程，覆盖近期赛事选择、核验轮次和换边后的全局 BP。"""
 
 import sqlite3
 from contextlib import closing
@@ -15,11 +15,11 @@ def archive(tmp_path):
     path = tmp_path / "synthetic.sqlite3"
     with closing(sqlite3.connect(path)) as db:
         db.executescript("""
-            CREATE TABLE games (game_id, match_id, game_number, league_id, league_name, series_start,
-                                blue_team_id, red_team_id, is_peak_showdown, bp_coverage);
-            CREATE TABLE bp_actions (game_id, action_id, source_order, camp, action, hero_id, hero_name,
-                                     verified_order_from, verified_order_to);
-            CREATE TABLE bp_precedence (game_id, earlier_action_id, later_action_id);
+            CREATE TABLE leagues (league_id PRIMARY KEY, league_name);
+            CREATE TABLE matches (match_id PRIMARY KEY, league_id, start_time);
+            CREATE TABLE games (game_id, match_id, game_number, blue_team_id, red_team_id, order_status, bp_status);
+            CREATE TABLE bp_actions (game_id, source_order, camp, action, hero_id, hero_name,
+                                     turn_number, order_min, order_max);
             CREATE TABLE lineups (game_id, camp, hero_id, hero_name);
         """)
 
@@ -32,13 +32,18 @@ def archive(tmp_path):
 
 def game(db, gid, *, match=None, number=1, teams=("A", "B"), league="20260003", day="2026-09-01",
          override=None):
-    db.execute("INSERT INTO games VALUES (?, ?, ?, ?, '合成赛事', ?, ?, ?, 0, 'count_complete')",
-               (gid, match or gid, number, league, day + " 15:00:00", *teams))
+    db.execute("INSERT OR IGNORE INTO leagues VALUES (?, '合成赛事')", (league,))
+    db.execute("INSERT OR IGNORE INTO matches VALUES (?, ?, ?)", (match or gid, league, day + " 15:00:00"))
+    db.execute("INSERT INTO games VALUES (?, ?, ?, ?, ?, 'turn_ranges', 'count_complete')",
+               (gid, match or gid, number, *teams))
+    double_picks = (6, 8, 18)
     for i, (camp, kind) in enumerate(TURNS, 1):
         hero = (override or {}).get(i, str(number * 100 + i))
         name = f"英雄{hero}"
-        db.execute("INSERT INTO bp_actions VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)",
-                   (gid, f"api:{i}", i, camp, kind, hero, name))
+        turn = i - sum(start < i for start in double_picks)
+        low, high = (i - 1 if i - 1 in double_picks else i), (i + 1 if i in double_picks else i)
+        db.execute("INSERT INTO bp_actions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   (gid, i, camp, kind, hero, name, turn, low, high))
         if kind == "pick":
             db.execute("INSERT INTO lineups VALUES (?, ?, ?, ?)", (gid, camp, hero, name))
 
@@ -49,7 +54,7 @@ def test_latest_event_does_not_fall_back_and_whitelist_limits_every_field(archiv
     game(db, "other", override={5: "900"})
     game(db, "missing", number=2)
     game(db, "peak", day="2026-10-02", league="20260004")
-    db.execute("UPDATE games SET is_peak_showdown=1, bp_coverage='blind_pick' WHERE game_id='peak'")
+    db.execute("UPDATE games SET order_status='blind_pick', bp_status='partial' WHERE game_id='peak'")
     game(db, "cup", day="2026-10-02", league="20260002")
     latest = read()
     assert latest.league_id == "20260004" and not latest.drafts and latest.skipped == 0
@@ -62,22 +67,45 @@ def test_latest_event_does_not_fall_back_and_whitelist_limits_every_field(archiv
     assert limited.skipped == 0 and "900" not in limited.names
 
 
-def test_cross_team_inversion_needs_evidence_and_must_fit_verified_interval(archive):
+def test_verified_turns_override_source_order_and_preserve_double_pick_groups(archive):
     db, read = archive
     game(db, "flip")
-    db.execute("UPDATE bp_actions SET source_order=11-source_order WHERE source_order IN (5,6)")
-    assert read().skipped == 1
-    db.execute("INSERT INTO bp_precedence VALUES ('flip', 'api:5', 'api:6')")
+    db.execute("UPDATE bp_actions SET source_order=21-source_order")
     assert read().drafts[0].heroes[4:7] == ("105", "106", "107")
-    db.execute("UPDATE bp_actions SET verified_order_from=6, verified_order_to=7 WHERE action_id='api:5'")
+    db.execute("UPDATE bp_actions SET order_min=7 WHERE source_order=14")
     assert read().skipped == 1
+
+
+@pytest.mark.parametrize("change", [
+    "UPDATE games SET order_status='not_observed'",
+    "UPDATE bp_actions SET turn_number=NULL WHERE source_order=5",
+    "UPDATE bp_actions SET turn_number=6 WHERE source_order=5",
+    "UPDATE bp_actions SET hero_id=NULL, hero_name='' WHERE source_order=5",
+    "UPDATE bp_actions SET camp=2 WHERE source_order=5",
+    "DELETE FROM bp_actions WHERE source_order=1",
+])
+def test_unverified_or_inconsistent_turns_do_not_fall_back_to_source_order(archive, change):
+    db, read = archive
+    game(db, "invalid")
+    db.execute(change)
+    assert read().skipped == 1
+
+
+def test_empty_bans_keep_their_slots_without_occupying_a_hero(archive):
+    db, read = archive
+    game(db, "empty")
+    db.execute("UPDATE bp_actions SET hero_id=NULL, hero_name='' WHERE source_order IN (1, 3)")
+    history = read()
+    draft, = history.drafts
+    assert draft.heroes[:5] == (None, "102", None, "104", "105")
+    assert len(history.names) == 18 and None not in history.names
 
 
 def test_partial_game_preserves_team_usage_after_side_swap(archive):
     db, read = archive
     game(db, "first", match="M", override={5: "581"})
     db.execute("DELETE FROM bp_actions WHERE source_order=1")
-    db.execute("UPDATE games SET bp_coverage='partial_reviewed'")
+    db.execute("UPDATE games SET bp_status='partial'")
     game(db, "second", match="M", number=2, teams=("B", "A"), override={5: "582"})
     result = read()
     assert result.skipped == 1
@@ -92,7 +120,7 @@ def test_partial_game_preserves_team_usage_after_side_swap(archive):
 def test_skip_conflicting_actions_lineups_and_team_identities(archive):
     db, read = archive
     game(db, "first", match="M", override={5: "581"})
-    game(db, "ban-used", match="M", number=2, teams=("B", "A"), override={1: "585"})
+    game(db, "ban-used", match="M", number=2, teams=("B", "A"), override={1: "581"})
     game(db, "pick-used", match="M", number=3, override={5: "582"})
     game(db, "same-game", override={5: "581", 11: "585"})
     game(db, "wrong-team", teams=("A", None))

@@ -1,44 +1,32 @@
-"""只读校验本地 KPL 比赛库与版本清单。"""
+"""自动准备并核验 KPL 精简版 SQLite，或仅校验指定的本地文件。"""
 
 import argparse
-import hashlib
-import json
-import re
+import sys
 from pathlib import Path
 
-RELEASE = Path(__file__).resolve().parents[1] / "data/kpl-release"
-DATABASE = RELEASE / "kpl-data.sqlite3"
+# 前端和 CI 可用系统 Python 直接执行，无需安装后端或模型依赖。
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+
+from bpmind.dataset import VERSION, check, resolve_database
 
 
-def digest(path):
-    checksum = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            checksum.update(chunk)
-    return checksum.hexdigest()
-
-
-def check(database=DATABASE):
-    release = json.loads((RELEASE / "kpl-release.json").read_text(encoding="utf-8"))
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", type=Path, help="只读校验指定文件，不联网")
+    parser.add_argument("--print-path", action="store_true", help="仅输出已校验的文件路径")
+    args = parser.parse_args()
     try:
-        version = release["version"]
-        expected = release["sha256"][DATABASE.name]
-        valid = re.fullmatch(r"\d+\.\d+\.\d+", version) and re.fullmatch(r"[0-9a-f]{64}", expected)
-    except (KeyError, TypeError):
-        valid = False
-    if not valid:
-        raise ValueError("无效的 KPL 版本清单")
-    if database.is_symlink() or not database.is_file():
-        raise ValueError(f"请将 KPL v{version} 的 SQLite 普通文件放在 {database}")
-    if digest(database) != expected:
-        raise ValueError(f"{database} 的 SHA-256 与 KPL v{version} 版本清单不符")
-    return version
+        if args.database is None:
+            database = resolve_database()
+            version = VERSION
+        else:
+            database = args.database
+            version = check(database)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(database.absolute() if args.print_path else f"KPL v{version} 精简版已校验 {database}")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
-    try:
-        print(f"KPL v{check()} 已校验 {DATABASE.name}")
-    except (OSError, ValueError) as exc:
-        parser.error(str(exc))
+    main()

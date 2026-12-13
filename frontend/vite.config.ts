@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
@@ -28,8 +29,15 @@ function simulatorAssets(): Plugin {
   };
 }
 
+function prepareDatabase() {
+  const python = process.platform === "win32" ? "python" : "python3";
+  return execFileSync(python, ["-X", "utf8", asset("../scripts/check_kpl.py"), "--print-path"], {
+    encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
+  }).trim();
+}
+
 export default defineConfig({
-  plugins: [teamDataPlugin(asset("../data/kpl-release/kpl-data.sqlite3")), simulatorAssets()],
+  plugins: [teamDataPlugin(prepareDatabase), simulatorAssets()],
   build: { copyPublicDir: false },
   server: {
     fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/data/**"] },

@@ -1,4 +1,4 @@
-"""离线查询 KPL 历史分路与 BP 关系。"""
+"""查询 KPL 历史分路与 BP 关系。"""
 
 import argparse
 import json
@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from ..dataset import DATABASE
+from ..dataset import check
 from .lanes import query_hero_lanes
 from .relations import MAX_DAYS, query_hero_relations
 
@@ -23,7 +23,7 @@ def main(argv=None):
     lanes.add_argument("--league-id", help="腾讯赛事 ID")
     lanes.add_argument("--start", type=date.fromisoformat, help="起始开赛日期（含），YYYY-MM-DD")
     lanes.add_argument("--end", type=date.fromisoformat, help="截止开赛日期（含），YYYY-MM-DD")
-    lanes.add_argument("--db", type=Path, default=DATABASE, help="发布库路径")
+    lanes.add_argument("--db", type=Path, help="直接读取指定发布库，不自动下载")
 
     relations = commands.add_parser("bp-relations", help="查询一位英雄在近期 2026 KPL 常规 BP 中的关系")
     relations.add_argument("--hero", required=True, help="英雄全名或 ID")
@@ -34,10 +34,12 @@ def main(argv=None):
     relations.add_argument("--league-id", choices=("20260001", "20260003", "20260004"),
                            help="腾讯赛事 ID，默认取范围内最近一届适用赛事")
     relations.add_argument("--turn", type=int, help="BP 手次（1–20）")
-    relations.add_argument("--db", type=Path, default=DATABASE, help="发布库路径")
+    relations.add_argument("--db", type=Path, help="直接读取指定发布库，不自动下载")
 
     args = parser.parse_args(argv)
     try:
+        if args.db is not None:
+            check(args.db)
         if args.command == "hero-lanes":
             if args.start and args.end and args.start > args.end:
                 lanes.error("--start 不能晚于 --end")

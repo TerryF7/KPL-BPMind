@@ -33,7 +33,8 @@ export type HistoryGame = {
   id: string;
   number: number | null;
   seconds: number | null;
-  coverage: string;
+  coverage: "blind_pick" | "count_complete" | "missing" | "partial";
+  bansOrdered: boolean;
   winner: 1 | 2 | null;
   blue: Lineup;
   red: Lineup;
