@@ -1,12 +1,6 @@
-name: Deploy to GitHub Pages
+name: Deploy the static KPL simulator
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - web/**
-      - data/kpl-data.sqlite3
-      - .github/workflows/pages.yml
   workflow_dispatch:
 
 permissions:
@@ -18,35 +12,34 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: read
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Verify the local KPL database
+        run: python3 scripts/check_kpl.py
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - name: Get the Pages base path
         id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
-      - run: npm ci
-      - run: npm test
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend test
       - name: Build the static site
-        run: |
-          npm run build -- --base="${PAGES_BASE_PATH%/}/"
-          mkdir -p dist/hero-data
-          cp pages/hero-data/catalog.json dist/hero-data/catalog.json
+        run: npm --prefix frontend run build -- --base="${PAGES_BASE_PATH%/}/"
         env:
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+      - name: Check the static artifact for local-only features and assets
+        run: npm --prefix frontend run check:pages
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
-          path: web/dist
+          path: frontend/dist
 
   deploy:
     needs: build

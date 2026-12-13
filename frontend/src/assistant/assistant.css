@@ -1,0 +1,94 @@
+.ai-panel-body {
+  display: flex; flex-direction: column; min-width: 0;
+  padding: 20px var(--panel-inset);
+}
+.bp-ai-dock:not([hidden]):has(> :not([hidden])) {
+  display: grid; align-items: start; gap: 16px; margin-bottom: 18px;
+}
+.bp-ai-dock:not(:has(> :not([hidden]))) { display: none; }
+.bp-chat-slot { min-width: 0; }
+.bp-chat {
+  display: grid; grid-template-rows: auto minmax(0, 1fr);
+  block-size: 22rem;
+}
+.bp-chat:not(:has(.ai-exchange)) { block-size: auto; }
+.bp-chat .panel-heading { flex-wrap: wrap; }
+.bp-chat .ai-panel-body { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 12px; }
+.bp-chat .ai-panel-body:has(.ai-transcript:empty) { gap: 0; }
+.ai-exchange p, .ai-notice { font-size: 14px; line-height: 1.5; letter-spacing: -0.224px; overflow-wrap: anywhere; text-wrap: pretty; }
+.ai-notice { color: var(--muted); margin: 0; }
+.ai-transcript small { color: var(--muted); font-size: 11px; }
+.ai-transcript {
+  min-block-size: 0; overflow-y: auto;
+  overflow-x: hidden;
+  background:
+    linear-gradient(var(--canvas) 30%, transparent) top / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--canvas) 70%) bottom / 100% 24px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(0, 0, 0, 0.12), transparent) top / 100% 10px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(0, 0, 0, 0.12), transparent) bottom / 100% 10px no-repeat scroll,
+    var(--canvas);
+}
+.ai-transcript:focus-visible { outline: 2px solid var(--primary-focus); outline-offset: -2px; }
+.ai-exchange { padding-block: 10px; }
+.ai-exchange:first-child { padding-top: 2px; }
+.ai-exchange + .ai-exchange { border-top: 1px solid var(--hairline); }
+.ai-exchange p { white-space: pre-wrap; }
+.ai-question {
+  border-inline-start: 2px solid var(--primary);
+  padding-inline-start: 10px; color: var(--ink); font-weight: 600;
+  margin-block: 6px 8px;
+}
+.ai-reply { color: var(--ink-80); }
+.ai-reply-pending {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--muted); white-space: normal;
+}
+.ai-evidence { margin-top: 8px; font-size: 12px; }
+.ai-evidence summary { width: fit-content; color: var(--primary); font-weight: 600; cursor: pointer; padding-block: 4px; }
+.ai-evidence p { margin-block: 5px; color: var(--muted); font-size: 12px; }
+.ai-evidence ul { list-style: none; padding: 0; margin-block: 6px; max-height: 10rem; overflow-y: auto; }
+.ai-evidence li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 9px; padding-block: 5px; border-top: 1px solid var(--hairline); }
+.ai-evidence li small { display: inline; margin: 0; color: var(--muted); }
+.ai-evidence code { overflow-wrap: anywhere; font-family: var(--mono); }
+
+@media (max-width: 360px) {
+  .bp-chat .panel-heading { gap: 6px; }
+  .bp-chat .meta-pill { padding-inline: 6px; font-size: 11px; }
+}
+
+.ai-compose {
+  display: flex; gap: 8px; align-items: center; min-width: 0;
+  padding: 4px 5px 4px 16px;
+}
+.ai-compose input {
+  width: 100%; min-width: 0; background: transparent; border: 0; padding: 0;
+  font: inherit; font-size: 14px; color: var(--ink);
+}
+.ai-compose input::placeholder { color: var(--ink-48); }
+.ai-compose input:focus-visible { outline: none; }
+.ai-compose button {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none;
+  background: var(--primary);
+  color: #ffffff; border: 0; border-radius: var(--radius-pill);
+}
+.ai-compose button:hover:enabled { background: var(--primary-hover); }
+.ai-compose button:disabled { color: var(--ink-48); background: var(--parchment); }
+@media (prefers-reduced-motion: no-preference) {
+  .ai-compose button:enabled {
+    transition: scale 280ms var(--spring-snappy), background-color 160ms var(--ease-apple);
+  }
+  .ai-compose button:enabled:active {
+    scale: .92;
+    transition-duration: 70ms;
+    transition-timing-function: ease-out;
+  }
+}
+@media (max-width: 680px) {
+  .ai-panel-body { padding-block: 16px; }
+  .bp-chat { block-size: 19rem; }
+  .ai-compose input { font-size: 16px; }
+}
+@media (any-pointer: coarse) {
+  .ai-compose button { min-width: 44px; min-height: 44px; }
+  .ai-evidence summary { min-height: 44px; padding-block: 12px; }
+}

@@ -7,12 +7,13 @@ Thumbs.db
 *.swo
 *~
 
-# Local guides, internal docs & research
+# Local guides, internal docs, research and evaluation
 AGENTS.md
 CLAUDE.md
 DESIGN.md
 docs/
 research/
+/eval/
 
 # Local environment & secrets
 .env
@@ -42,13 +43,12 @@ build/
 dist/
 *.tsbuildinfo
 
-# KPL package and release files; raw archives and intermediate exports stay local
+# Track only the release manifest. Keep databases, generated data and assessment outputs local.
 /data/*
-!/data/__init__.py
-!/data/kpl_dataset/
-!/data/kpl-data.sqlite3
-!/data/kpl-data.jsonl
-!/data/kpl-data.md
+!/data/kpl-release/
+/data/kpl-release/*
+!/data/kpl-release/kpl-release.json
 
-# Generated assets
-web/public/hero-data/
+# Local hero snapshots and portrait cache
+/frontend/data/heroes/
+/frontend/public/hero-data/

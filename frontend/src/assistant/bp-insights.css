@@ -1,0 +1,24 @@
+.bp-insights .ai-panel-body { gap: 12px; }
+.estimate-teams { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.estimate-teams strong { vertical-align: baseline; font: 600 17px/1.25 var(--font-display); font-variant-numeric: tabular-nums; }
+.estimate-blue { color: var(--blue); }
+.estimate-red { color: var(--red); }
+.estimate-bar { display: flex; overflow: hidden; height: 8px; margin-block: 10px 12px; border-radius: var(--radius-pill); background: var(--parchment); }
+.estimate-bar > span { flex-basis: 0; background: var(--blue); }
+.estimate-bar > span + span { background: var(--red); }
+.estimate-bar.analysis-wait { margin-block-end: 0; }
+.recommendation-status {
+  display: inline-flex; align-items: center; align-self: center; gap: 6px;
+  padding: 6px 10px; border-radius: var(--radius-pill);
+  background: var(--primary-tint); color: var(--primary-text);
+  font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap;
+}
+.recommendation-status .loading-dots i { width: 5px; height: 5px; background: currentColor; }
+.analysis-wait::before {
+  content: ""; width: 40%; border-radius: inherit; background: var(--hairline-strong);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .analysis-wait::before { animation: analysis-wait 1.6s ease-in-out infinite alternate; }
+  @keyframes analysis-wait { to { transform: translateX(150%); } }
+}
+.estimate-breakdown p { overflow-wrap: anywhere; margin: 0; line-height: 1.5; color: var(--ink-80); font-size: 13px; letter-spacing: -0.18px; text-wrap: pretty; }

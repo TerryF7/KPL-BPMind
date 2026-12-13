@@ -1,0 +1,174 @@
+"""网页、CLI 和离线评估共用的 BP 局面及问答协议。"""
+
+from datetime import date, datetime, timedelta
+from typing import Annotated, Literal, Self
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic.alias_generators import to_camel
+
+from .draft.rules import blocked_by_pick
+from .history.relations import MAX_DAYS
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+HeroId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,9}$")]
+MatchId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,32}$")]
+ISODate = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+REFERENCE_WINDOW = timedelta(days=MAX_DAYS)
+Side = Literal["blue", "red"]
+Kind = Literal["ban", "pick"]
+BestOf = Literal[1, 3, 5, 7, 9]
+
+
+def is_blind_decider(best_of: BestOf, game: int, global_bp: bool) -> bool:
+    return game == best_of and (best_of == 9 or (best_of == 7 and global_bp))
+
+
+class WireModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", alias_generator=to_camel, strict=True)
+
+
+class Action(WireModel):
+    side: Side
+    kind: Kind
+    hero_id: HeroId
+    hero: Name
+    roles: list[Name] | None = Field(default=None, max_length=12)
+    lanes: list[Name] | None = Field(default=None, max_length=12)
+
+
+class Hero(WireModel):
+    id: HeroId
+    name: Name
+    roles: list[Name] = Field(max_length=12)
+    lanes: list[Name] = Field(default_factory=list, max_length=12)
+
+
+class BPReference(WireModel):
+    """按上海日期取 [start, before) 内的参考系列赛，决策当日不纳入。"""
+
+    decision_date: ISODate
+    league_id: Literal["20260001", "20260003", "20260004"] | None = None
+    start: ISODate | None = None
+    before: ISODate | None = None
+    match_ids: list[MatchId] | None = Field(default=None, min_length=1, max_length=256)
+
+    @property
+    def since(self) -> date:
+        if self.start is not None:
+            return date.fromisoformat(self.start)
+        return date.fromisoformat(self.decision_date) - REFERENCE_WINDOW
+
+    @property
+    def cutoff(self) -> date:
+        return date.fromisoformat(self.before or self.decision_date)
+
+    @property
+    def live(self) -> bool:
+        # 全库分路工具无法限定到参考系列赛，回放时不能开放。
+        return (self.league_id is None and self.start is None and self.before is None
+                and self.cutoff == datetime.now(ZoneInfo("Asia/Shanghai")).date())
+
+    @model_validator(mode="after")
+    def check_scope(self) -> Self:
+        decision = date.fromisoformat(self.decision_date)
+        if decision > datetime.now(ZoneInfo("Asia/Shanghai")).date():
+            raise ValueError("决策日期不能晚于上海今日。")
+        if (decision < date.min + REFERENCE_WINDOW
+                or not decision - REFERENCE_WINDOW <= self.since < self.cutoff <= decision):
+            raise ValueError(f"参考范围须在决策日前 {MAX_DAYS} 天内，起始日须早于截止日。")
+        if self.match_ids is not None and self.league_id is None:
+            raise ValueError("指定参考系列赛时须同时指定赛事。")
+        return self
+
+
+class Context(WireModel):
+    game: int = Field(ge=1, le=9)
+    turn: int = Field(ge=1, le=20)
+    side: Side
+    team: Literal["A", "B"]
+    kind: Kind
+    phase: Name
+    history: list[Action] = Field(max_length=19)
+    legal_heroes: list[Hero] = Field(max_length=256)
+    best_of: BestOf
+    global_bp: bool = Field(alias="globalBP")
+    game_version: Name
+    bp_reference: BPReference | None = None
+
+    @model_validator(mode="after")
+    def check_position(self) -> Self:
+        _check_public_pool(self)
+        if self.turn != len(self.history) + 1:
+            raise ValueError("手数与已确认局面不符。")
+        return self
+
+
+class FinishedPosition(WireModel):
+    game: int = Field(ge=1, le=9)
+    turn: Literal[21]
+    best_of: BestOf
+    global_bp: bool = Field(alias="globalBP")
+    game_version: Name
+    history: list[Action] = Field(min_length=20, max_length=20)
+    legal_heroes: list[Hero] = Field(max_length=0)
+
+    @model_validator(mode="after")
+    def check_position(self) -> Self:
+        _check_public_pool(self)
+        return self
+
+
+def _check_public_pool(position: Context | FinishedPosition) -> None:
+    if position.game > position.best_of or is_blind_decider(position.best_of, position.game, position.global_bp):
+        raise ValueError("仅支持普通局已公开的禁选。")
+    occupied = set()
+    for action in position.history:
+        if action.hero_id in occupied:
+            raise ValueError("本局英雄已被禁选。")
+        occupied.update(blocked_by_pick(action.hero_id) if action.kind == "pick" else {action.hero_id})
+    if any(hero.id in occupied for hero in position.legal_heroes):
+        raise ValueError("已禁选英雄与合法池不一致。")
+    if len({hero.id for hero in position.legal_heroes}) != len(position.legal_heroes):
+        raise ValueError("候选英雄 ID 不可重复。")
+
+
+class Message(WireModel):
+    role: Literal["user", "assistant"]
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class ChatRequest(WireModel):
+    context: Context
+    messages: list[Message] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def ends_with_question(self) -> Self:
+        if self.messages[-1].role != "user":
+            raise ValueError("对话应以用户问题结束。")
+        return self
+
+
+Lane = Literal["对抗路", "中路", "打野", "发育路", "游走"]
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class EvidenceHero(StrictModel):
+    id: str
+    name: str
+    lanes: list[str]
+
+
+class CandidateEvidence(StrictModel):
+    callId: str
+    lane: Lane | None
+    heroes: list[EvidenceHero]
+    unknownLaneCount: int
+
+
+class ChatAnswer(StrictModel):
+    reply: str
+    evidence: CandidateEvidence | None = None

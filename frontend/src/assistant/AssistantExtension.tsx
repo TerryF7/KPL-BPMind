@@ -1,0 +1,63 @@
+import { lazy, useMemo, useState } from "react";
+import { MessagesSquare } from "lucide-react";
+import type { ExtensionProps } from "../Simulator";
+import { currentTurns } from "../draft/series.ts";
+import { adviceContext } from "./advice";
+import { BPChat } from "./BPChat";
+import { BPInsights } from "./BPInsights";
+import { useBPAnalysis } from "./useBPAnalysis";
+import { useAssistantSettings } from "./useAssistantSettings";
+import "./assistant.css";
+
+const AiAssistant = lazy(() => import("./AiAssistant"));
+
+export const assistantExtension = {
+  hash: "ai", title: "AI 辅助", icon: <MessagesSquare size={14} aria-hidden="true"/>, component: AssistantExtension,
+};
+
+function AssistantExtension({ tab, series, catalog, session, draftActive, onReturn, children }: ExtensionProps) {
+  const [chatFailure, setChatFailure] = useState<{ key: string; message: string } | null>(null);
+  const assistant = useAssistantSettings(tab === "extension" ? "ai" : tab);
+  const { enabled } = assistant;
+  const connected = enabled && draftActive && assistant.connectionReady;
+  const analysis = useBPAnalysis({
+    series, catalog, session, connection: assistant.connection,
+    active: connected && assistant.visible,
+    recommendations: enabled && assistant.features.recommendations,
+    winEstimate: enabled && assistant.features.winEstimate,
+  });
+  const chatKey = `${session}-${series?.games.length ?? "blind"}-${assistant.connection?.id ?? ""}`;
+  const chatError = enabled && assistant.features.chat && chatFailure?.key === chatKey ? chatFailure.message : "";
+  const chatEnabled = enabled && draftActive && assistant.features.chat && !assistant.readingConnection && !assistant.statusError;
+  const chatContext = useMemo(() => chatEnabled && series ? adviceContext(series, catalog) : null, [chatEnabled, series, catalog]);
+  const chatOpen = Boolean(chatContext?.legalHeroes.length);
+  const showEstimate = connected && (analysis.estimatePending || analysis.winEstimate !== null);
+  const turn = series && currentTurns(series)[series.history.length];
+
+  function retryAssistant() {
+    analysis.retry();
+    setChatFailure(null);
+    assistant.refresh();
+    onReturn();
+  }
+
+  return children({
+    page: <AiAssistant settings={assistant} active={tab === "extension" && assistant.visible}
+      analysisError={analysis.error} chatError={chatError} onRetry={retryAssistant}/>,
+    dock: <div className="bp-ai-dock" hidden={!showEstimate && !chatOpen}>
+      {series && showEstimate && <BPInsights blueTeam={series.blueTeam} estimate={analysis.winEstimate}/>}
+      <div className="bp-chat-slot" hidden={!chatOpen}>
+        <BPChat key={chatKey} active={chatOpen && assistant.visible} context={chatContext} connection={connected && !chatError ? assistant.connection : null}
+          onError={message => setChatFailure({ key: chatKey, message })}/>
+      </div>
+    </div>,
+    pool: connected && turn && assistant.features.recommendations ? {
+      label: turn.kind === "ban" ? "推荐禁用" : "推荐选用",
+      pins: analysis.recommendations,
+      pending: analysis.recommendationsPending && <span className="recommendation-status">
+        AI 推荐中<span className="loading-dots" aria-hidden="true"><i/><i/><i/></span>
+      </span>,
+      announcement: count => `已置顶 ${count} 名推荐英雄`,
+    } : undefined,
+  });
+}

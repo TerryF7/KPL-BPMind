@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Catalog } from "../src/heroes/catalog.ts";
+import { analysisContext, eligibleFeatures, readBPAnalysis, requestBPAnalysis } from "../src/assistant/bpAnalysis.ts";
+import { finishGame, newPeakSeries, newSeries, recordHero } from "../src/draft/series.ts";
+
+const heroes = Array.from({ length: 24 }, (_, i) => ({ id: String(100 + i), name: `样例${i}`, roles: ["测试职业"], lanes: ["测试分路"], avatar: "" }));
+const catalog: Catalog = { fetchedAt: "2026-01-01", sourceUrl: "https://example.invalid", heroes: [
+  ...heroes, { ...heroes[0], id: "999", scopeNote: "仅图鉴" },
+] };
+const all = { recommendations: true, winEstimate: true };
+const estimate = { blue: 54, red: 46, reason: "合成阵容说明" };
+const saved = { id: "connection-1", provider: "openai", model: "fixture" } as const;
+const signal = new AbortController().signal;
+function afterMoves(count: number) {
+  return heroes.slice(0, count).reduce((series, hero) => recordHero(series, hero), newSeries());
+}
+
+test("analysis uses only confirmed positions and withholds percentages until a pick", () => {
+  for (let action = 0; action <= 5; action++) {
+    const context = analysisContext(afterMoves(action), catalog)!;
+    assert.equal(context.turn, action + 1);
+    assert.deepEqual(eligibleFeatures(context, all), { recommendations: true, winEstimate: action === 5 });
+    assert.deepEqual(context.legalHeroes.map(hero => hero.id), heroes.slice(action).map(hero => hero.id));
+  }
+  const game = afterMoves(20);
+  const complete = analysisContext(game, catalog)!;
+  assert.equal(complete.turn, 21);
+  assert.deepEqual(complete.legalHeroes, []);
+  assert.deepEqual(eligibleFeatures(complete, all), { recommendations: false, winEstimate: true });
+  assert.equal(analysisContext(finishGame({ ...game, bestOf: 1 }, "A"), catalog), null);
+  assert.equal(analysisContext(game, null), null);
+});
+
+test("only confirmed picks with matching catalogue identities carry role and lane evidence", () => {
+  const firstPick = heroes[4];
+  for (const moves of [5, 20]) {
+    const game = afterMoves(moves);
+    const snapshot = analysisContext(game, catalog)!;
+    const action = { side: "blue", kind: "pick", heroId: firstPick.id, hero: firstPick.name };
+    assert.deepEqual(snapshot.history[4], { ...action, roles: firstPick.roles, lanes: firstPick.lanes });
+    assert.equal("lanes" in snapshot.history[0], false);
+    const changed = { ...catalog, heroes: heroes.map(h => h === firstPick ? { ...h, name: "另一英雄" } : h) };
+    assert.deepEqual(analysisContext(game, changed)!.history[4], action);
+  }
+});
+
+test("blind decider data stays local even after both hidden lineups are filled", () => {
+  const blind = newSeries(7, true);
+  blind.games = Array.from({ length: 6 }, (_, i) => ({ blueTeam: "A", history: [], winner: i % 2 ? "B" : "A" }));
+  for (const start of [blind, newPeakSeries()]) {
+    let position = start;
+    for (let i = 0; i <= 10; i++) {
+      assert.equal(analysisContext(position, catalog), null);
+      if (i < 10) position = recordHero(position, heroes[i]);
+    }
+  }
+});
+
+test("a shortlist must match this turn's legal ids, required size and unique ordered choices", () => {
+  const context = analysisContext(afterMoves(5), catalog)!;
+  const picks = context.legalHeroes.slice(0, 3).map(h => ({ heroId: h.id, reason: " 入选原因 " }));
+  const result = readBPAnalysis({ recommendations: picks, winEstimate: estimate }, context, all);
+  assert.deepEqual(result.recommendations.map(x => x.heroId), picks.map(x => x.heroId));
+  assert.equal(result.recommendations[0].reason, "入选原因");
+  for (const invalid of [picks.slice(0, 2), [...picks, ...picks], [picks[0], picks[1], picks[0]],
+    [...picks.slice(0, 2), { ...picks[2], heroId: heroes[0].id }], [...picks.slice(0, 2), { ...picks[2], reason: " " }]]) {
+    assert.throws(() => readBPAnalysis({ recommendations: invalid, winEstimate: estimate }, context, all));
+  }
+  const small = { ...context, legalHeroes: context.legalHeroes.slice(0, 2) };
+  assert.equal(readBPAnalysis({ recommendations: picks.slice(0, 2), winEstimate: estimate }, small, all).recommendations.length, 2);
+  for (const invalid of [null, { ...estimate, blue: 101, red: -1 }, { ...estimate, red: 53 }, { ...estimate, reason: "" }])
+    assert.throws(() => readBPAnalysis({ recommendations: picks, winEstimate: invalid }, context, all));
+});
+
+test("forecast-only requests omit unused candidates and never send a secret", async t => {
+  const context = analysisContext(afterMoves(5), catalog)!;
+  const features = { recommendations: false, winEstimate: true };
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "/api/ai/analysis");
+    assert.deepEqual(init.headers, { "Content-Type": "application/json", "X-BPMind-Connection": saved.id });
+    const body = JSON.parse(String(init.body));
+    assert.deepEqual(body, { context: { ...context, legalHeroes: [] }, ...features });
+    return Response.json({ recommendations: [], winEstimate: estimate });
+  });
+  assert.deepEqual(await requestBPAnalysis(context, features, saved, signal), { recommendations: [], winEstimate: estimate });
+  assert.deepEqual(await requestBPAnalysis(analysisContext(newSeries(), catalog)!, features, saved, signal), { recommendations: [], winEstimate: null });
+  assert.equal(fetch.mock.callCount(), 1);
+});
