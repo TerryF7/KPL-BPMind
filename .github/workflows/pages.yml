@@ -1,48 +1,59 @@
-name: Deploy the static KPL simulator
+name: Test and deploy KPL-BPMind
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build:
-    if: github.ref == 'refs/heads/main'
+  test:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Verify the local KPL database
-        run: python3 scripts/check_kpl.py
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Install uv
+        run: python3 -m pip install uv==0.13.13
+      - name: Verify the KPL database
+        run: python3 scripts/check_kpl.py
+      - name: Install frontend dependencies
+        run: npm --prefix frontend ci
+      - name: Test the backend, data scripts and simulator integration
+        run: uv run --locked pytest -q backend/tests scripts/tests frontend/tests
+      - name: Test the frontend
+        run: npm --prefix frontend test
       - name: Get the Pages base path
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
-      - run: npm --prefix frontend ci
-      - run: npm --prefix frontend test
-      - name: Build the static site
-        run: npm --prefix frontend run build -- --base="${PAGES_BASE_PATH%/}/"
+      - name: Build and verify the static simulator
         env:
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-      - name: Check the static artifact for local-only features and assets
-        run: npm --prefix frontend run check:pages
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        run: |
+          npm --prefix frontend run build -- --base="${PAGES_BASE_PATH%/}/"
+          npm --prefix frontend run check:pages
+      - name: Upload the verified Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: frontend/dist
 
   deploy:
-    needs: build
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -51,6 +62,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy the site
+      - name: Deploy the static simulator
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
