@@ -30,8 +30,9 @@ def _components(games):
 
 
 def profiles(event, draws=None):
-    """不传 draws 时只汇总战绩。传 0 仍拟合模型点估计。"""
-    games = tuple(g for g in event.games if any(s.kpl for s in g.teams))
+    """网页汇总全部参赛队。离线拟合（含 draws=0）只给 KPL 队单独建模。"""
+    modeled = draws is not None
+    games = tuple(g for g in event.games if any(s.kpl for s in g.teams)) if modeled else event.games
     names, results, stages, lineups = {}, defaultdict(Record), defaultdict(Record), defaultdict(set)
     opponents, others, series_wins, changes = defaultdict(list), defaultdict(Record), Counter(), Counter()
     for _, series in groupby(games, lambda g: g.match):
@@ -39,7 +40,7 @@ def profiles(event, draws=None):
         for g in series:
             victories[g.teams[g.winner].id] += 1
             for i, s in enumerate(g.teams):
-                if not s.kpl:
+                if modeled and not s.kpl:
                     continue
                 names[s.id] = s.name
                 results[s.id].add(g, i)
@@ -62,7 +63,7 @@ def profiles(event, draws=None):
             vs_other=others[team].games, vs_other_wins=others[team].wins, rosters=len(lineups[team]),
             changes_in_series=changes[team],
         ))
-    if draws is not None:
+    if modeled:
         _add_strength(teams, games, opponents, draws, int(event.id))
     groups = [dict(team=key, stage=stage, division=group, rival_division=enemy, **rec.result(count_teams=False))
               for (key, stage, group, enemy), rec in stages.items()]

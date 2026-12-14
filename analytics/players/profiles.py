@@ -45,7 +45,7 @@ def _swaps(lineups, review):
 
 
 def profiles(event, review=None):
-    """网页只需要出场、分路和英雄池。完整复盘额外计算机会与换人对照。"""
+    """网页汇总全部参赛选手。离线模型只对 KPL 选手计算机会与换人对照。"""
     games, units, lanes = defaultdict(Record), defaultdict(set), defaultdict(Counter)
     pool, normal, uses = defaultdict(Counter), defaultdict(Record), defaultdict(Record)
     rosters = defaultdict(lambda: defaultdict(Record))
@@ -59,7 +59,7 @@ def profiles(event, review=None):
                 if pos.kind == "pick":
                     available[pos.side].update(event.heroes.keys() - pos.blocked)
         for i, s in enumerate(g.teams):
-            if not s.kpl:
+            if review is not None and not s.kpl:
                 continue
             if review is not None and not g.blind:
                 rosters[s.id][s.roster].add(g, i)

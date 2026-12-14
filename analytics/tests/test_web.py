@@ -9,18 +9,26 @@ from kpl_core.dataset import VERSION
 from analytics.web import read, web_snapshot
 
 
-def test_web_matches_static_export_and_separates_pick_populations():
+def test_web_matches_static_export_and_separates_pick_populations(tournaments):
     snapshot = web_snapshot()
     stamp = snapshot.stat().st_mtime_ns
     files = read("all")
     assert read("index") == files["index"]
     assert read("20190001") is None
+    for league, tournament in tournaments.items():
+        sides = [side for game in tournament.games for side in game.teams]
+        report = files[league]
+        assert {r["team"] for r in report["teams"]} == {s.id for s in sides}
+        assert {(r["team"], r["player"]) for r in report["players"]} == {
+            (s.id, p.name) for s in sides for p in s.lineup
+        }
     event = next(e for e in files["index"] if e["league"] == "20260002")
     assert (event["regular"], event["blind"], event["blue"]) == (184, 4, 104)
     data = read("20260002")
     assert data == files["20260002"]
-    assert len(data["teams"]) == event["kpl_teams"] == 20
-    assert len(data["players"]) == event["kpl_players"]
+    assert event["kpl_teams"] == 20
+    assert len(data["teams"]) == event["entrants"] == 32
+    assert len(data["players"]) == 163 > event["kpl_players"]
     assert sum(h["first_picks"] for h in data["heroes"]) == 184
     assert sum(h["eligible_first_picks"] for h in data["heroes"]) == event["pool_known"] == 103
     assert sum(h["blind_picks"] for h in data["heroes"]) == 40

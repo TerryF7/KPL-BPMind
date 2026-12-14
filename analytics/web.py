@@ -21,7 +21,7 @@ from .catalog import REPORTS, source_row
 
 
 # 网页数据字段或格式有变化时递增，不改变离线报告。
-WEB_SCHEMA_VERSION = 1
+WEB_SCHEMA_VERSION = 2
 
 
 def snapshot_path():

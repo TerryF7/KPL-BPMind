@@ -6,7 +6,7 @@ import { filterPool } from "../heroes/heroPoolModel";
 import { Portrait } from "../heroes/Portrait";
 import { PlayerPortrait } from "../teams/PlayerPortrait";
 import { TeamLogo } from "../teams/TeamPicker";
-import { matchesClub, percent } from "../teams/teamHistoryModel";
+import { eventClub, matchesClub, percent } from "../teams/teamHistoryModel";
 
 export type Library = { catalog: IndexedCatalog | null; clubs?: Club[] };
 export type RankingProps = Library & { event: Tournament; report: Report };
@@ -29,10 +29,10 @@ export function entries({ catalog, clubs, event, report }: RankingProps, mode: n
   const term = query.trim().toLowerCase();
   const heroes = new Map(report.heroes.map(h => [h.hero, h.name]));
   const teams = new Map(report.teams.map(t => [t.team, t.name]));
-  const club = (team: string) => clubs?.find(c => c.id === team && c.name === teams.get(team));
+  const club = (team: string) => eventClub(clubs, team, teams.get(team));
   const matchTeam = (team: string) => {
     const profile = club(team);
-    return profile ? matchesClub(profile, term) : !!teams.get(team)?.toLowerCase().includes(term);
+    return profile ? matchesClub(profile, term) : team.includes(term) || !!teams.get(team)?.toLowerCase().includes(term);
   };
   function portrait(id: string) {
     const hero = catalog?.byId.get(id);

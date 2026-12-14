@@ -43,8 +43,20 @@ for (const event of events) {
   required.add(file);
   const data = JSON.parse(read(file));
   assert.deepEqual(Object.keys(data).sort(), ["allies", "heroes", "mastery", "opponents", "players", "teams"]);
-  assert.equal(data.teams.length, event.kpl_teams);
-  assert.equal(data.players.length, event.kpl_players);
+  assert.equal(data.teams.length, event.entrants);
+  assert.equal(new Set(data.teams.map(t => t.team)).size, event.entrants);
+  assert.equal(data.teams.reduce((n, t) => n + t.series, 0), event.series * 2);
+  assert.equal(data.teams.reduce((n, t) => n + t.series_wins, 0), event.series);
+  assert.equal(data.teams.reduce((n, t) => n + t.games, 0), event.games * 2);
+  assert.equal(data.players.reduce((n, p) => n + p.games, 0), event.games * 10);
+  assert.equal(data.mastery.reduce((n, m) => n + m.games, 0), event.regular * 10);
+  for (const team of data.teams) {
+    assert(teams.some(t => t.id === team.team && (t.sourceName ?? t.name) === team.name),
+      "Mismatched team directory entry for " + team.name);
+    const roster = data.players.filter(p => p.team === team.team);
+    assert.equal(roster.reduce((n, p) => n + p.games, 0), team.games * 5);
+    assert.equal(roster.reduce((n, p) => n + p.wins, 0), team.wins * 5);
+  }
   assert.equal(data.heroes.length, event.hero_count);
   assert.equal(data.heroes.reduce((sum, h) => sum + h.picks, 0), event.regular * 10);
   assert.equal(data.heroes.reduce((sum, h) => sum + h.blind_picks, 0), event.blind * 10);

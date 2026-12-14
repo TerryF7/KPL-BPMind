@@ -119,7 +119,7 @@ export function Rankings(props: RankingProps) {
         }}>清除筛选</button>
       </div>}
       <footer>
-        <span role="status">{mode === 0 ? "普通局" : "KPL"} · {results.length} {mode === 1 ? "支" : "名"}{title}
+        <span role="status">{mode === 0 ? "普通局" : "本届赛事"} · {results.length} {mode === 1 ? "支" : "名"}{title}
           <span className="visually-hidden">，按{columns[column]}{desc ? "降序" : "升序"}</span></span>
         <Pagination label={title} pages={Math.ceil(results.length / pageSize)} page={page}
           onChange={n => { setPage(n); setId(""); }}/>
