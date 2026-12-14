@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { Plugin } from "vite";
-import { compareClubs, matchTeams, type HistoryGame, type HistoryMatch, type Lineup, type TeamIndex } from "../src/teams/teamHistoryModel.ts";
+import { compareClubs, kplClubIds, matchTeams, seriesTeamKey, type HistoryGame, type HistoryMatch, type Lineup, type TeamIndex } from "../src/teams/teamHistoryModel.ts";
 import teamProfiles from "../src/data/profiles/teams.json" with { type: "json" };
 
 const laneOrder = ["对抗路", "上路", "打野", "中路", "发育路", "下路", "游走"];
@@ -109,6 +109,10 @@ export function readTeamFiles(db: DatabaseSync) {
   for (const match of matches.values()) {
     if (match.date) dates.push(match.date);
     for (const id of matchTeams(match)) {
+      if (match.unregisteredName && id === seriesTeamKey(match)) {
+        if (!/^series-(api|report)-\d+$/.test(id)) throw new Error("无法识别战报场次：" + match.id);
+        names.set(id, match.unregisteredName);
+      }
       if (!byTeam.has(id)) byTeam.set(id, []);
       byTeam.get(id)!.push(match);
     }
@@ -120,20 +124,20 @@ export function readTeamFiles(db: DatabaseSync) {
     if (seen.has(name)) duplicates.add(name);
     seen.add(name);
   }
-  // A finals bracket covers only a subset of the latest regular-season field.
-  const season = Array.from(leagues).find(([, name]) => /KPL.*[春夏秋冬]季赛$/.test(name));
   const teams = Array.from(byTeam, ([id, history]) => {
     files.set(id, JSON.stringify(history));
     const name = names.get(id) ?? `战队 ${id}`;
     const profile = profiles.get(id);
     const identity = profile?.name === name ? profile : undefined;
     return {
-      id, name: duplicates.has(name) ? `${name} · ${id}` : name, logo: identity?.logo, pinyin: identity?.pinyin,
-      matches: history.length, kpl: history.some(match => match.league === season?.[0]),
+      id, name: duplicates.has(name) ? `${name} · ${id.startsWith("series-") ? history[0].date : id}` : name,
+      sourceName: duplicates.has(name) ? name : undefined,
+      logo: identity?.logo, pinyin: identity?.pinyin,
+      matches: history.length, kpl: kplClubIds.includes(id),
     };
   });
   const index: TeamIndex = {
-    teams: teams.sort(compareClubs), kplSeason: season?.[1] ?? "",
+    teams: teams.sort(compareClubs),
     leagues: Array.from(leagues, ([id, name]) => ({ id, name })), heroes,
     firstDay: dates.at(-1) ?? "", lastDay: dates[0] ?? "",
   };
@@ -155,7 +159,7 @@ export function teamDataPlugin(prepareDatabase: () => string): Plugin {
       let modified = statSync(database).ctimeMs;
       let files: Map<string, string> | undefined;
       server.middlewares.use(server.config.base + "team-data", (req, res, next) => {
-        const key = /^\/(index|\d+)\.json(?:\?.*)?$/.exec(req.url ?? "")?.[1];
+        const key = /^\/(index|\d+|series-(?:api|report)-\d+)\.json(?:\?.*)?$/.exec(req.url ?? "")?.[1];
         if (!key) return next();
         if (statSync(database, { throwIfNoEntry: false })?.ctimeMs !== modified) {
           database = prepareDatabase();

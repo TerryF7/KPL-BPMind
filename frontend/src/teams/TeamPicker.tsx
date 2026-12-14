@@ -2,7 +2,7 @@ import { createContext, useEffect, useId, useRef, useState, type ReactNode } fro
 import { Check, Search, Shield, X } from "lucide-react";
 import { lightDismissHandlers, lightDismissProps } from "../ui/dialogDismiss";
 import { defaultTeamNames, type Team } from "../draft/series";
-import { matchesClub, type Club } from "./teamHistoryModel";
+import { compareClubNames, matchesClub, type Club } from "./teamHistoryModel";
 import "./team-picker.css";
 
 export const SimulationTeams = createContext<{
@@ -27,6 +27,7 @@ export function TeamFileStatus({ failed, retry }: { failed: boolean; retry: () =
 type PickerProps = {
   title: string;
   teams: Club[];
+  opponents?: boolean;
   current?: string;
   exclude?: string;
   fallback?: string;
@@ -35,7 +36,7 @@ type PickerProps = {
   onClose: () => void;
 };
 
-export function TeamPicker({ title, teams, current, exclude, fallback, status, onChoose, onClose }: PickerProps) {
+export function TeamPicker({ title, teams, opponents, current, exclude, fallback, status, onChoose, onClose }: PickerProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [query, setQuery] = useState("");
@@ -45,9 +46,11 @@ export function TeamPicker({ title, teams, current, exclude, fallback, status, o
   }, []);
   const term = query.trim();
   const options = teams.filter(team => matchesClub(team, term));
-  const groups = [
-    { label: "KPL 战队", order: "拼音 A–Z", clubs: options.filter(team => team.kpl) },
-    { label: "其他战队", order: "场次从多到少", clubs: options.filter(team => !team.kpl) },
+  const groups = opponents ? [
+    { label: term ? "搜索结果" : "交手战队", clubs: options.sort(compareClubNames), alphabetical: true },
+  ] : [
+    { label: "KPL 战队", clubs: options.filter(team => team.kpl), alphabetical: false },
+    { label: "其他战队", clubs: options.filter(team => !team.kpl), alphabetical: true },
   ];
   function choose(id: string) {
     ref.current?.close();
@@ -74,11 +77,11 @@ export function TeamPicker({ title, teams, current, exclude, fallback, status, o
         {fallback && !term && <button type="button" aria-pressed={!current} onClick={() => choose("")}>
           {fallback}{!current && <Check size={16} aria-hidden="true"/>}
         </button>}
-        {groups.map(({ label, order, clubs }) => clubs.length > 0 && <section key={label} aria-label={label}>
-          <h3>{label}<small>{order}</small></h3>
+        {groups.map(({ label, clubs, alphabetical }) => clubs.length > 0 && <section key={label} aria-label={label}>
+          <h3>{label}<small>{clubs.length} 支{alphabetical && " · 拼音 A–Z"}</small></h3>
           {clubs.map(team => <button type="button" key={team.id} aria-pressed={team.id === current}
             onClick={() => choose(team.id)} disabled={team.id === exclude}>
-            <span><TeamLogo club={team}/>{team.name}</span>
+            <span><TeamLogo club={team}/>{team.name}{team.id.startsWith("series-") && <small>仅本场</small>}</span>
             {team.id === current ? <Check size={16} aria-hidden="true"/> :
               <small>{team.id === exclude ? "对方已选" : `${team.matches} 场`}</small>}
           </button>)}

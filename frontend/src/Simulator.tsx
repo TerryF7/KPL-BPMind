@@ -17,7 +17,7 @@ import { HeroPool, type PoolExtras } from "./heroes/HeroPool";
 import { heroViewKeys, indexCatalog, resolveSelection, type IndexedCatalog } from "./heroes/heroPoolModel";
 import { SimulationTeams, TeamFileStatus, TeamPicker } from "./teams/TeamPicker";
 import { DeferredTab } from "./ui/DeferredTab";
-import type { TeamIndex } from "./teams/teamHistoryModel";
+import { simulationRoster, type TeamIndex } from "./teams/teamHistoryModel";
 import { BPBoard } from "./draft/BPBoard";
 import { brand, Navigation, pageName, useNavigation, type Tab } from "./app/Navigation";
 import { PeakBoard } from "./draft/PeakBoard";
@@ -84,10 +84,9 @@ export function Simulator({ extension }: SimulatorProps) {
   const [editingTeam, setEditingTeam] = useState<Team>();
   const { teamIds } = workspace;
   const directory = useStaticData<TeamIndex>("team-data/index", tab === "teams" || tab === "analytics" || !!editingTeam || !!teamIds);
-  const { clubs, names } = useMemo(() => {
-    const A = directory.data?.teams.find(t => t.id === teamIds?.A);
-    const B = directory.data?.teams.find(t => t.id === teamIds?.B);
-    return { clubs: { A, B }, names: { A: A?.name ?? defaultTeamNames.A, B: B?.name ?? defaultTeamNames.B } };
+  const { clubs, names, eligible } = useMemo(() => {
+    const { A, B, eligible } = simulationRoster(directory.data?.teams ?? [], teamIds);
+    return { clubs: { A, B }, eligible, names: { A: A?.name ?? defaultTeamNames.A, B: B?.name ?? defaultTeamNames.B } };
   }, [directory.data, teamIds]);
   const series = workspace.practice?.series ?? workspace.regular;
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -282,7 +281,7 @@ export function Simulator({ extension }: SimulatorProps) {
         </DeferredTab>
         {editingTeam && <TeamPicker title={`选择${editingTeam === series.blueTeam ? "蓝方" : "红方"}战队`}
           status={!directory.data ? <TeamFileStatus {...directory}/> : undefined}
-          teams={directory.data?.teams ?? []} current={teamIds?.[editingTeam]} exclude={teamIds?.[otherTeam(editingTeam)] ?? ""}
+          teams={eligible} current={clubs[editingTeam]?.id} exclude={clubs[otherTeam(editingTeam)]?.id ?? ""}
           fallback={`不选择 · 使用 ${defaultTeamNames[editingTeam]}`} onClose={() => setEditingTeam(undefined)}
           onChoose={id => setWorkspace(previous => {
             const ids = { ...previous.teamIds };

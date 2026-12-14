@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { readTeamFiles } from "../vite/teamDataPlugin.ts";
 import {
-  allMatches, compareClubs, filterMatches, matchesClub, percent, summarize, teamMatches,
+  allMatches, compareClubNames, compareClubs, eventClub, filterMatches, kplClubIds, matchesClub, percent, simulationRoster, summarize, teamMatches,
   type Club, type HistoryGame, type HistoryMatch, type TeamIndex,
 } from "../src/teams/teamHistoryModel.ts";
 
@@ -75,17 +75,48 @@ test("opponent, competition and inclusive start and end filters compose without 
   assert.equal(filterMatches(items, allMatches).length, 5);
 });
 
-test("KPL names sort by pronunciation alongside Latin names, then other clubs by descending appearances", () => {
-  const clubs: Club[] = [
-    { id: "1", name: "普通甲", kpl: false, matches: 10 },
-    { id: "2", name: "长沙T.A", pinyin: "chang sha T.A", kpl: true, matches: 2 },
-    { id: "3", name: "重庆乙", pinyin: "chong qing yi", kpl: true, matches: 3 },
-    { id: "4", name: "普通乙", kpl: false, matches: 20 },
-    { id: "5", name: "CZ", kpl: true, matches: 50 },
+test("the KPL picker preserves the 16-club lineup and keeps SYG and WST searchable only in history", () => {
+  const expected = [
+    "10027", "10016", "10008", "10002", "10006", "10007", "10020", "10005", "10001",
+    "10031", "10009", "10018", "10028", "10017", "10003", "10010",
   ];
-  assert.deepEqual([...clubs].sort(compareClubs).map(c => c.id), ["2", "3", "5", "4", "1"]);
+  assert.deepEqual(kplClubIds, expected);
+  const clubs = [...expected, "12202", "10910"].reverse().map(id => ({
+    id, name: id === "12202" ? "SYG" : id === "10910" ? "WST" : id,
+    kpl: kplClubIds.includes(id), matches: 1,
+  })).sort(compareClubs);
+  const roster = simulationRoster(clubs, { A: "12202", B: "10910" });
+  assert.deepEqual(roster.eligible.map(t => t.id), expected);
+  assert.equal(roster.A, undefined);
+  assert.equal(roster.B, undefined);
+  assert.deepEqual(clubs.slice(-2).map(t => t.name), ["SYG", "WST"]);
+  assert.equal(clubs.find(t => matchesClub(t, "syg"))?.id, "12202");
+});
+
+test("other clubs and opponent search sort by pronunciation alongside Latin names", () => {
+  const clubs: Club[] = [
+    { id: "1", name: "普通甲", pinyin: "pu tong jia", kpl: false, matches: 10 },
+    { id: "2", name: "长沙T.A", pinyin: "chang sha T.A", kpl: false, matches: 2 },
+    { id: "3", name: "重庆乙", pinyin: "chong qing yi", kpl: false, matches: 3 },
+    { id: "4", name: "普通乙", pinyin: "pu tong yi", kpl: false, matches: 20 },
+    { id: "5", name: "CZ", kpl: false, matches: 50 },
+  ];
+  assert.deepEqual([...clubs].sort(compareClubs).map(c => c.id), ["2", "3", "5", "1", "4"]);
+  const opponents = [...clubs, { id: "6", name: "ABC", kpl: true, matches: 1 }];
+  assert.deepEqual(opponents.sort(compareClubNames).map(c => c.id), ["6", "2", "3", "5", "1", "4"]);
   for (const term of ["长沙", "changsha", "ＣＳＴＡ", "t.a", "2"]) assert.ok(matchesClub(clubs[1], term));
   assert.equal(matchesClub(clubs[2], "zhongqing"), false);
+});
+
+test("BP restricts both pickers and restored sides to registered KPL clubs without pruning history", () => {
+  const teams = [
+    { id: "1", name: "甲", kpl: true, matches: 2 },
+    { id: "2", name: "乙", kpl: false, matches: 3 },
+    { id: "series-report-2", name: "丙", kpl: false, matches: 1 },
+  ];
+  assert.deepEqual(simulationRoster(teams, { A: "2", B: "1" }), { eligible: [teams[0]], A: undefined, B: teams[0] });
+  assert.deepEqual(simulationRoster(teams, { A: "1", B: "2" }), { eligible: [teams[0]], A: teams[0], B: undefined });
+  assert.equal(teams.length, 3);
 });
 
 // Synthetic subset of the compact release tables.
@@ -110,7 +141,7 @@ function historyDatabase() {
   return db;
 }
 
-test("static export isolates teams, disambiguates namesakes and uses the regular season instead of the finals", () => {
+test("static export disambiguates namesakes and does not promote seasonal participants into the picker roster", () => {
   const db = historyDatabase();
   try {
     db.exec(`
@@ -128,9 +159,12 @@ test("static export isolates teams, disambiguates namesakes and uses the regular
     const files = readTeamFiles(db);
     const index: TeamIndex = JSON.parse(files.get("index")!);
     assert.deepEqual(index.teams.map(c => [c.name, c.matches, c.kpl]), [
-      ["样例 · 1", 2, true], ["样例 · 2", 1, true], ["甲", 1, false],
+      ["甲", 1, false], ["样例 · 1", 2, false], ["样例 · 2", 1, false],
     ]);
-    assert.equal(index.kplSeason, "样例KPL夏季赛");
+    assert.equal(eventClub(index.teams, "1", "样例")?.name, "样例 · 1");
+    assert.equal(eventClub(index.teams, "2", "样例")?.name, "样例 · 2");
+    assert.equal(eventClub(index.teams, "3", "样例"), undefined);
+    assert.equal(eventClub(index.teams, "3", "甲")?.name, "甲");
     assert.equal(Object.hasOwn(index.heroes, "null"), false);
     const rows: HistoryMatch[] = JSON.parse(files.get("1")!);
     assert.deepEqual(rows.map(m => m.id), ["2", "1"]);
@@ -180,19 +214,32 @@ test("an unregistered opponent needs a consistent series name, sides and officia
         ('report:2:1','report:2',1,'1','甲',NULL,'乙',1,NULL,'count_complete','turn_ranges',10,8),
         ('report:2:2','report:2',2,NULL,'乙','1','甲',2,NULL,'count_complete','turn_ranges',10,8);
     `);
-    function read() {
+    const scoped = "series-report-2";
+    function read(team = "1") {
       const files = readTeamFiles(db);
-      assert.deepEqual([...files.keys()], ["1", "index"]);
-      return teamMatches(JSON.parse(files.get("1")!), "1")[0];
+      assert.deepEqual([...files.keys()], ["1", scoped, "index"]);
+      const directory: TeamIndex = JSON.parse(files.get("index")!);
+      const club = directory.teams.find(t => t.id === scoped)!;
+      assert.ok(matchesClub(club, "乙"));
+      assert.equal(matchesClub(club, "2"), false);
+      return teamMatches(JSON.parse(files.get(team)!), team)[0];
     }
     const match = read();
     assert.equal(match.opponentName, "乙");
-    assert.equal(match.opponent, "match:report:2");
+    assert.equal(match.opponent, scoped);
     assert.deepEqual(summarize([match]).games, { count: 2, wins: 2 });
+    const other = read(scoped);
+    assert.equal(other.opponent, "1");
+    assert.equal(other.opponentName, undefined);
+    assert.deepEqual(other.games.map(g => g.blue), [false, true]);
+    assert.ok(other.games.every(g => g.lineup.team === null && g.lineup.name === "乙"));
+    assert.deepEqual(summarize([other]).games, { count: 2, wins: 0 });
     db.exec("UPDATE games SET blue_team_name='丙' WHERE game_number=2");
     assert.equal(read().valid, false);
+    assert.equal(read(scoped).valid, false);
     db.exec("UPDATE games SET blue_team_name='乙' WHERE game_number=2; UPDATE matches SET team1_score=0,team2_score=2");
     assert.equal(read().valid, false);
+    assert.equal(read(scoped).valid, false);
   } finally {
     db.close();
   }
