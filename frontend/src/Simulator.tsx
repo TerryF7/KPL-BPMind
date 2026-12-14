@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookOpen, Check, Settings2, Flag,
+  BookOpen, ChartColumn, Check, Settings2, Flag,
   Grid2X2, LayoutDashboard, Monitor, RotateCcw, Swords, UsersRound, X,
 } from "lucide-react";
 import { phaseNames, turns } from "./draft/bpRules";
@@ -28,9 +28,10 @@ import { lightDismissHandlers, lightDismissProps } from "./ui/dialogDismiss";
 import markUrl from "./mark.svg?no-inline";
 import "./style.css";
 
+const Analytics = lazy(() => import("./analytics/TournamentAnalytics"));
 const TeamHistory = lazy(() => import("./teams/TeamHistory"));
 const emptyHeroes = new Map<string, Hero>();
-const pageName = { bp: "BP 模拟", heroes: "英雄图鉴", teams: "战队数据" };
+const pageName = { bp: "BP 模拟", heroes: "英雄图鉴", teams: "战队数据", analytics: "赛事分析" };
 type Tab = keyof typeof pageName | "extension";
 
 export type ExtensionProps = {
@@ -55,7 +56,7 @@ function NoExtension({ children }: ExtensionProps) {
 function currentPage(extraHash?: string): Tab {
   const hash = location.hash.slice(1);
   if (hash === extraHash) return "extension";
-  return hash === "heroes" || hash === "teams" ? hash : "bp";
+  return hash === "heroes" || hash === "teams" || hash === "analytics" ? hash : "bp";
 }
 
 function loadSession(storageKey: string) {
@@ -102,7 +103,7 @@ export function Simulator({ extension }: SimulatorProps) {
   const title = tab === "extension" ? extension?.title : pageName[tab];
   const [editingTeam, setEditingTeam] = useState<Team>();
   const { teamIds } = workspace;
-  const directory = useTeamFile<TeamIndex>("index", tab === "teams" || !!editingTeam || !!teamIds);
+  const directory = useTeamFile<TeamIndex>("index", tab === "teams" || tab === "analytics" || !!editingTeam || !!teamIds);
   const { clubs, names } = useMemo(() => {
     const A = directory.data?.teams.find(t => t.id === teamIds?.A);
     const B = directory.data?.teams.find(t => t.id === teamIds?.B);
@@ -306,7 +307,7 @@ export function Simulator({ extension }: SimulatorProps) {
 
   return <SimulationTeams.Provider value={{ names, clubs, choose: setEditingTeam }}>
     <a className="skip" href="#content">跳至工作区</a>
-    <header className="topbar"><div className="top-inner">
+    <header className="topbar"><div className="top-inner" data-local={extension ? true : undefined}>
       <div className="brand"><img src={markUrl} alt="" width="24" height="24" /><span>{brand}</span></div>
       <nav ref={navRef} data-glide-ready={navGlide.ready ? "true" : undefined} aria-label="主导航">
         {navGlide.ready && <span className={`tab-glide${navGlide.animate ? " animate" : ""}`} style={navGlide.style} aria-hidden="true" />}
@@ -314,6 +315,8 @@ export function Simulator({ extension }: SimulatorProps) {
         {extension && <button type="button" className={tab === "extension" ? "active" : ""} aria-current={tab === "extension" ? "page" : undefined}
           onClick={() => navigate("extension")}>{extension.icon}{extension.title}</button>}
         <button type="button" className={tab === "teams" ? "active" : ""} aria-current={tab === "teams" ? "page" : undefined} onClick={() => navigate("teams")}><UsersRound size={14} aria-hidden="true"/>{pageName.teams}</button>
+        <button type="button" className={tab === "analytics" ? "active" : ""} aria-current={tab === "analytics" ? "page" : undefined}
+          onClick={() => navigate("analytics")}><ChartColumn size={14} aria-hidden="true"/>{pageName.analytics}</button>
         <button type="button" className={tab === "heroes" ? "active" : ""} aria-current={tab === "heroes" ? "page" : undefined} onClick={() => navigate("heroes")}><Grid2X2 size={14} aria-hidden="true"/>{pageName.heroes}</button></nav>
       <GameBadge season={catalog?.season} gameVersion={catalog?.gameVersion}/>
     </div></header>
@@ -344,6 +347,9 @@ export function Simulator({ extension }: SimulatorProps) {
         </DeferredTab>
         <DeferredTab active={tab === "teams"} name={pageName.teams}>
           <TeamHistory active={tab === "teams"} directory={directory} heroes={heroes} initialTeam={clubs.A?.id ?? clubs.B?.id}/>
+        </DeferredTab>
+        <DeferredTab active={tab === "analytics"} name={pageName.analytics}>
+          <Analytics catalog={catalog} clubs={directory.data?.teams}/>
         </DeferredTab>
         {editingTeam && <TeamPicker title={`选择${editingTeam === series.blueTeam ? "蓝方" : "红方"}战队`}
           status={!directory.data ? <TeamFileStatus {...directory}/> : undefined}

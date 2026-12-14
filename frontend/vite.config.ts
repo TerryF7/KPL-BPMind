@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
@@ -29,15 +29,48 @@ function simulatorAssets(): Plugin {
   };
 }
 
+const python = process.platform === "win32" ? "python" : "python3";
+
+function tournamentData(): Plugin {
+  return {
+    name: "kpl-tournament-data",
+    configureServer(server) {
+      server.middlewares.use(server.config.base + "analytics-data", (req, res) => {
+        const key = /^\/(index|[0-9]{1,12})\.json$/.exec(req.url ?? "")?.[1];
+        if (!key || req.method !== "GET") {
+          res.writeHead(404).end();
+          return;
+        }
+        const child = execFile(python, ["-X", "utf8", asset("../scripts/analytics_web.py"), key],
+          { encoding: "utf8", maxBuffer: 2 ** 21 }, (error, json) => {
+            if (res.destroyed) return;
+            if (error) server.config.logger.error(error.message);
+            res.writeHead(error ? 500 : json.trim() === "null" ? 404 : 200, {
+              "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
+            }).end(error ? "null" : json);
+          });
+        res.on("close", () => { if (!res.writableEnded) child.kill(); });
+      });
+    },
+    generateBundle() {
+      const json = execFileSync(python, ["-X", "utf8", asset("../scripts/analytics_web.py"), "all"], {
+        encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"],
+      });
+      for (const [key, data] of Object.entries(JSON.parse(json))) {
+        this.emitFile({ type: "asset", fileName: `analytics-data/${key}.json`, source: JSON.stringify(data) });
+      }
+    },
+  };
+}
+
 function prepareDatabase() {
-  const python = process.platform === "win32" ? "python" : "python3";
   return execFileSync(python, ["-X", "utf8", asset("../scripts/check_kpl.py"), "--print-path"], {
     encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
   }).trim();
 }
 
 export default defineConfig({
-  plugins: [teamDataPlugin(prepareDatabase), simulatorAssets()],
+  plugins: [teamDataPlugin(prepareDatabase), tournamentData(), simulatorAssets()],
   build: { copyPublicDir: false },
   server: {
     fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/data/**"] },

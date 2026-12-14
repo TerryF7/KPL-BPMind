@@ -16,6 +16,24 @@ const mark = read("index.html").match(/href="[^"]*?(assets\/mark-[\w-]+\.svg)"/)
 assert(mark, "Missing the simulator icon");
 const required = new Set(["index.html", mark, "game-icons/honor-of-kings.png", catalog,
   "team-data/index.json", ...teams.map(team => "team-data/" + team.id + ".json")]);
+const events = JSON.parse(read("analytics-data/index.json"));
+assert(events.length && new Set(events.map(e => e.league)).size === events.length, "Invalid tournament index");
+required.add("analytics-data/index.json");
+for (const event of events) {
+  assert(/^\d+$/.test(event.league) && event.regular + event.blind === event.games &&
+    event.blue >= 0 && event.blue <= event.games, "Invalid event: " + event.league);
+  const file = "analytics-data/" + event.league + ".json";
+  required.add(file);
+  const data = JSON.parse(read(file));
+  assert.deepEqual(Object.keys(data).sort(), ["allies", "heroes", "mastery", "opponents", "players", "teams"]);
+  assert.equal(data.teams.length, event.kpl_teams);
+  assert.equal(data.players.length, event.kpl_players);
+  assert.equal(data.heroes.length, event.hero_count);
+  assert.equal(data.heroes.reduce((sum, h) => sum + h.picks, 0), event.regular * 10);
+  assert.equal(data.heroes.reduce((sum, h) => sum + h.blind_picks, 0), event.blind * 10);
+  assert.equal(data.allies.reduce((sum, pair) => sum + pair[2], 0), event.regular * 20);
+  assert.equal(data.opponents.reduce((sum, pair) => sum + pair[2], 0), event.regular * 25);
+}
 const localOnly = /\/api\/ai\b|bpmind:ai-|X-BPMind-|api\.openai\.com|openrouter\.ai|#ai\b|\bhash["']?\s*:\s*["']ai["']|AI\s*辅助|BP 咨询|本手推荐|胜率预测|\.ai-workspace|\.bp-ai-dock|\.model-settings/i;
 
 for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true })) {
@@ -26,4 +44,4 @@ for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true }))
   if (/\.(html|js|css)$/.test(path)) assert(!localOnly.test(read(path)), "Local AI feature found in " + path);
 }
 assert.equal(required.size, 0, "Missing Pages files: " + [...required].join(", "));
-console.log("Verified the static simulator, %d heroes and %d team files.", heroes.length, teams.length);
+console.log("Verified the static simulator, %d heroes, %d team files and %d tournaments.", heroes.length, teams.length, events.length);

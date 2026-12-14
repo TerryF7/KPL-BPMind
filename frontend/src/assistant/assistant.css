@@ -92,3 +92,23 @@
   .ai-compose button { min-width: 44px; min-height: 44px; }
   .ai-evidence summary { min-height: 44px; padding-block: 12px; }
 }
+
+/* Five local views share the navigation track. */
+@media (max-width: 960px) {
+  .top-inner[data-local] nav button { padding-inline: 9px; }
+}
+@media (max-width: 800px) {
+  .top-inner[data-local] .game-description, .top-inner[data-local] nav svg { display: none; }
+}
+@media (max-width: 545px) {
+  .top-inner[data-local] .brand span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+@media (max-width: 460px) {
+  .top-inner[data-local] { justify-content: center; gap: 6px; }
+  .top-inner[data-local] nav button { padding-inline: 6px; }
+  .top-inner[data-local] .game-badge { display: none; }
+}
+@media (max-width: 395px) {
+  .top-inner[data-local] .brand { display: none; }
+  .top-inner[data-local] nav button { padding-inline: clamp(3px, 1.4vw, 6px); }
+}

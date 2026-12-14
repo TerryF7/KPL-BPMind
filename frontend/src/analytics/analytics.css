@@ -1,0 +1,154 @@
+.tournament, .event-layout {
+  display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+.event-top, .event-choice, .event-date, .event-groups, .event-identity, .event-ranks footer,
+.event-switch, .event-switch button, .event-details th span, .event-scroll button, .event-bar {
+  display: flex; align-items: center; gap: 8px;
+}
+.event-summary { padding: 14px var(--panel-inset) 18px; }
+.event-top { flex-wrap: wrap; gap: 4px 20px; }
+.event-choice { min-width: 0; color: var(--primary); }
+.event-choice select {
+  min-width: 0; max-width: 100%; cursor: pointer; padding: 6px 8px; min-height: 40px;
+  font: 600 22px/1.25 var(--font-display); letter-spacing: -.5px;
+  border: 0; background: transparent; border-radius: var(--radius-sm); color: var(--ink);
+}
+.event-choice select:hover { background: var(--parchment); }
+.event-choice select::picker-icon { margin-inline-start: 6px; }
+.event-choice option { font: 400 14px/1.4 var(--font-text); }
+.event-date, .event-top .text-button { font-size: 13px; }
+.event-date { color: var(--muted); }
+.event-top .text-button { margin-inline-start: auto; padding-inline: 0; }
+.event-metrics {
+  display: grid; grid-template-columns: repeat(4, 1fr) minmax(265px, 1.65fr); margin: 12px 0 0;
+  padding-top: 16px; border-top: 1px solid var(--hairline);
+}
+.event-metrics > div { padding-inline: clamp(12px, 2vw, 30px); border-inline-start: 1px solid var(--hairline); }
+.event-metrics > div:first-child { border: 0; padding-inline-start: 4px; }
+.event-metrics > div:last-child { padding-inline-end: 4px; }
+.event-metrics dt, .event-metrics dd:last-child, .event-facts dt, .event-ranks footer, .event-profile small {
+  color: var(--muted); font-size: 12px; font-weight: 400;
+}
+.event-metrics dt { font-size: 13px; }
+.event-metrics dd, .event-facts dd { margin: 0; }
+.event-metrics dd:first-of-type {
+  margin: 4px 0; font: 600 30px/1.2 var(--font-display); letter-spacing: -.65px;
+}
+.event-metrics > div:first-child dd:first-of-type { color: var(--primary-text); }
+.event-metrics small { margin-left: 5px; font: 400 13px var(--font-text); color: var(--muted); }
+.event-sides :is(dt, dd) { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.event-sides strong { color: var(--blue); font-weight: inherit; }
+.event-sides strong + strong { color: var(--red); }
+.side-track { width: 100%; height: 6px; border-radius: 4px; background: var(--red); overflow: hidden; margin-bottom: 4px; }
+.side-track i { display: block; height: 100%; background: var(--blue); border-right: 2px solid var(--canvas); }
+
+.event-layout { grid-template-columns: minmax(0, 1.9fr) minmax(348px, 1fr); align-items: start; }
+.event-ranks, .event-profile { overflow: clip; }
+.event-ranks .panel-heading, .event-groups, .event-ranks footer { flex-wrap: wrap; justify-content: space-between; }
+.event-ranks .panel-heading { min-height: 66px; }
+.event-ranks .hero-search { flex: 0 1 255px; }
+.event-switch {
+  gap: 2px; border-radius: var(--radius-pill); border: 1px solid var(--hairline-soft);
+  padding: 3px; background: var(--parchment);
+}
+.event-switch button {
+  padding: 5px 14px; font-size: 14px; min-height: 30px; border-radius: inherit; border: 0;
+  background: transparent; color: var(--muted); gap: 5px; white-space: nowrap;
+}
+.event-switch button[aria-pressed=true] {
+  background: var(--canvas); color: var(--primary-text); font-weight: 600; box-shadow: 0 1px 3px var(--hairline-strong);
+}
+.event-switch button:hover, .event-scroll button:hover, .event-scroll [aria-sort] button { color: var(--primary-text); }
+.event-scroll { overflow: auto; container-type: inline-size; }
+.event-scroll:focus-visible, .event-scroll button:focus-visible { outline: 2px solid var(--primary-focus); outline-offset: -2px; }
+.tournament table { width: 100%; border-spacing: 0; white-space: nowrap; font-size: 14px; }
+.tournament :is(th, td) {
+  padding: 0 10px; border-bottom: 1px solid var(--hairline-soft); text-align: end; font-weight: 400;
+}
+.tournament th:first-child { text-align: start; padding-left: var(--panel-inset); }
+.tournament :is(th, td):last-child { padding-right: var(--panel-inset); }
+.tournament thead th { height: 38px; background: var(--pearl); color: var(--muted); font-size: 12px; }
+.tournament .event-scroll th:has(button) { padding: 0; }
+.event-scroll th:first-child { position: sticky; left: 0; z-index: 1; }
+.event-scroll button { border: 0; background: transparent; width: 100%; }
+.event-scroll thead button { min-height: 38px; padding: 0 10px; gap: 4px; color: inherit; justify-content: flex-end; }
+.event-scroll thead th:last-child button { padding-right: var(--panel-inset); }
+.event-scroll th[aria-sort] { font-weight: 600; }
+.event-scroll tbody button { min-height: 58px; text-align: start; font-weight: 600; padding: 0 8px 0 var(--panel-inset); }
+.event-order { display: inline-block; min-width: 24px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.event-scroll thead .event-order { margin-right: 8px; }
+.event-scroll tbody tr { background: var(--canvas); }
+.event-scroll tbody tr:hover { background: var(--pearl); }
+.event-scroll tbody tr[data-current=true] { background: var(--primary-tint); }
+.event-scroll tbody tr[data-current=true] th { box-shadow: inset 3px 0 var(--primary); }
+.event-scroll tbody th { background: inherit; }
+.event-scroll button[aria-pressed=true] { color: var(--primary-text); }
+.tournament .portrait { width: 36px; height: 36px; border-radius: var(--radius-sm); }
+.event-scroll .club-logo { width: 34px; height: 34px; }
+.event-bar { justify-content: end; font-weight: 600; color: var(--primary-text); }
+.event-bar > i { width: clamp(48px, 11cqw, 90px); border-radius: 5px; background: var(--hairline); }
+.event-bar > i > i { height: 6px; background: var(--primary); border-radius: inherit; display: block; }
+.event-score small, .event-scroll button small { display: block; margin-top: 2px; color: var(--muted); font: 400 12px/1.2 var(--font-text); }
+.event-ranks footer { min-height: 54px; padding: 8px var(--panel-inset); }
+
+.event-identity { padding: 18px var(--panel-inset) 14px; gap: 12px; }
+.event-identity :is(.portrait, .club-logo) { width: 54px; height: 54px; border-radius: var(--radius-md); }
+.event-identity h2 { font-size: 22px; }
+.event-identity button { margin-inline-start: auto; }
+.event-facts {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0 var(--panel-inset);
+  padding: 14px 16px; background: var(--pearl); border-radius: var(--radius-md); border: 1px solid var(--hairline-soft);
+}
+.event-facts dd { font-size: 15px; font-weight: 600; margin-top: 4px; }
+.event-groups { padding: 14px var(--panel-inset); min-height: 65px; }
+.event-groups h3 { font-size: 15px; }
+.event-groups .event-switch button { font-size: 13px; padding-inline: 10px; min-height: 27px; }
+.event-profile .event-details { font-size: 13px; white-space: normal; }
+.event-details tbody th { height: 63px; font-weight: 600; }
+.event-details :is(th,td):not(:first-child) { white-space: nowrap; }
+.event-details tbody tr:last-child > * { border-bottom: 0; }
+.event-details .portrait { width: 32px; height: 32px; }
+.event-empty { text-align: center; padding: 32px; font-size: 14px; color: var(--muted); }
+dialog.event-profile { overflow: auto; background: var(--canvas); }
+
+@container (max-width: 690px) {
+  .event-scroll .event-bar > i { display: none; }
+  .event-scroll thead button, .event-scroll td { padding-inline: 6px; }
+  .event-scroll .event-order { display: none; }
+}
+@media (max-width: 1040px) {
+  .event-layout { grid-template-columns: minmax(0, 1fr); }
+  .event-layout aside { display: none; }
+}
+@media (max-width: 880px) {
+  .event-metrics { grid-template-columns: repeat(4, 1fr); row-gap: 16px; }
+  .event-metrics .event-sides { grid-column: 1 / -1; border: 0; padding: 0 4px; }
+  .event-sides dd:first-of-type { font-size: 22px; }
+}
+@media (max-width: 680px) {
+  .event-top { gap: 4px 8px; }
+  .event-choice { flex-basis: 100%; gap: 3px; }
+  .event-choice select { font-size: 18px; }
+  .event-date, .event-top .text-button { font-size: 12px; }
+  .event-metrics { grid-template-columns: repeat(2, 1fr); margin-top: 4px; row-gap: 12px; }
+  .event-metrics > div:nth-child(odd) { padding-left: 4px; border: 0; }
+  .event-metrics dd:first-of-type { font-size: 22px; }
+
+  .event-ranks .hero-search { flex: 1 1 200px; }
+  .event-ranks .event-switch { flex: 1; }
+  .event-ranks .event-switch button { flex: 1; justify-content: center; padding-inline: 8px; }
+  .event-scroll tbody button { min-height: 54px; gap: 6px; }
+  .event-scroll th:first-child { border-inline-end: 1px solid var(--hairline); }
+  .event-scroll tbody tr[data-current=true] th { box-shadow: none; }
+  .event-scroll tbody tr[data-current=true], .event-scroll button[aria-pressed=true] { background: var(--canvas); color: var(--ink); }
+  .event-scroll tbody button::after { content: "›"; color: var(--primary-text); margin-left: auto; }
+  .event-scroll tbody button span:last-child { max-width: 6em; white-space: normal; overflow-wrap: anywhere; }
+  .event-scroll table { font-size: 13px; }
+  .event-scroll .portrait { width: 30px; height: 30px; }
+  .event-details th span { gap: 4px; flex-wrap: wrap; }
+}
+@media (any-pointer: coarse) {
+  .event-switch button, .event-groups .event-switch button, .event-scroll thead button,
+  .event-choice select, .event-ranks .hero-search { min-height: 44px; }
+}
