@@ -124,7 +124,7 @@
     content: ""; position: absolute; inset-inline: 0; top: 50%;
     height: 44px; translate: 0 -50%;
   }
-  .pool-filter, .pagination button, .pagination-current, .icon-button:not(.search-clear),
+  .pool-filter, .pagination button, .icon-button:not(.search-clear),
   .hero-search .search-clear[data-visible="true"],
   .text-button, .quiet, .primary, .secondary-pill, .hero-search input, .pair-picks button {
     min-height: 44px;

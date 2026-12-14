@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { draftTurn } from "../src/draft/turn.ts";
-import { filterPool, heroViewKeys, indexCatalog, orderPool, poolEntries, resolveSelection, searchTarget } from "../src/heroes/heroPoolModel.ts";
+import { byBPRate, filterPool, heroViewKeys, indexCatalog, orderPool, poolEntries, resolveSelection, searchTarget } from "../src/heroes/heroPoolModel.ts";
 import { finishGame, newPeakSeries, newSeries, recordHero, recordPeakLineup } from "../src/draft/series.ts";
 
 // Synthetic entries and positions. IDs 581 and 582 share a pick identity in the rule engine.
@@ -15,6 +15,18 @@ const catalog = indexCatalog({
     { id: "582", name: "形态乙", avatar: "", roles: ["法师"], lanes: ["中路"] },
     { id: "900", name: "限时英雄", avatar: "", roles: [], scopeNote: "仅图鉴" },
   ],
+});
+
+test("BP rate preserves ties, keeps missing heroes last and respects pins and restrictions", () => {
+  const entries = poolEntries(catalog, recordHero(newSeries(), catalog.heroes[0]));
+  const sorted = byBPRate(entries, [
+    { hero: "100", picks: 2, bans: 8 }, { hero: "102", picks: 3, bans: 0 },
+    { hero: "101", picks: 0, bans: 3 }, { hero: "582", picks: 1, bans: 5 },
+  ]);
+  assert.deepEqual(sorted.map(e => e.hero.id), ["100", "582", "101", "102", "581"]);
+  assert.deepEqual(entries.map(e => e.hero.id), ["100", "101", "102", "581", "582"]);
+  const { ordered } = orderPool(sorted, undefined, { label: "置顶", pins: [{ heroId: "102", reason: "测试" }] });
+  assert.deepEqual(ordered.map(e => e.hero.id), ["102", "582", "101", "581", "100"]);
 });
 
 test("regular turns share a pool view until a new game or restart and keep a separate catalog", () => {

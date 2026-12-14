@@ -30,10 +30,11 @@
   font-variant-numeric: tabular-nums;
 }
 .pool-controls {
-  display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, 8.75rem);
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, 8.75rem) 7rem;
   align-items: center; gap: 10px; padding: 10px var(--panel-inset);
 }
-.pool-controls[data-filtered] { grid-template-columns: minmax(0, 1fr) repeat(2, 8.75rem) auto; }
+.pool-controls[data-filtered] { grid-template-columns: minmax(0, 1fr) repeat(2, 8.75rem) 7rem auto; }
+.pool-sort-note { padding: 2px var(--panel-inset) 6px; color: var(--muted); font-size: 12px; }
 .pool-reset { padding-inline: 6px; min-height: 36px; }
 .pool-status { display: flex; align-items: center; }
 .pool-search-row { display: flex; min-width: 0; gap: 8px; }
@@ -94,6 +95,7 @@
   font: 400 13px/1.29 var(--font-text); letter-spacing: -0.224px;
   white-space: nowrap; cursor: pointer;
 }
+.pool-filter.pool-sort { padding-inline: 10px; }
 .pool-filter-field { position: relative; min-width: 0; display: flex; align-items: center; }
 .pool-filter-field > svg { position: absolute; left: 14px; color: var(--muted); pointer-events: none; }
 .pool-filter-field:has([data-filtered="true"]) > svg { color: var(--primary-text); }
@@ -238,14 +240,7 @@
   gap: 4px; flex: none;
   color: var(--muted); font: 400 12px/1 var(--font-text); font-variant-numeric: tabular-nums;
 }
-.pagination-current {
-  min-height: 32px; padding: 0 7px; border: 0; border-radius: var(--radius-pill);
-  background: transparent; color: var(--primary-text); font-variant-numeric: tabular-nums;
-  white-space: nowrap; cursor: pointer;
-}
-.pagination-current:hover, .pagination-current:focus-visible { background: var(--primary-tint); }
-.pagination-current::picker-icon { color: currentColor; }
-.pagination-current::picker(select) { min-inline-size: 104px; max-block-size: min(50dvh, 20rem); overflow: auto; }
+.pagination-current { padding-inline: 6px; white-space: nowrap; }
 .pagination button {
   display: grid; place-items: center; width: 32px; height: 32px;
   border-radius: var(--radius-pill); border: 1px solid var(--hairline);

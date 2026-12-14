@@ -4,7 +4,9 @@ import { ArrowRight, BookOpen, CalendarDays, Grid2X2, RotateCcw, Route, Search, 
 import { snapshotDate, type Hero } from "./catalog";
 import { HeroDialog } from "./HeroDialog";
 import type { DraftTurn } from "../draft/turn";
-import { filterPool, orderPool, poolEntries, searchTarget, type IndexedCatalog, type Pin, type PoolPins } from "./heroPoolModel";
+import { byBPRate, filterPool, orderPool, poolEntries, searchTarget, type IndexedCatalog, type Pin, type PoolPins } from "./heroPoolModel";
+import type { Report, Tournament } from "../analytics/model";
+import { useStaticData } from "../data/useStaticData";
 import { HeroName, HeroTile } from "./HeroTile";
 import { Pagination } from "../ui/Pagination";
 import { SelectionTray } from "./SelectionTray";
@@ -42,6 +44,13 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("全部");
   const [lane, setLane] = useState("");
+  const [byRate, setByRate] = useState(false);
+  const events = useStaticData<Tournament[]>("analytics-data/index", byRate);
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const latest = events.data?.filter(e => e.end < today && e.regular > 0)
+    .sort((a, b) => b.end.localeCompare(a.end))[0];
+  const report = useStaticData<Report>("analytics-data/" + latest?.league, byRate && !!latest);
+  const stats = byRate && latest ? report.data?.heroes : undefined;
   const [detail, setDetail] = useState<Hero | null>(null);
 
   const browse = !draft;
@@ -52,9 +61,10 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
 
   const { names } = useContext(SimulationTeams);
   const entries = useMemo(() => series ? poolEntries(catalog, series, names) : catalog.entries, [catalog, series, names]);
+  const sorted = useMemo(() => stats?.length ? byBPRate(entries, stats) : entries, [entries, stats]);
   const { ordered, pins } = useMemo(() => browse
-    ? { ordered: entries, pins: noPins }
-    : orderPool(entries, pending, extras), [browse, entries, pending, extras]);
+    ? { ordered: sorted, pins: noPins }
+    : orderPool(sorted, pending, extras), [browse, sorted, pending, extras]);
   const matches = useMemo(() => filterPool(ordered, query, lane, role), [ordered, query, lane, role]);
   const target = searchTarget(query, matches, draft);
   // A blocked or already selected hero can still be inspected.
@@ -104,6 +114,8 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
     returnToSearch(event);
   }
 
+  const reset = filtered && <button type="button" className="text-button pool-reset" aria-label="重置英雄筛选"
+    title="重置英雄筛选" onClick={resetFilters}><RotateCcw size={15} aria-hidden="true"/><span>重置筛选</span></button>;
   const pageActions = <div className="pool-page-actions">
     {draft && (turn?.peak
       ? <button type="button" className="text-button" aria-label="清空已选" disabled={!draft.picked.length} onClick={clearPicks}>
@@ -163,6 +175,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
         {extras && <span role="status" className={extras.pending ? "pool-status" : "visually-hidden"}>
           {extras.pending || (pins.size > 0 && extras.announcement?.(pins.size))}
         </span>}
+        {compact && reset}
       </div>
       <div className="pool-filter-field">
         <select className="branded-select pool-filter" aria-label="分路筛选" value={lane}
@@ -182,10 +195,21 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
         </select>
         <Shapes size={15} aria-hidden="true"/>
       </div>
-      {filtered && <button type="button" className="text-button pool-reset" aria-label="重置英雄筛选"
-        title="重置英雄筛选" onClick={resetFilters}><RotateCcw size={15} aria-hidden="true"/><span>重置筛选</span></button>}
+      <select className="branded-select pool-filter pool-sort" aria-label="英雄排序" value={byRate ? "bp" : "default"}
+        data-filtered={byRate || undefined} onChange={event => { setByRate(event.target.value === "bp"); showResults(); }}>
+        <option value="default">默认排序</option>
+        <option value="bp">BP 率排序</option>
+      </select>
+      {!compact && reset}
       {compact && pageActions}
     </div>
+    {byRate && <div className="pool-sort-note" role="status">
+      {events.failed || report.failed ? <>赛事数据加载失败，暂用默认排序。
+        <button type="button" className="text-button" onClick={events.failed ? events.retry : report.retry}>重试</button></>
+        : events.data && !latest || report.data && !stats?.length ? "暂无 BP 率数据，暂用默认排序。"
+        : latest && stats?.length ? `${latest.name} · BP 率 =（禁用 + 选用）÷ ${latest.regular} 局普通局，按降序排列`
+        : "正在加载 BP 率…"}
+    </div>}
     <div className="pool-results" data-lookup={match ? "true" : undefined}>
       {hasMatches ? <div ref={grid} className={`hero-grid ${browse ? "catalog-grid" : "bp-grid"}`} data-page-anim={pageAnim}
         role={browse || multiple ? "group" : "radiogroup"}

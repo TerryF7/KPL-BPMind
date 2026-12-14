@@ -90,7 +90,13 @@ export function poolEntries(catalog: IndexedCatalog, series: Series, names = def
   });
 }
 
-// Pin available heroes once, preserving catalog order within the remaining groups.
+// A single tournament has the same regular-game denominator for every hero.
+export function byBPRate(entries: readonly Entry[], heroes: readonly { hero: string; picks: number; bans: number }[]) {
+  const counts = new Map(heroes.map(h => [h.hero, h.picks + h.bans]));
+  return [...entries].sort((a, b) => (counts.get(b.hero.id) ?? -1) - (counts.get(a.hero.id) ?? -1));
+}
+
+// Pin available heroes once, preserving the chosen order within the remaining groups.
 export function orderPool(entries: readonly Entry[], pending?: readonly Hero[], extras?: PoolPins) {
   const remaining = new Map<string, Entry>();
   const blocked: Entry[] = [];
