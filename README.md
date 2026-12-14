@@ -7,6 +7,7 @@
 - **BP 模拟**　按 [2026 年 KPL 赛事规则第 6 节](https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782) 校验常规局 20 手禁选，支持全局 BP、巅峰对决和逐局回顾。
 - **战队复盘**　按赛事、对手和日期筛选比赛，对比双方阵容、英雄禁选和蓝红方胜率。
 - **英雄图鉴**　用英雄名、拼音或首字母搜索，按职业和分路筛选。
+- **赛事分析**　在本地按完整赛事统计英雄优先级、搭配、对位、KPL 战队和选手表现。
 - **AI 辅助**　仅在本地开发模式下提供，支持分路核对、补位查询、BP 咨询和本手推荐。
 
 ## 本地运行
@@ -40,6 +41,16 @@ uv run --locked uvicorn bpmind.api:app --host 127.0.0.1 --port 8000
 
 自由问答、本手推荐和胜率估计需要配置 OpenAI、OpenRouter 或兼容接口。相关请求会发送到所选服务。
 
+### 按赛事复盘
+
+从 2020 赛季起，英雄统计覆盖全部参赛队。战队和选手按当赛季 KPL 身份筛选，保留杯赛对非 KPL 队的表现。
+
+```sh
+uv run --locked --group analytics python -m analytics --league 20260004
+```
+
+省略 `--league` 可处理全部赛事。结果写入 `data/analytics/`，包含 Markdown 摘要和可查询的 SQLite 表。统计口径、样本限制和查询示例见[赛事分析说明](analytics/README.md)。
+
 ### 导出赛后记录
 
 ```sh
@@ -53,7 +64,7 @@ python3 scripts/export_jsonl.py
 在项目根目录运行以下命令。测试无需模型密钥。
 
 ```sh
-uv run --locked pytest -q backend/tests scripts/tests frontend/tests
+uv run --locked --group analytics pytest -q backend/tests scripts/tests frontend/tests analytics/tests
 npm --prefix frontend test
 npm --prefix frontend run build
 npm --prefix frontend run check:pages

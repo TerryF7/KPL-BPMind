@@ -31,8 +31,8 @@ jobs:
         run: python3 scripts/check_kpl.py
       - name: Install frontend dependencies
         run: npm --prefix frontend ci
-      - name: Test the backend, data scripts and simulator integration
-        run: uv run --locked pytest -q backend/tests scripts/tests frontend/tests
+      - name: Test the backend, data scripts, tournament analytics and simulator integration
+        run: uv run --locked --group analytics pytest -q backend/tests scripts/tests frontend/tests analytics/tests
       - name: Test the frontend
         run: npm --prefix frontend test
       - name: Get the Pages base path

@@ -22,6 +22,7 @@ build-backend = "uv_build"
 module-root = "backend"
 
 [dependency-groups]
+analytics = ["numpy>=2.0,<3", "scipy>=1.14,<2"]
 dev = ["httpx>=0.27,<1", "pytest>=8,<10"]
 
 [tool.pytest.ini_options]

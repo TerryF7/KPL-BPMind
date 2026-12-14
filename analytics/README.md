@@ -1,0 +1,79 @@
+# 赛事分析
+
+在仓库根目录用 Python 3.12 和 uv 运行。分析独立于工作台，沿用项目锁定的 [KPL-Dataset v0.2.1](https://github.com/TerryF7/KPL-Dataset/releases/tag/v0.2.1)，只读校验通过的发布库。无需 API Key。
+
+```sh
+# 2020 赛季起的全部赛事
+uv run --locked --group analytics python -m analytics
+
+# 单届复盘。可用 --output 指定新目录
+uv run --locked --group analytics python -m analytics --league 20260004
+
+# 快速复核点估计，跳过系列赛重抽
+uv run --locked --group analytics python -m analytics --league 20260004 --draws 0 --output data/analytics/quick
+uv run --locked --group analytics pytest -q analytics/tests
+```
+
+默认输出目录为 `data/analytics/v0.2.1-2020-onward/` 或 `data/analytics/v0.2.1-赛事ID/`，内含 `summary.md` 和 `events.sqlite3`。每批先在临时目录完整写入，校验后才移到目标位置。已有结果不会被覆盖。只安装分析依赖组时才引入 NumPy 和 SciPy，用于机会计数、稀疏正则回归和一一匹配。
+
+## 数据边界
+
+- 以 `leagues.year >= 2020` 和原始 `league_id` 为单位。跨年的 2020 冬冠仍归 2020 赛季。选拔赛与正赛若分属不同 ID 则分开。当前 28 届共 2,584 场、10,026 局。数据集说明中 2021 春季赛有 4 场 21 局缺少真实 ID，未补造比赛。
+- 当赛季参加 KPL 春、夏、秋季联赛的队伍按 ID 取并集，含联赛季前赛。年总和杯赛本身不授予 KPL 身份。战队、五人组、选手只统计这些队伍，保留它们对其他队的 460 局。另有 148 局双方都非 KPL，仍进入英雄统计。杯赛对手不单建队员或战队评分。
+- 赛季回顾可用同年完整名单。历史预测只在该队当年首次出现在 KPL 联赛后识别其身份。按战队 ID 与统一选手名组合计数，跨队、跨届不据同名合并。预测以当前五人已知为假设，隐藏本局选手与英雄的配对和真实分路。
+- 复盘保留时间异常的 58 场，预测窗口剔除。分组只采用[有日期的分组记录](teams/groups.csv)，按赛事、赛段和队伍精确匹配。当前可核对 2026 春夏常规赛第二、第三轮和年总擂台赛共 741 局。S/A/B 与大师、精英分别保留，未知留空。
+- 全部比赛服版本缺失。英雄统计范围为该届有过 BP 或盲选记录的英雄，未见英雄是否开放无法判断。机会按可观察规则重建，无法排除临时禁用。整届结果可用于回顾，不能用来回放本届更早时间点的决策。
+
+## 表和口径
+
+各业务表用文本字段 `league` 标记赛事。英雄 ID 和队伍 ID 也保留为文本。比率取 0 到 1，空值代表没有分母或证据不足。
+
+| 层 | 表 | 用途 |
+| --- | --- | --- |
+| 数据核验 | `source`、`events`、`coverage` | 数据集版本与校验和、各届样本和每局的规则、时间、身份标记 |
+| 身份依据 | `season_kpl`、`group_sources` | 赛季联赛首场时间，分组材料的发布日期、队伍和链接 |
+| 英雄 | `heroes`、`lanes`、`turns` | 禁用、选用、BP 率、胜率、蓝红方、分路及每轮有效机会与选择 |
+| 关系 | `conditions`、`allies`、`opponents` | 条件选择、同边共现、对边遭遇和后选情况 |
+| 战队 | `teams`、`stages` | 对手校正、整场及小局战绩、阵容数、场内换人、赛段组别 |
+| 选手 | `players`、`swaps`、`mastery` | 英雄池、同场人员、固定四人的替换对照、英雄使用与超额胜负 |
+
+### 热度、搭配和应对
+
+普通局 9,943 局按实际发布的手次范围分为 6,400 局 18 手和 3,543 局 20 手。只按轮次还原，双选内部无顺序。43 个空 Ban 占用轮次但不计入英雄禁用。83 局巅峰对决允许镜像，单列双方出场次数。
+
+- 普通局 BP 率为（Pick 局数 + Ban 局数）除以该届普通局数。胜率只以 Pick 为分母。条件一抢率只看蓝方第一次选择时仍可选的局。
+- 全局 BP 跟随战队 ID，换边不重置。选人占用同一英雄全部形态，禁用只影响被禁形态。有效 Ban 机会看对手仍可选的英雄。依据为发布库 2020–2026 年实际手次、阵容和[2026 KPL 规则第 6 节](https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782)。历史 18 手直接核对来源轮次。
+- 2022 挑战者杯常规赛 BO3 和 2025、2026 挑战者杯单败淘汰赛出现跨局复用或禁用既往已选英雄。保守排除这些赛段第二局起的 183 局，共有 9,760 局可计条件机会。这些局的原始禁选和赛果仍保留在无条件统计。
+- `conditions` 固定赛事、手序、轮次、行动方和候选英雄仍可选，只改变此前己方（`own`）或对方（`enemy`）是否已选触发英雄。对照分母也排除不可选局。保留零命中，双选不能给同轮另一人充当先验。各轮机会不能加总为独立比赛数。
+- `allies` 每个同边组合仅存一个方向。提升倍数为实际共现频率与两名英雄独立出现时预期频率之比，单位为单方阵容。`opponents` 正反各一行，胜率从 `hero` 看，`picked_later` 表示它在对方英雄之后选出。两行不能相加当样本。
+
+### 强度与熟练度
+
+- **战队**　带正则的 Bradley–Terry 模型使用含盲选的小局胜负，校正蓝红方与对手，非 KPL 对手共享基线。BT 单位为对数胜算，零为模型参考，`neutral_vs_zero` 为中立阵营对基准的模型概率。仅比较同届有交手路径的队伍。组别用于分层，避免把分组编码成固定实力。
+- **英雄与关系**　仅普通局，用同一回归同时估计阵营、战队、队内中心化五人组、英雄、同边和反对称对边交互。正负号从所列英雄或组合看。系数是调整后的关联，不可直接当作换人或换英雄的胜率收益。至少覆盖 6 场、3 支使用队且英雄 15 局或组合 10 局才展示系数。
+- **换人**　相同出场集合在 `same_appearances` 一起列出。只有同队固定四人、两组各至少 3 局且跨 2 场时，才发布五人组系数差。一个选手若有多个直接对照则等权平均。未排除换人时机、角色及对手选择偏差。全队固定时个人差留空。
+- **选手与英雄**　按队、选手、英雄、实际分路统计普通局。有效池为英雄使用分布的信息熵取指数。使用率以同分路出场为分母，向其余同分路选手使用率收缩 10 局。条件使用率只看出场且本队至少有一轮能选该英雄的局。留出本系列，按同届其他场的阵营、战队、阵容和英雄估计预期胜局，`shrunk_delta` 为（实际胜局 − 预期胜局）/（出场局数 + 10）。这是履历代理，数据不含操作细节。
+- **稳定性**　`p05`、`p95` 是固定特征和中心化基准，按系列赛重抽并重新拟合 500 次的分位数。正则强度见 [outcome.py](models/outcome.py)。区间反映场间波动，未校正大量英雄对的多重比较，也未隔离版本更替。
+
+## 查询示例
+
+```sql
+-- 2026 年度总决赛的蓝方一抢。可一抢时鲁班大师 24 次全部被选。
+SELECT name, picks, bans, ROUND(bp_rate * 100, 1) AS bp_pct,
+       eligible_first_picks, available_first
+FROM heroes WHERE league = '20260004' ORDER BY bp_rate DESC;
+
+-- 先见盾山，再看同侧艾琳和对侧钟馗。两侧分母均要求候选仍可选。
+SELECT c.turn, c.context, b.name AS candidate, c.chosen, c.available,
+       c.other_chosen, c.other_available
+FROM conditions c JOIN heroes a ON a.league=c.league AND a.hero=c.trigger
+JOIN heroes b ON b.league=c.league AND b.hero=c.hero
+WHERE c.league='20260004' AND a.name='盾山'
+  AND ((c.context='own' AND c.turn=7 AND b.name='艾琳')
+    OR (c.context='enemy' AND c.turn=6 AND b.name='钟馗'));
+
+-- 当前赛事一名选手的历史使用和对手校正表现。
+SELECT t.name, m.player, h.name, m.lane, m.games, m.wins, m.chosen, m.available, m.shrunk_delta
+FROM mastery m JOIN teams t USING (league,team) JOIN heroes h USING (league,hero)
+WHERE m.league='20260004' AND m.player='梓墨' ORDER BY m.games DESC;
+```
