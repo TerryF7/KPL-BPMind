@@ -93,7 +93,7 @@ def _series(db, games, names):
 
 def load_history(*, start: date, before: date, league_id: str | None = None,
                  match_ids: tuple[str, ...] | None = None, database: Path | None = None) -> History | None:
-    """按系列赛开赛日取 [start, before) 内最近一届支持的赛事。无可用 BP 时不向前回溯。"""
+    """只取 [start, before) 内开赛且已完赛的系列赛。无可用 BP 时不向前回溯。"""
     with closing(connect(database)) as db:
         games = db.execute("""
             WITH recent AS MATERIALIZED (
@@ -105,6 +105,7 @@ def load_history(*, start: date, before: date, league_id: str | None = None,
                   AND (:league IS NULL OR league_id=:league)
                   AND (:matches IS NULL OR COALESCE(m.match_id, m.match_key) IN (SELECT value FROM json_each(:matches)))
                   AND date(m.start_time)>=:start AND date(m.start_time)<:before
+                  AND datetime(m.end_time)>datetime(m.start_time) AND date(m.end_time)<:before
             )
             SELECT * FROM recent
             WHERE league_id=(SELECT league_id FROM recent ORDER BY day DESC, league_id DESC LIMIT 1)

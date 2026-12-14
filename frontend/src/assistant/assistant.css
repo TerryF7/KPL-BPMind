@@ -43,7 +43,7 @@
   display: inline-flex; align-items: center; gap: 6px;
   color: var(--muted); white-space: normal;
 }
-.ai-evidence { margin-top: 8px; font-size: 12px; }
+.ai-evidence { margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }
 .ai-evidence summary { width: fit-content; color: var(--primary); font-weight: 600; cursor: pointer; padding-block: 4px; }
 .ai-evidence p { margin-block: 5px; color: var(--muted); font-size: 12px; }
 .ai-evidence ul { list-style: none; padding: 0; margin-block: 6px; max-height: 10rem; overflow-y: auto; }

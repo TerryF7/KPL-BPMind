@@ -16,7 +16,7 @@ def archive(tmp_path):
     with closing(sqlite3.connect(path)) as db:
         db.executescript("""
             CREATE TABLE leagues (league_id PRIMARY KEY, league_name);
-            CREATE TABLE matches (match_id PRIMARY KEY, match_key AS ('api:' || match_id), league_id, start_time);
+            CREATE TABLE matches (match_id PRIMARY KEY, match_key AS ('api:' || match_id), league_id, start_time, end_time);
             CREATE TABLE games (game_id, match_id, game_number, blue_team_id, red_team_id, order_status, bp_status,
                                 game_key AS ('api:' || game_id), match_key AS ('api:' || match_id));
             CREATE TABLE bp_actions (game_id, game_key AS ('api:' || game_id), source_order, camp, action, hero_id, hero_name,
@@ -34,7 +34,8 @@ def archive(tmp_path):
 def game(db, gid, *, match=None, number=1, teams=("A", "B"), league="20260003", day="2026-09-01",
          override=None):
     db.execute("INSERT OR IGNORE INTO leagues VALUES (?, '合成赛事')", (league,))
-    db.execute("INSERT OR IGNORE INTO matches VALUES (?, ?, ?)", (match or gid, league, day + " 15:00:00"))
+    db.execute("INSERT OR IGNORE INTO matches VALUES (?, ?, ?, ?)",
+               (match or gid, league, day + " 15:00:00", day + " 18:00:00"))
     db.execute("INSERT INTO games VALUES (?, ?, ?, ?, ?, 'turn_ranges', 'count_complete')",
                (gid, match or gid, number, *teams))
     double_picks = (6, 8, 18)
@@ -47,6 +48,14 @@ def game(db, gid, *, match=None, number=1, teams=("A", "B"), league="20260003", 
                    (gid, i, camp, kind, hero, name, turn, low, high))
         if kind == "pick":
             db.execute("INSERT INTO lineups VALUES (?, ?, ?, ?)", (gid, camp, hero, name))
+
+
+@pytest.mark.parametrize("end", [None, "2026-09-01 15:00:00", "2026-10-03 00:00:00", "bad"])
+def test_finished_before_cutoff_even_when_whitelisted(archive, end):
+    db, read = archive
+    game(db, "crosses")
+    db.execute("UPDATE matches SET end_time=?", (end,))
+    assert read(match_ids=("crosses",)) is None
 
 
 def test_latest_event_does_not_fall_back_and_whitelist_limits_every_field(archive):

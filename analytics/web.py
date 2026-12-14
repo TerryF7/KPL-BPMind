@@ -108,14 +108,22 @@ def event_index(db, release):
     return events
 
 
+def check_source(db, *, allow_report=False):
+    sources = db.execute("SELECT * FROM source").fetchall()
+    if len(sources) != 1 or sources[0]["version"] != VERSION or sources[0]["sha256"] != SHA256:
+        raise ValueError(f"复盘库与 KPL-Dataset v{VERSION} 版本或来源摘要不符")
+    source = dict(sources[0])
+    if allow_report and "draws" in source and "web_schema_version" not in source:
+        # 第一版离线报告只记录了数据版本、校验和和重抽次数。
+        if source.get("analytics_version", 1) != ANALYTICS_VERSION:
+            raise ValueError("复盘统计口径版本不符")
+    elif (source.get("analytics_version"), source.get("web_schema_version")) != (ANALYTICS_VERSION, WEB_SCHEMA_VERSION):
+        raise ValueError("网页统计口径或格式版本不符，请重新生成网页快照")
+
+
 def read(key, path=None):
     with closing(connect(path if path is not None else web_snapshot())) as db:
-        sources = db.execute("SELECT * FROM source").fetchall()
-        if len(sources) != 1 or sources[0]["version"] != VERSION or sources[0]["sha256"] != SHA256:
-            raise ValueError(f"复盘库与 KPL-Dataset v{VERSION} 版本或来源摘要不符")
-        source = dict(sources[0])
-        if (source.get("analytics_version"), source.get("web_schema_version")) != (ANALYTICS_VERSION, WEB_SCHEMA_VERSION):
-            raise ValueError("网页统计口径或格式版本不符，请重新生成网页快照")
+        check_source(db)
         if key not in ("index", "all"):
             present = db.execute("SELECT 1 FROM events WHERE league=? AND year>=2020", (key,)).fetchone()
             return detail(db, key) if present else None

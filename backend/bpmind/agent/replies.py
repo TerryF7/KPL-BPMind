@@ -19,8 +19,8 @@ def validate_response(message: BaseMessage, turn: BPTurn | None = None, *, follo
         raise ValueError("模型回答不完整或工具参数无效。")
     calls = message.tool_calls
     if not calls:
-        if turn is not None and not follow_up and turn.policy.candidates == "required":
-            raise ValueError("模型未调用本手候选工具。")
+        if turn is not None and not follow_up and turn.policy.required:
+            raise ValueError("模型未调用要求的查询工具。")
         return message
     if turn is None:
         raise ValueError("本手未开放查询。")

@@ -56,3 +56,18 @@ def test_invalid_pool_never_enters_either_path(draft, invalid):
         ChatRequest(context=draft, messages=[{"role": "user", "content": "合成问题"}])
     with pytest.raises(ValidationError):
         AnalysisRequest(context=draft, recommendations=True, winEstimate=False)
+
+
+@pytest.mark.parametrize("text,prior,league", [
+    ("2026 年总对阵盾山时通常怎么应对？", None, "2026年总"),
+    ("谁的 BP 率最高？", None, None),
+    ("那钟馗呢？", "2026年KPL年度总决赛", "2026年KPL年度总决赛"),
+    ("换成 2025 夏季赛呢？", "2026年KPL年度总决赛", "2025夏季赛"),
+    ("最近一届梓墨的英雄池", "2025夏季赛", None),
+    ("20260004 狼队战绩", None, "20260004"),
+])
+def test_event_review_is_scoped(draft, text, prior, league):
+    policy = plan_turn(Context.model_validate(draft), text, prior)
+    assert policy.history == "analytics" and policy.league == league and policy.required
+    draft["bpReference"] = {"decisionDate": "2026-10-10", "leagueId": "20260004", "matchIds": ["12"]}
+    assert plan_turn(Context.model_validate(draft), text, prior).history != "analytics"

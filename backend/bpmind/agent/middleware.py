@@ -26,7 +26,7 @@ async def restrict_to_bp_turn(request: ModelRequest[BPTurn], handler):
         request = _follow_up(request, last)
     elif request.tools:
         request = request.override(
-            tool_choice="required" if turn.policy.candidates == "required" else "auto",
+            tool_choice="required" if turn.policy.required else "auto",
             model_settings={"parallel_tool_calls": False, "strict": True, "include": ["reasoning.encrypted_content"]},
         )
     response = await handler(request)

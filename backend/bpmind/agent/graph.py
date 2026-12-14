@@ -12,10 +12,16 @@ from ..tools.legal_heroes import Citation, verified_answer
 from .bindings import BPTurn, CANDIDATES
 from .middleware import restrict_to_bp_turn
 from .replies import text_answer
+from .review import review_answer
 
 
 def _answer(turn: BPTurn, state: AgentState[Citation]) -> ChatAnswer:
     evidence_message, latest = state["messages"][-2:]
+    if turn.policy.history == "analytics":
+        if not isinstance(evidence_message, ToolMessage):
+            raise ValueError("缺少本次赛事查询。")
+        turn.require_tool(evidence_message.name)
+        return review_answer(evidence_message, state.get("structured_response"))
     if isinstance(evidence_message, ToolMessage) and evidence_message.name == CANDIDATES.tool.name:
         evidence = evidence_message.artifact
         citation = state.get("structured_response")

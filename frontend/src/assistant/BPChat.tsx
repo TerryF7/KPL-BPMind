@@ -1,10 +1,23 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { CornerDownLeft, MessagesSquare } from "lucide-react";
-import { askAssistant, localCheck, type AdviceContext, type AssistantReply, type LookupEvidence, type Question } from "./advice";
+import { askAssistant, localCheck, type AdviceContext, type AnalyticsEvidence, type AssistantReply, type LookupEvidence, type Question } from "./advice";
 import type { ModelConnection } from "./modelConnection";
 import { featureNames } from "./useAssistantSettings";
 
 type Exchange = { label: string; question: string; local: boolean; answer?: AssistantReply; error?: string };
+
+function TournamentDetails({ evidence }: { evidence: AnalyticsEvidence }) {
+  return <details className="ai-evidence">
+    <summary>查看统计依据 · {evidence.league}</summary>
+    <p>KPL-Dataset v{evidence.sourceVersion} · 赛事 {evidence.leagueId}</p>
+    {evidence.facts.length > 0 && <ul aria-label="赛事统计明细" tabIndex={0}>
+      {evidence.facts.map((fact, index) =>
+        <li key={index}><span>{fact.label}</span><strong>{fact.value}</strong></li>)}
+    </ul>}
+    {evidence.notes.map(note => <p key={note}>{note}</p>)}
+    <p>工具调用 <code>{evidence.callId}</code></p>
+  </details>;
+}
 
 function EvidenceDetails({ evidence }: { evidence: LookupEvidence }) {
   return <details className="ai-evidence">
@@ -110,6 +123,7 @@ export function BPChat({ active, connection, context, onError }: {
                 <span className="loading-dots" aria-hidden="true"><i/><i/><i/></span>
               </p>}
           {item.answer?.evidence && <EvidenceDetails evidence={item.answer.evidence}/>}
+          {item.answer?.analyticsEvidence && <TournamentDetails evidence={item.answer.analyticsEvidence}/>}
         </div>)}
       </div>
       <form className="ai-compose field-surface" autoComplete="off" onSubmit={event => {

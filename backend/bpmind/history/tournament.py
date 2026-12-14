@@ -1,0 +1,245 @@
+"""整届复盘。只读取已有报告，不启动构建，不供本手推荐调用。"""
+
+import re
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from ..dataset import VERSION, connect
+from ..schemas import AnalyticsEvidence, AnalyticsFact
+
+
+class LookupProblem(ValueError):
+    """可直接给教练展示的范围、实体或数据问题。"""
+
+
+def _snapshot():
+    from analytics import web
+
+    full = web.REPORTS / f"v{VERSION}-2020-onward/events.sqlite3"
+    if full.is_file():
+        return full
+    # web_snapshot() 可能触发整库构建，咨询路径只探测现有文件。
+    return web.snapshot_path()
+
+
+def _validate(db):
+    from analytics import web
+
+    try:
+        web.check_source(db, allow_report=True)
+    except ValueError as exc:
+        raise LookupProblem("赛事分析版本或来源不匹配，请重新生成报告。") from exc
+
+
+def _normalized(text):
+    return re.sub(r"\s|王者荣耀|kpl|年(?!度)", "", text.casefold().replace("年总", "年度总决赛"))
+
+
+def _event(db, release, requested):
+    if requested == "multiple":
+        raise LookupProblem("请一次指定一届赛事，避免混合不同届次的样本。")
+    # 即使报告漏届，也不能把上一届冒充最新一届。
+    today = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
+    events = release.execute("""
+        SELECT league_id, league_name FROM leagues
+        WHERE year>=2020 AND status=2 AND date(end_time)<? ORDER BY end_time DESC, league_id DESC
+    """, (today,)).fetchall()
+    if requested:
+        key = _normalized(requested)
+        exact = [r for r in events if requested == r[0] or key == _normalized(r[1])]
+        events = exact or [r for r in events if key and key in _normalized(r[1])]
+        if len(events) > 1:
+            raise LookupProblem("请指定一届赛事，例如" + "、".join(r[1] for r in events[:3]) + "。")
+    if not events:
+        raise LookupProblem("未找到指定的已结束赛事，请核对年份和赛事名。")
+    league, name = events[0]
+    event = db.execute("SELECT * FROM events WHERE league=?", (league,)).fetchone()
+    counts = release.execute("""
+        SELECT count(DISTINCT match_key), count(*), sum(win_camp=1)
+        FROM games JOIN matches USING(match_key) WHERE league_id=? AND win_camp IN (1,2)
+    """, (league,)).fetchone()
+    if not event or name != event["name"] or tuple(counts[:2]) != (event["series"], event["games"]):
+        raise LookupProblem("所选赛事报告缺失或场局数不符，请重新生成全量报告。")
+    return event, counts[2]
+
+
+class Report:
+    def __init__(self, db, event, blue, call_id):
+        self.db, self.event, self.blue = db, event, blue
+        self.league = event["league"]
+        self.tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.result = AnalyticsEvidence(callId=call_id, leagueId=self.league, league=event["name"],
+                                        sourceVersion=VERSION, facts=[], notes=["整届复盘，比赛服版本未知。"])
+
+    def rows(self, sql, *args):
+        return [dict(row) for row in self.db.execute(sql, (self.league, *args))]
+
+    def fact(self, label, value):
+        self.result.facts.append(AnalyticsFact(label=label, value=str(value) if value is not None else "证据不足"))
+
+    def rate(self, label, hits, total):
+        value = f"{hits}/{total}（{hits / total:.1%}）" if total else "无有效分母"
+        self.result.facts.append(AnalyticsFact(label=label, value=value, numerator=hits, denominator=total))
+
+    def entity(self, kind, text):
+        # 仅允许内部指定的两类实体，不接受模型给的表名或 SQL。
+        sql = {"英雄": "SELECT hero AS id,name FROM heroes WHERE league=?",
+               "战队": "SELECT team AS id,name FROM teams WHERE league=?"}[kind]
+        rows = self.rows(sql)
+        key = re.sub(r"\s", "", text).casefold()
+        matches = [r for r in rows if key in (r["id"], r["name"].casefold())]
+        if not matches and kind == "战队" and len(key) >= 2:
+            matches = [r for r in rows if key in r["name"].casefold()]
+        if len(matches) != 1:
+            raise LookupProblem(f"请核对{self.result.league}的{kind}全名或 ID，当前无法唯一匹配。")
+        return matches[0]["id"], matches[0]["name"]
+
+    def overview(self):
+        e = self.event
+        self.fact("系列赛", e["series"])
+        self.fact("普通局", e["regular"])
+        self.fact("巅峰对决", e["blind"])
+        self.rate("蓝方胜率（含巅峰）", self.blue, e["games"])
+        self.rate("红方胜率（含巅峰）", e["games"] - self.blue, e["games"])
+
+    def hero(self, hero, turn):
+        if hero is None:
+            for h in self.rows("""SELECT * FROM heroes WHERE league=?
+                    ORDER BY picks+bans DESC, picks DESC, hero LIMIT 10"""):
+                self.rate(h["name"] + " 普通局 BP 率", h["picks"] + h["bans"], self.event["regular"])
+            self.result.notes.append("按普通局禁选次数列出前十名。")
+            return
+        hid, name = self.entity("英雄", hero)
+        h, = self.rows("SELECT * FROM heroes WHERE league=? AND hero=?", hid)
+        self.rate(name + " 普通局 BP 率", h["picks"] + h["bans"], self.event["regular"])
+        self.fact(name + " 选用 / 禁用", f"{h['picks']} / {h['bans']}")
+        self.rate(name + " 普通局胜率", h["wins"], h["picks"])
+        self.rate("蓝方可一抢时选用" + name, h["eligible_first_picks"], h["available_first"])
+        self.rate("巅峰对决胜率（按单方出场）", h["blind_wins"], h["blind_picks"])
+        if "lanes" in self.tables:
+            for row in self.rows("SELECT * FROM lanes WHERE league=? AND hero=? ORDER BY games DESC", hid):
+                self.rate(row["lane"] + " 出场占比", row["games"], h["picks"])
+        if turn is not None and "turns" in self.tables:
+            rows = self.rows("SELECT * FROM turns WHERE league=? AND hero=? AND turn=?", hid, turn)
+            if not rows:
+                self.result.notes.append("该轮无可核对的机会记录。")
+            for t in rows:
+                self.rate(f"{t['ban_slots'] + 10} 手制第 {turn} 轮 {t['kind']} 机会",
+                          t["chosen"], t["available"])
+
+    def relations(self, trigger, candidate, context, turn):
+        anchor, name = self.entity("英雄", trigger)
+        other = self.entity("英雄", candidate)[0] if candidate else None
+        if other == anchor:
+            raise LookupProblem("普通局关系需要两名不同的英雄。")
+        self.result.notes.append("普通局。条件频率仅比较同轮候选仍可选的局，双选无先后。共现与胜负均不能证明克制。")
+        if "conditions" in self.tables:
+            rows = self.rows("""
+                SELECT c.*, h.name FROM conditions c JOIN heroes h USING(league,hero)
+                WHERE c.league=? AND c.trigger=? AND c.context=?
+                  AND (? IS NULL OR c.hero=?) AND (? IS NULL OR c.turn=?)
+                ORDER BY c.chosen DESC, c.available DESC, c.turn, c.hero LIMIT 8
+            """, anchor, context, other, other, turn, turn)
+            side = "己方" if context == "own" else "对方"
+            for row in rows:
+                camp = "蓝" if row["camp"] == 1 else "红"
+                label = f"第 {row['turn']} 轮{camp}方选{row['name']}"
+                self.rate(f"{side}已选{name}，{label}", row["chosen"], row["available"])
+                self.rate(f"{side}未选{name}，{label}", row["other_chosen"], row["other_available"])
+            if not rows:
+                self.result.notes.append("未找到相应的条件选择记录。")
+            if not other and len(rows) == 8:
+                self.result.notes.append("条件选择按命中次数最多列八项。")
+        if context == "own":
+            pairs = self.rows("""
+                SELECT a.*, h.name FROM allies a JOIN heroes h ON h.league=a.league
+                    AND h.hero=CASE WHEN a.hero=?2 THEN a.partner ELSE a.hero END
+                WHERE a.league=?1 AND ?2 IN (a.hero,a.partner) AND (?3 IS NULL OR h.hero=?3)
+                ORDER BY a.games DESC,h.hero LIMIT 5""", anchor, other)
+        else:
+            pairs = self.rows("""
+                SELECT o.*, h.name FROM opponents o JOIN heroes h USING(league,hero)
+                WHERE o.league=? AND o.opponent=? AND (? IS NULL OR o.hero=?)
+                ORDER BY o.games DESC,h.hero LIMIT 5""", anchor, other, other)
+        for row in pairs:
+            label = row["name"] + (" 搭配 " if context == "own" else " 对阵 ") + name
+            self.rate(label + " 胜率", row["wins"], row["games"])
+            if context == "enemy":
+                self.rate(label + " 后选胜率", row["later_wins"], row["picked_later"])
+            if other and "adjusted" in row:
+                self.fact(label + " 校正关联（对数胜算）", _coefficient(row, "adjusted"))
+        if not pairs:
+            self.result.notes.append("无对应交手或搭档记录。")
+        elif not other:
+            self.result.notes.append("胜负按实际同局次数最多列五项。")
+
+    def team(self, team):
+        tid, name = self.entity("战队", team)
+        row, = self.rows("SELECT * FROM teams WHERE league=? AND team=?", tid)
+        self.rate(name + " 系列赛胜率", row["series_wins"], row["series"])
+        self.rate(name + " 小局胜率（含巅峰）", row["wins"], row["games"])
+        self.fact("五人组数", row["rosters"])
+        self.fact("系列赛内换人", row["changes_in_series"])
+        if "bt" in row:
+            self.fact("对手校正 BT（对数胜算）", _coefficient(row, "bt"))
+            self.result.notes.append("BT 仅在同届有交手路径的队伍之间比较。")
+        if "stages" in self.tables:
+            for stage in self.rows("""SELECT stage,sum(wins) AS wins,sum(games) AS games
+                          FROM stages WHERE league=? AND team=? GROUP BY stage ORDER BY stage""", tid):
+                self.rate(stage["stage"] + " 小局胜率", stage["wins"], stage["games"])
+
+    def player(self, player, team, hero):
+        tid = self.entity("战队", team)[0] if team else None
+        people = self.rows("""SELECT p.*,t.name FROM players p JOIN teams t USING(league,team)
+                         WHERE league=? AND p.player=? COLLATE NOCASE AND (? IS NULL OR team=?)""",
+                           player, tid, tid)
+        if len(people) != 1:
+            raise LookupProblem(f"请核对{self.result.league}的选手名并指定所属战队，当前无法唯一匹配。")
+        p, = people
+        self.fact(p["name"] + " · " + p["player"], p["main_lane"])
+        self.rate("出场小局胜率（含巅峰）", p["wins"], p["games"])
+        self.fact("普通局英雄池", p["pool_size"])
+        hid = self.entity("英雄", hero)[0] if hero else None
+        rows = self.rows("""SELECT m.*, h.name FROM mastery m JOIN heroes h USING(league,hero)
+                        WHERE league=? AND m.team=? AND m.player=? AND (? IS NULL OR m.hero=?)
+                        ORDER BY games DESC, m.hero, lane LIMIT 10""", p["team"], p["player"], hid, hid)
+        for row in rows:
+            label = row["name"] + " · " + row["lane"]
+            self.rate(label + " 胜率", row["wins"], row["games"])
+            if row.get("available") is not None:
+                self.rate(label + " 有机会时选用", row["chosen"], row["available"])
+        if not rows:
+            self.result.notes.append("没有匹配的普通局个人英雄记录。")
+        self.result.notes.append("普通局按分路出场次数最多列十项，履历不能证明个人操作能力。")
+
+
+def _coefficient(row, key):
+    if row[key] is None:
+        return None
+    value = f"{row[key]:.3f}"
+    if row.get("p05") is not None and row.get("p95") is not None:
+        value += f"（重抽 5%–95% 分位 {row['p05']:.3f} 至 {row['p95']:.3f}）"
+    return value
+
+
+def query(call_id, league, topic, **kwargs):
+    try:
+        path = _snapshot()
+        if not path.is_file():
+            raise LookupProblem("缺少赛事分析，请先在本地生成全量报告。")
+        with closing(connect(path)) as db, closing(connect()) as release:
+            _validate(db)
+            event, blue = _event(db, release, league)
+            report = Report(db, event, blue, call_id)
+            if "conditions" not in report.tables:
+                report.result.notes.append("网页精简快照缺少轮次、分路、条件选择、赛段和校正模型，请生成全量报告。")
+            methods = {"event": report.overview, "hero": report.hero, "relations": report.relations,
+                       "team": report.team, "player": report.player}
+            methods[topic](**kwargs)
+            return report.result
+    except LookupProblem:
+        raise
+    except (ImportError, OSError, sqlite3.Error, KeyError, ValueError, TypeError) as error:
+        raise LookupProblem("本地赛事分析不可用，请检查数据版本与报告完整性。") from error

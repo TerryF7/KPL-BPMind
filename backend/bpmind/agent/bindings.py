@@ -11,6 +11,7 @@ from ..services.routing import TurnPolicy
 from ..tools.bp_relations import RelationLookup, hero_relations
 from ..tools.hero_lane_stats import HeroLaneLookup, lane_stats
 from ..tools.legal_heroes import Citation, Lookup, lookup
+from .review import REVIEW_TOOLS, SELECT_PROMPT, Selection
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,7 @@ def get_hero_lane_stats(hero: str, league: str | None, start: str | None, end: s
 # 模型参数不包含运行时注入的局面和调用编号，执行前须用严格的业务模型核对。
 CANDIDATES = ToolSpec(list_legal_heroes, Lookup, CITATION_GUIDANCE, Citation)
 TOOLS = {
+    **{key: ToolSpec(fn, args, SELECT_PROMPT, Selection) for key, (fn, args) in REVIEW_TOOLS.items()},
     "candidates": CANDIDATES,
     "lanes": ToolSpec(get_hero_lane_stats, HeroLaneLookup, LANE_REPLY),
     "relations": ToolSpec(get_bp_relations, RelationLookup, RELATION_REPLY),

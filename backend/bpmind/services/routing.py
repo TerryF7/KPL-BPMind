@@ -13,11 +13,18 @@ CandidatePolicy = Literal["required", "auto", "none"]
 class TurnPolicy:
     candidates: CandidatePolicy
     requested_lanes: tuple[str, ...]
-    history: Literal["lanes", "relations", "none"]
+    history: Literal["lanes", "relations", "analytics", "none"]
+    league: str | None = None
+
+    @property
+    def required(self):
+        return self.candidates == "required" or self.history == "analytics"
 
     @property
     def queries(self) -> tuple[str, ...]:
         """按展示顺序列出本手授权的查询，空集合直接回答。"""
+        if self.history == "analytics":
+            return ("event", "hero", "pairs", "team", "player")
         allowed = () if self.candidates == "none" else ("candidates",)
         return allowed if self.history == "none" else (*allowed, self.history)
 
@@ -58,7 +65,42 @@ def _candidate_policy(context: Context, text: str, lanes: tuple[str, ...]) -> Ca
     return "auto"
 
 
-def plan_turn(position: Context, question: str) -> TurnPolicy:
+_EVENT = re.compile(
+    r"20\d{6,7}|(?:20\d{2}年?(?:KPL|王者荣耀)?)?(?:年度总决赛|年总|春季赛(?:季前赛)?|夏季赛|"
+    r"秋季赛|挑战者杯|世界冠军杯(?:正赛|选拔赛)?|冬季冠军杯|总决赛|世冠|冬冠)", re.I)
+_REVIEW = re.compile(r"赛事分析|最近一届|最新一届|复盘|战绩|参赛|战队|选手|英雄池|一抢率|可一抢|禁选率|出场率|选用率|禁用率|"
+                     r"BP\s*率|胜率|胜场|赢了|几局|多少局|几场|多少场|交手|对阵|热度|使用率|换人|常用英雄", re.I)
+_CURRENT = re.compile(r"本手|这手|当前|这轮|现在|本局|推荐|建议|我[方们]?(?:拿|选|禁)")
+
+
+def draft_question(question: str) -> str | None:
+    """混合提问只保留本手意图，整届工具结果不进入推荐上下文。"""
+    for clause in reversed(re.split(r"[，,。；;！？!?]", question)):
+        if _CURRENT.search(clause):
+            return clause.strip()
+    return None
+
+
+def review_league(question: str, previous: str | None):
+    text = re.sub(r"\s", "", question)
+    matches = _EVENT.findall(text)
+    if len(matches) > 1:
+        return "multiple"
+    if matches:
+        name = matches[0].replace("世冠", "世界冠军杯").replace("冬冠", "冬季冠军杯")
+        if name.endswith("总决赛") and "年度" not in name:
+            name = name.removesuffix("总决赛").removesuffix("年") + "年度总决赛"
+        year = re.search(r"20\d{2}", text)
+        if year and not name.startswith("20"):
+            name = year[0] + name
+        return name
+    year = re.search(r"20\d{2}", text)
+    if year:
+        return year[0]
+    return None if re.search(r"最新|最近一届|上一届", text) else previous
+
+
+def plan_turn(position: Context, question: str, previous: str | None = None) -> TurnPolicy:
     text = question_focus(question)
     lanes = tuple(lane for lane in get_args(Lane) if lane in text)
     candidates = _candidate_policy(position, text, lanes)
@@ -66,6 +108,13 @@ def plan_turn(position: Context, question: str) -> TurnPolicy:
         return TurnPolicy(candidates, lanes, "none")
 
     reference = position.bp_reference
+    event = _EVENT.search(re.sub(r"\s", "", question))
+    follows = previous and re.search(r"呢|那|再看|同届|这届|他们|他还|她还|换成|还有|其中|这场|刚才", question)
+    lane_only = re.search(r"分路|哪条路|打过什么位置", question) and not _REVIEW.search(question)
+    if ((not reference or reference.live) and not lane_only
+            and (event or ((_REVIEW.search(question) or follows) and not _CURRENT.search(question))
+                 or re.search(r"复盘|赛事分析|历史战绩|最近一届|最新一届", question))):
+        return TurnPolicy("none", (), "analytics", review_league(question, previous if follows else None))
     if reference and re.search(r"搭档|搭配|配合|组合|联动|克制|反制|针对|应对|保护|拆解|双选|同队|关系|反选|拆阵", question):
         return TurnPolicy(candidates, lanes, "relations")
     # 受限回放不能经由全库分路工具读取参考范围外的信息。

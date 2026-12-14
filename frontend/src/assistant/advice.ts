@@ -61,7 +61,15 @@ export type LookupEvidence = {
   heroes: { id: string; name: string; lanes: string[] }[];
   unknownLaneCount: number;
 };
-export type AssistantReply = { reply: string; evidence?: LookupEvidence };
+export type AnalyticsEvidence = {
+  callId: string;
+  leagueId: string;
+  league: string;
+  sourceVersion: string;
+  facts: { label: string; value: string; numerator?: number; denominator?: number }[];
+  notes: string[];
+};
+export type AssistantReply = { reply: string; evidence?: LookupEvidence; analyticsEvidence?: AnalyticsEvidence };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -72,6 +80,18 @@ export function readAssistantReply(body: unknown, context: AdviceContext): Assis
     throw new Error("本地 AI 服务未能返回回复，请重试。");
   }
   const reply = body.reply.trim();
+  if (body.analyticsEvidence != null) {
+    const data = body.analyticsEvidence;
+    if (body.evidence != null || !isRecord(data) ||
+        ![data.callId, data.leagueId, data.league, data.sourceVersion].every(s => typeof s === "string" && s.trim()) ||
+        !Array.isArray(data.notes) || !data.notes.every(note => typeof note === "string") ||
+        !Array.isArray(data.facts) || !data.facts.every(f => isRecord(f) &&
+          typeof f.label === "string" && typeof f.value === "string" &&
+          [f.numerator, f.denominator].every(n => n == null || (Number.isSafeInteger(n) && Number(n) >= 0)))) {
+      throw new Error("赛事查询依据无效，请重试。");
+    }
+    return { reply, analyticsEvidence: data as AnalyticsEvidence };
+  }
   if (body.evidence == null) return { reply };
   const evidence = body.evidence;
   const mismatch = "工具结果与提问时的局面不一致，请重试。";

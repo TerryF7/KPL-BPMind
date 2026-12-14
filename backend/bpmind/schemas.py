@@ -169,6 +169,23 @@ class CandidateEvidence(StrictModel):
     unknownLaneCount: int
 
 
+class AnalyticsFact(StrictModel):
+    label: str
+    value: str
+    numerator: int | None = None
+    denominator: int | None = None
+
+
+class AnalyticsEvidence(StrictModel):
+    callId: str
+    leagueId: str
+    league: str
+    sourceVersion: str
+    facts: list[AnalyticsFact]
+    notes: list[str]
+
+
 class ChatAnswer(StrictModel):
     reply: str
     evidence: CandidateEvidence | None = None
+    analyticsEvidence: AnalyticsEvidence | None = None

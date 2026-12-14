@@ -659,3 +659,70 @@ def test_concurrent_answers_isolate_evidence_with_same_call_id(question, monkeyp
         assert result.evidence.callId == "call_synthetic"
         hero, = result.evidence.heroes
         assert hero.id == expected and f"合成英雄{expected}" in result.reply
+
+
+@pytest.mark.parametrize("wrong_id", [False, True])
+def test_review_and_current_draft_are_separate(client, question, monkeypatch, wrong_id):
+    from bpmind.schemas import AnalyticsEvidence, AnalyticsFact
+
+    def lookup(call_id, league, topic, **kwargs):
+        assert (league, topic) == ("2026年总", "relations")
+        return AnalyticsEvidence(callId=call_id, leagueId="20260004", league="合成年总", sourceVersion="合成",
+                                 facts=[AnalyticsFact(label="合成交手", value="7/11")], notes=[])
+
+    monkeypatch.setattr("bpmind.agent.review.query", lookup)
+    question["messages"] = [{"role": "user", "content": "2026年总盾山和钟馗交手如何？本手推荐谁？"}]
+
+    def responder(n, payload):
+        if n == 1:
+            assert len(payload["tools"]) == 5 and payload["tool_choice"] == "required"
+            assert all("runtime" not in spec["parameters"]["properties"] for spec in payload["tools"])
+            return [function_item(name="get_hero_relations", arguments=json.dumps({
+                "trigger": "盾山", "candidate": "钟馗", "turn": 6, "context": "enemy"}))]
+        assert not payload.get("tools")
+        if n == 2:
+            assert "7/11" in str(payload["input"])
+            return [assistant_message(json.dumps({"callId": "wrong" if wrong_id else "call_synthetic",
+                                                  "indices": [0]}))]
+        assert n == 3 and "7/11" not in str(payload["input"]) and "legalHeroes" in str(payload["input"])
+        return [assistant_message("合成建议")]
+
+    sdk_scenario(monkeypatch, responder)
+    result = client.post("/api/ai/chat", json=question)
+    if wrong_id:
+        assert result.status_code == 502
+    else:
+        assert result.status_code == 200
+        assert result.json()["analyticsEvidence"]["facts"][0]["value"] == "7/11"
+        assert "合成建议" in result.json()["reply"]
+
+
+@pytest.mark.parametrize("name,params", [
+    ("get_event_stats", {}),
+    ("get_hero_stats", {"hero": "鲁班大师", "turn": None}),
+    ("get_team_stats", {"team": "重庆狼队"}),
+    ("get_player_stats", {"player": "梓墨", "team": None, "hero": None}),
+])
+def test_review_tool_reuses_prior_league_and_surfaces_misses(client, question, monkeypatch, name, params):
+    from bpmind.history.tournament import LookupProblem
+
+    calls = []
+
+    def lookup(call_id, league, topic, **kwargs):
+        calls.append((call_id, league, kwargs))
+        raise LookupProblem("合成缺失报告")
+
+    monkeypatch.setattr("bpmind.agent.review.query", lookup)
+    question["messages"] = [{"role": "user", "content": "2026 夏季赛战绩"},
+                            {"role": "assistant", "content": "【赛事复盘 · 2026年KPL夏季赛】\n合成回答"},
+                            {"role": "user", "content": "那其他统计呢？"}]
+
+    def respond(n, payload):
+        if n == 1:
+            return [function_item(name=name, arguments=json.dumps(params))]
+        return [assistant_message(json.dumps({"callId": "call_synthetic", "indices": []}))]
+
+    sdk_scenario(monkeypatch, respond)
+    result = client.post("/api/ai/chat", json=question)
+    assert calls == [("call_synthetic", "2026年KPL夏季赛", params)]
+    assert result.json() == {"reply": "合成缺失报告"}

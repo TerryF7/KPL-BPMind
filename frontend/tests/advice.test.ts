@@ -135,3 +135,15 @@ test("local checks send only the snapshot and check, while chat keeps the connec
   ]);
   assert.deepEqual(responses.map(item => item.headers.get("X-BPMind-Connection")), [null, null, "saved"]);
 });
+
+test("synthetic event evidence stays distinct from the current legal pool", () => {
+  const context = adviceContext(newSeries(), catalog)!;
+  const analyticsEvidence = {
+    callId: "test", leagueId: "123", league: "合成赛事", sourceVersion: "test",
+    facts: [{ label: "胜率", value: "1/2", numerator: 1, denominator: 2 }], notes: ["合成样例"],
+  };
+  const reply = { reply: "合成复盘", analyticsEvidence };
+  assert.deepEqual(readAssistantReply(reply, context), reply);
+  assert.throws(() => readAssistantReply({ ...reply, evidence: {} }, context));
+  assert.throws(() => readAssistantReply({ ...reply, analyticsEvidence: { ...analyticsEvidence, facts: [{}] } }, context));
+});

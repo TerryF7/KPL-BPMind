@@ -6,7 +6,7 @@ from typing import Annotated, Self
 from pydantic import Field, StringConstraints, model_validator
 
 from ..model.connection import CoachError, ModelConnection, model_session, prepare_model
-from ..model.prompts import DRAFT_GUIDANCE, RELATION_GUIDANCE, model_snapshot
+from ..model.prompts import CHOICE_GUIDANCE, DRAFT_GUIDANCE, RELATION_GUIDANCE, model_snapshot
 from ..schemas import Context, FinishedPosition, HeroId, WireModel
 
 
@@ -63,7 +63,8 @@ INSTRUCTIONS = (
 )
 
 
-async def analyze(request: AnalysisRequest, connection: ModelConnection) -> BPAnalysis:
+async def analyze(request: AnalysisRequest, connection: ModelConnection, *,
+                  include_choice: bool | None = None, usage: dict | None = None) -> BPAnalysis:
     position = request.context
     candidates = {hero.id for hero in position.legal_heroes}
     recommend = request.recommendations and bool(candidates)
@@ -76,11 +77,17 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection) -> BPAn
     from openai import APIError, APITimeoutError
 
     # For a forecast alone the provider needs confirmed picks and bans, not the entire hero catalogue.
-    snapshot = await model_snapshot(position, include_candidates=recommend)
+    snapshot = await model_snapshot(position, include_candidates=recommend,
+                                    include_choice=False if estimate else include_choice)
     payload = {"context": snapshot, "recommendations": recommend, "winEstimate": estimate}
     instructions = INSTRUCTIONS
     if "bpEvidence" in snapshot:
         instructions += "\n" + RELATION_GUIDANCE
+    if "choiceEvidence" in snapshot:
+        instructions += "\n" + CHOICE_GUIDANCE
+    if usage is not None:
+        usage["choice"] = "choiceEvidence" in snapshot
+        usage["relations"] = "bpEvidence" in snapshot and "error" not in snapshot["bpEvidence"]
     try:
         async with model_session(connection, max_tokens=1200) as model:
             structured = model.with_structured_output(
@@ -90,6 +97,8 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection) -> BPAn
                 SystemMessage(content=instructions),
                 HumanMessage(content=json.dumps(payload, ensure_ascii=False)),
             ])
+        if usage is not None:
+            usage["tokens"] = (response["raw"].usage_metadata or {}).get("total_tokens")
         if response["raw"].response_metadata.get("status") != "completed":
             raise CoachError(502, "模型未完成本手分析，请重试或切换模型。")
         result = response["parsed"]

@@ -231,3 +231,20 @@ def test_bo9_allows_public_games_and_protects_the_blind_decider(client, monkeypa
         response = post(client, context, recommendations=hand == 21, estimate=hand == 1)
         assert response.status_code == expected
     assert not captured
+
+
+def test_experimental_preferences_do_not_enter_forecast(client, monkeypatch):
+    from bpmind.model import prompts
+
+    context = position(6)
+    context["bpReference"] = {"decisionDate": "2026-10-10", "leagueId": "20260004"}
+    monkeypatch.setenv("BPMIND_CHOICE", "1")
+    monkeypatch.setattr(prompts, "preference", lambda _: {"rows": [{"heroId": "200"}]})
+    monkeypatch.setattr(prompts, "current_relations", lambda _: None)
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(3), "winEstimate": None})
+    assert post(client, context, estimate=False).status_code == 200
+    assert "choiceEvidence" in captured[0]["input"][1]["content"]
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(3),
+                                           "winEstimate": {"blue": 50, "reason": "合成局面"}})
+    assert post(client, context).status_code == 200
+    assert "choiceEvidence" not in captured[0]["input"][1]["content"]

@@ -8,6 +8,16 @@ from ..draft.lanes import lane_gaps
 from ..schemas import Context, FinishedPosition
 from ..services.routing import TurnPolicy
 from ..tools.bp_relations import current_relations
+from ..tools.preference import enabled, preference
+
+
+CHOICE_GUIDANCE = (
+    "另可参考 choiceEvidence 中的职业禁选偏好。仅对参考期已见的合法英雄按本轮机会、"
+    "加入历史分路、再加入同边和对边共现分别归一化，依次为 turn、role、context。"
+    "按 context 列前八，双选按一个名额，不推断先后。Ban 看对方需要。"
+    "这是偏好模型的相对分数，不能当作实际频率、克制、胜率或推荐限制。"
+    "未列出或历史未见的合法英雄仍可推荐。引用时说明赛事和样本，比赛服版本未知。"
+)
 
 
 RELATION_GUIDANCE = (
@@ -84,7 +94,7 @@ def chat_instructions(policy: TurnPolicy, *, has_evidence: bool) -> str:
 
 
 async def model_snapshot(position: Context | FinishedPosition, *, include_candidates: bool = True,
-                         include_relations: bool = True) -> dict:
+                         include_relations: bool = True, include_choice: bool | None = None) -> dict:
     exclude = {"bp_reference"}
     if not include_candidates:
         exclude.add("legal_heroes")
@@ -102,4 +112,9 @@ async def model_snapshot(position: Context | FinishedPosition, *, include_candid
             evidence = await asyncio.to_thread(current_relations, position)
             if evidence is not None:
                 snapshot["bpEvidence"] = evidence
+    if (include_candidates and include_relations and isinstance(position, Context) and position.bp_reference
+            and (enabled() if include_choice is None else include_choice)):
+        choices = await asyncio.to_thread(preference, position)
+        if choices:
+            snapshot["choiceEvidence"] = choices
     return snapshot
