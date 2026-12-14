@@ -7,7 +7,7 @@ import { entries, score, type Entry, type RankingProps } from "./rankingEntries"
 
 const modes = [
   { title: "英雄", icon: ChartNoAxesColumn, columns: ["BP 率", "选用", "禁用", "选用胜率", "一抢次数"] },
-  { title: "战队", icon: Shield, columns: ["小局胜率", "小局", "系列赛胜率", "场次", "五人组"] },
+  { title: "战队", icon: Shield, columns: ["小局胜率", "小局", "系列赛胜率", "场次"] },
   { title: "选手", icon: UsersRound, columns: ["出场局数", "胜局", "胜率", "英雄池", "有效英雄池"] },
 ];
 const pageSize = 8;

@@ -207,7 +207,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
       {events.failed || report.failed ? <>赛事数据加载失败，暂用默认排序。
         <button type="button" className="text-button" onClick={events.failed ? events.retry : report.retry}>重试</button></>
         : events.data && !latest || report.data && !stats?.length ? "暂无 BP 率数据，暂用默认排序。"
-        : latest && stats?.length ? `${latest.name} · BP 率 =（禁用 + 选用）÷ ${latest.regular} 局普通局，按降序排列`
+        : latest && stats?.length ? `使用${latest.name}数据`
         : "正在加载 BP 率…"}
     </div>}
     <div className="pool-results" data-lookup={match ? "true" : undefined}>

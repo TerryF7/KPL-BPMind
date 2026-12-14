@@ -47,15 +47,15 @@ export function entries({ catalog, clubs, event, report }: RankingProps, mode: n
       facts: [["蓝方选用", h.blue_picks + " 局"], ["红方选用", h.picks - h.blue_picks + " 局"],
         ["已知池一抢 / 可抢", h.available_first ? `${h.eligible_first_picks} / ${h.available_first}` : "—"],
         ["巅峰对决", `${h.blind_picks} 次 · ${h.blind_wins} 胜`]],
-      groups: ["同队搭配", "对方遭遇"],
+      groups: ["同队搭配", "对方选用"],
       detail: group => partners(group ? report.opponents : report.allies, h.hero, !!group)
         .map(p => ({ ...p, label: <>{portrait(p.id)}{heroes.get(p.id)}</> })),
     }));
   }
   if (mode === 1) return report.teams.map(t => ({
     id: t.team, name: t.name, icon: <TeamLogo club={club(t.team)}/>, match: matchTeam(t.team),
-    values: [t.wins / t.games, t.games, t.series_wins / t.series, t.series, t.rosters],
-    cells: [bar(t.wins, t.games), t.games, score(t.series_wins, t.series), t.series, t.rosters],
+    values: [t.wins / t.games, t.games, t.series_wins / t.series, t.series],
+    cells: [bar(t.wins, t.games), t.games, score(t.series_wins, t.series), t.series],
     facts: [["小局战绩", `${t.wins} 胜 ${t.games - t.wins} 负`], ["系列赛", `${t.series_wins} 胜 ${t.series - t.series_wins} 负`],
       ["五人组", t.rosters + " 组"], ["场内换人", t.changes_in_series + " 次"]],
     groups: ["出场选手"],
