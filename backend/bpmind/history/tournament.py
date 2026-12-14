@@ -15,30 +15,34 @@ class LookupProblem(ValueError):
     """可直接给教练展示的范围、实体或数据问题。"""
 
 
-def _snapshot():
-    from analytics import web
+def _snapshots():
+    from analytics import catalog, web
 
-    full = web.REPORTS / f"v{VERSION}-2020-onward/events.sqlite3"
-    if full.is_file():
-        return full
+    yield from catalog.full_candidates()
     # web_snapshot() 可能触发整库构建，咨询路径只探测现有文件。
-    return web.snapshot_path()
+    yield web.snapshot_path(), "web"
 
 
-def _validate(db):
-    from analytics import web
+def _validate(db, kind):
+    from analytics import catalog, web
 
-    try:
-        web.check_source(db, allow_report=True)
-    except ValueError as exc:
-        raise LookupProblem("赛事分析版本或来源不匹配，请重新生成报告。") from exc
+    required = {"events", "teams", "heroes", "players", "mastery", "allies", "opponents"}
+    if kind == "web":
+        web.check_source(db)
+    else:
+        catalog.check_report(db, legacy=kind == "legacy")
+        required.update({"conditions", "turns", "stages", "lanes"})
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not required <= tables:
+        raise ValueError("赛事分析缺少数据表")
+    return required
 
 
 def _normalized(text):
     return re.sub(r"\s|王者荣耀|kpl|年(?!度)", "", text.casefold().replace("年总", "年度总决赛"))
 
 
-def _event(db, release, requested):
+def _event(release, requested):
     if requested == "multiple":
         raise LookupProblem("请一次指定一届赛事，避免混合不同届次的样本。")
     # 即使报告漏届，也不能把上一届冒充最新一届。
@@ -56,21 +60,18 @@ def _event(db, release, requested):
     if not events:
         raise LookupProblem("未找到指定的已结束赛事，请核对年份和赛事名。")
     league, name = events[0]
-    event = db.execute("SELECT * FROM events WHERE league=?", (league,)).fetchone()
     counts = release.execute("""
         SELECT count(DISTINCT match_key), count(*), sum(win_camp=1)
         FROM games JOIN matches USING(match_key) WHERE league_id=? AND win_camp IN (1,2)
     """, (league,)).fetchone()
-    if not event or name != event["name"] or tuple(counts[:2]) != (event["series"], event["games"]):
-        raise LookupProblem("所选赛事报告缺失或场局数不符，请重新生成全量报告。")
-    return event, counts[2]
+    return league, name, counts
 
 
 class Report:
-    def __init__(self, db, event, blue, call_id):
+    def __init__(self, db, event, blue, call_id, tables):
         self.db, self.event, self.blue = db, event, blue
         self.league = event["league"]
-        self.tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.tables = tables
         self.result = AnalyticsEvidence(callId=call_id, leagueId=self.league, league=event["name"],
                                         sourceVersion=VERSION, facts=[], notes=["整届复盘，比赛服版本未知。"])
 
@@ -227,19 +228,32 @@ def _coefficient(row, key):
 
 def query(call_id, league, topic, **kwargs):
     try:
-        path = _snapshot()
-        if not path.is_file():
-            raise LookupProblem("缺少赛事分析，请先在本地生成全量报告。")
-        with closing(connect(path)) as db, closing(connect()) as release:
-            _validate(db)
-            event, blue = _event(db, release, league)
-            report = Report(db, event, blue, call_id)
-            if "conditions" not in report.tables:
-                report.result.notes.append("网页精简快照缺少轮次、分路、条件选择、赛段和校正模型，请生成全量报告。")
-            methods = {"event": report.overview, "hero": report.hero, "relations": report.relations,
-                       "team": report.team, "player": report.player}
-            methods[topic](**kwargs)
-            return report.result
+        with closing(connect()) as release:
+            code, name, counts = _event(release, league)
+        last_error = None
+        for path, kind in _snapshots():
+            if not path.is_file():
+                continue
+            try:
+                with closing(connect(path)) as db:
+                    tables = _validate(db, kind)
+                    rows = db.execute("SELECT * FROM events WHERE league=?", (code,)).fetchall()
+                    if len(rows) != 1 or name != rows[0]["name"] or tuple(counts[:2]) != (rows[0]["series"], rows[0]["games"]):
+                        raise ValueError("所选赛事报告缺失或场局数不符")
+                    report = Report(db, rows[0], counts[2], call_id, tables)
+                    if kind == "web":
+                        report.result.notes.append("网页精简快照缺少轮次、分路、条件选择、赛段和校正模型，请生成全量报告。")
+                    methods = {"event": report.overview, "hero": report.hero, "relations": report.relations,
+                               "team": report.team, "player": report.player}
+                    methods[topic](**kwargs)
+                    return report.result
+            except LookupProblem:
+                raise
+            except (OSError, sqlite3.Error, IndexError, KeyError, ValueError, TypeError) as exc:
+                last_error = exc
+        if last_error:
+            raise LookupProblem("赛事分析来源、版本或场局数不匹配，请重新生成报告。") from last_error
+        raise LookupProblem("缺少赛事分析，请先在本地生成全量报告或网页快照。")
     except LookupProblem:
         raise
     except (ImportError, OSError, sqlite3.Error, KeyError, ValueError, TypeError) as error:

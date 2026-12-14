@@ -14,13 +14,13 @@ uv run --locked --group analytics python -m analytics --league 20260004 --draws 
 uv run --locked --group analytics pytest -q analytics/tests
 ```
 
-默认输出目录为 `data/analytics/v0.3.0-2020-onward/` 或 `data/analytics/v0.3.0-赛事ID/`，内含 `summary.md` 和 `events.sqlite3`。每批先在临时目录完整写入，校验后才移到目标位置。已有结果不会被覆盖。开发依赖组包含分析依赖。NumPy 和 SciPy 用于机会计数、稀疏正则回归和一一匹配。
+默认输出到 `data/analytics/full-v<数据版本>-<摘要前12位>-a<统计版本>-m<模型版本>-d<重抽次数>-2020-onward/`。单届报告的最后一段换成赛事 ID。每批先在临时目录完整写入 `summary.md` 和 `events.sqlite3`，校验后才移到目标位置。已有结果不会被覆盖。统计口径变化时递增 [ANALYTICS_VERSION](__init__.py)，模型或离线结构变化时递增 [MODEL_VERSION](catalog.py)。`source` 表记录完整摘要、版本、覆盖范围、重抽次数和 UTC 生成时间。开发依赖组包含分析依赖。NumPy 和 SciPy 用于机会计数、稀疏正则回归和一一匹配。
 
 ## 本地助手
 
 普通局的 BP 咨询每次最多调用一个[赛事工具](../backend/bpmind/agent/review.py)。可查一届赛事的概况、英雄、组合与交手、战队或选手。可用赛事 ID 或带年份的赛事名，明确的追问沿用上一次复盘范围。对阵胜率从应对英雄一方计算，条件选择同时列出候选仍可选时的对照。出现同名选手时需注明战队。模型选取引用行，服务端按调用编号核对并显示原始数字。
 
-[只读查询](../backend/bpmind/history/tournament.py)优先使用默认路径的全量报告。缺少全量报告时可用已生成的网页快照查看基础字段。单届输出和自定义目录不参与自动选择。咨询不会启动构建。来源或场局数不匹配时停止查询。
+[只读查询](../backend/bpmind/history/tournament.py)先从发布库确认赛事，再按生成时间从新到旧检查兼容的全量报告，时间相同优先选重抽次数较多的报告。统计和模型均为第一版时也识别旧目录 `v0.3.0-2020-onward/`。来源、版本、表结构、赛事名或场局数不符时跳过该报告，最后尝试已校验的网页快照，明确标注缺少的分析项。没有有效来源时停止查询。单届输出和自定义目录不参与自动选择。咨询不会启动构建。
 
 本手职业偏好实验默认关闭。可用 `BPMIND_CHOICE=1 uv run --locked --group analytics uvicorn bpmind.api:app --host 127.0.0.1 --port 8000` 启用。只读决策日前已完赛的参考系列赛，至少需要 3 场。模型可看到最多 8 名候选的相对偏好分数，完整合法池仍由模拟器提供。请关闭胜率预测单独测试自动推荐，含胜率估计的请求不会附加这项实验数据。比分、战队和选手特征不参与偏好计算。
 

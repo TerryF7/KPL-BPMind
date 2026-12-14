@@ -2,12 +2,13 @@
 
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from kpl_core.dataset import SHA256, VERSION, connect
 
-from . import ANALYTICS_VERSION
+from . import catalog
 from .decisions import exposures
 from .events import events
 from .facts import audit
@@ -197,8 +198,11 @@ def build(output: Path, league=None, draws=500):
         batch = Path(tmp) / "report"
         batch.mkdir()
         with closing(connect()) as source, closing(sqlite3.connect(batch / "events.sqlite3")) as db:
-            db.execute("CREATE TABLE source(version TEXT, sha256 TEXT, draws INTEGER, analytics_version INTEGER) STRICT")
-            db.execute("INSERT INTO source VALUES (?,?,?,?)", (VERSION, SHA256, draws, ANALYTICS_VERSION))
+            db.execute("""CREATE TABLE source(version TEXT, sha256 TEXT, draws INTEGER, analytics_version INTEGER,
+                          model_version INTEGER, scope TEXT, generated_at TEXT) STRICT""")
+            db.execute("INSERT INTO source VALUES (?,?,?,?,?,?,?)",
+                       (VERSION, SHA256, draws, catalog.ANALYTICS_VERSION, catalog.MODEL_VERSION,
+                        league or catalog.ALL_EVENTS, datetime.now(timezone.utc).isoformat()))
             for event in events(source, league):
                 for name, rows in tables(event, draws):
                     append_rows(db, event.id, name, rows)
