@@ -1,4 +1,4 @@
-"""自动准备并核验 KPL 精简版 SQLite，或仅校验指定的本地文件。"""
+"""自动准备并核验 KPL 数据集 SQLite，或仅校验指定的本地文件。"""
 
 import argparse
 import sys
@@ -25,7 +25,7 @@ def main():
             version = check(database)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    print(database.absolute() if args.print_path else f"KPL v{version} 精简版已校验 {database}")
+    print(database.absolute() if args.print_path else f"KPL v{version} 数据集已校验 {database}")
 
 
 if __name__ == "__main__":

@@ -36,11 +36,11 @@ class History:
     skipped: int
 
 
-def _draft_actions(db, game_id, lineup, previous_picks):
+def _draft_actions(db, game_key, lineup, previous_picks):
     rows = db.execute("""
         SELECT turn_number, order_min, order_max, camp, action, hero_id, hero_name
-        FROM bp_actions WHERE game_id=? ORDER BY turn_number, hero_id
-    """, (game_id,)).fetchall()
+        FROM bp_actions WHERE game_key=? ORDER BY turn_number, hero_id
+    """, (game_key,)).fetchall()
     if len(rows) != len(TURNS):
         return None
 
@@ -86,9 +86,9 @@ def _series(db, games, names):
         previous_picks = past[teams[0]], past[teams[1]]
         # 保留实际选过的形态供跨局禁用核对，选人和有效禁用统计按整名英雄计算。
         used = tuple(frozenset().union(*(blocked_by_pick(h) for h in side)) for side in previous_picks)
-        gid = game["game_id"]
+        key = game["game_key"]
         lineup = {(camp, hero): name for camp, hero, name in db.execute(
-            "SELECT camp, hero_id, hero_name FROM lineups WHERE game_id=?", (gid,)
+            "SELECT camp, hero_id, hero_name FROM lineups WHERE game_key=?", (key,)
         )}
         picks = [{hero for side, hero in lineup if side == camp} for camp in (1, 2)]
         if (len(lineup) != 10 or any(len(ids) != 5 or not all(ids) for ids in picks)
@@ -96,11 +96,12 @@ def _series(db, games, names):
                 or any(ids & previous for ids, previous in zip(picks, used))):
             break
         if game["bp_status"] == "count_complete" and game["order_status"] == "turn_ranges":
-            actions = _draft_actions(db, gid, lineup, previous_picks)
+            actions = _draft_actions(db, key, lineup, previous_picks)
             if actions:
                 heroes, game_names = actions
                 names.update(game_names)
-                yield Draft(gid, game["match_id"], date.fromisoformat(game["day"]), teams, used, heroes)
+                yield Draft(game["game_id"], game["match_id"], date.fromisoformat(game["day"]),
+                            teams, used, heroes)
         # 只缺 Ban 的局仍可凭已结束小局的完整阵容，按战队而非阵营维护后续局的全局 BP。
         for team, ids in zip(teams, picks):
             past[team] = past[team].union(ids)
@@ -112,12 +113,13 @@ def load_history(*, start: date, before: date, league_id: str | None = None,
     with closing(connect(database)) as db:
         games = db.execute("""
             WITH recent AS MATERIALIZED (
-                SELECT league_id, league_name, match_id, game_id, game_number, date(m.start_time) AS day,
+                SELECT league_id, league_name, COALESCE(m.match_id, m.match_key) AS match_id,
+                       game_key, COALESCE(game_id, game_key) AS game_id, game_number, date(m.start_time) AS day,
                        blue_team_id, red_team_id, order_status, bp_status
-                FROM games JOIN matches AS m USING (match_id) JOIN leagues USING (league_id)
+                FROM games JOIN matches AS m USING (match_key) JOIN leagues USING (league_id)
                 WHERE league_id IN ('20260001', '20260003', '20260004')
                   AND (:league IS NULL OR league_id=:league)
-                  AND (:matches IS NULL OR match_id IN (SELECT value FROM json_each(:matches)))
+                  AND (:matches IS NULL OR COALESCE(m.match_id, m.match_key) IN (SELECT value FROM json_each(:matches)))
                   AND date(m.start_time)>=:start AND date(m.start_time)<:before
             )
             SELECT * FROM recent

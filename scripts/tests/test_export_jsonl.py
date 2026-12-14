@@ -14,24 +14,25 @@ def test_export_matches_games_and_verified_turns(tmp_path):
     path = tmp_path / "corpus" / "games.jsonl"
     database = export_jsonl.resolve_database()
     counts = export_jsonl.export(None, path)
-    assert counts == Counter(result=11225, bp=11225)
+    assert counts == Counter(result=11269, bp=11269)
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
         games = db.execute("""
-            SELECT game_id, bp_status, order_status, g.source_url, m.source_url
-            FROM games AS g JOIN matches AS m USING (match_id)
-            ORDER BY m.start_time, match_id, game_number, game_id
+            SELECT game_key, game_id, bp_status, order_status, g.source_url, m.source_url
+            FROM games AS g JOIN matches AS m USING (match_key)
+            ORDER BY m.start_time, match_key, game_number, game_key
         """).fetchall()
         empty_bans = dict(db.execute("""
-            SELECT game_id, count(*) FROM bp_actions WHERE action='ban' AND hero_id IS NULL
-            GROUP BY game_id
+            SELECT game_key, count(*) FROM bp_actions WHERE action='ban' AND hero_id IS NULL
+            GROUP BY game_key
         """))
     assert sum(empty_bans.values()) == 58
     with path.open(encoding="utf-8") as stream:
-        for gid, status, order, battle, schedule in games:
+        for key, gid, status, order, battle, schedule in games:
             result = json.loads(next(stream))
-            assert result["doc_id"] == f"game:{gid}:result"
+            assert result["doc_id"] == f"game:{gid or key}:result"
             assert result["kind"] == "result" and result["sources"] == [battle, schedule]
-            assert result["metadata"]["game_id"] == gid
+            assert result["metadata"].get("game_id") == gid
+            assert result["metadata"]["game_key"] == key
             assert result["metadata"]["usage"] == "retrospective"
             assert result["metadata"]["bp_status"] == status
             assert result["metadata"]["order_status"] == order
@@ -41,13 +42,13 @@ def test_export_matches_games_and_verified_turns(tmp_path):
                 assert "妖刀" in result["text"] and "1dao" not in result["text"]
 
             bp = json.loads(next(stream))
-            assert bp["doc_id"] == f"game:{gid}:bp"
+            assert bp["doc_id"] == f"game:{gid or key}:bp"
             assert bp["kind"] == "bp" and bp["sources"] == [battle, schedule]
-            assert bp["metadata"]["game_id"] == gid
+            assert bp["metadata"].get("game_id") == gid
             assert None not in bp["metadata"]["hero_ids"]
             text = bp["text"]
             assert "最终阵容：" not in text
-            assert text.count("空 Ban") == empty_bans.get(gid, 0)
+            assert text.count("空 Ban") == empty_bans.get(key, 0)
             assert ("双方盲选" in text) == (status == "partial")
             if order == "turn_ranges":
                 assert text.count("内部先后未知") == 3
@@ -55,8 +56,7 @@ def test_export_matches_games_and_verified_turns(tmp_path):
             elif status != "partial":
                 assert "禁选顺序未知" in text
             if result["metadata"]["league_id"] == "20190002":
-                # 2019 世界冠军杯选拔赛已补齐 BP 名单，未知手序不能由接口行序推断。
-                assert order == ("blind_pick" if status == "partial" else "not_observed")
+                assert order == ("blind_pick" if status == "partial" else "turn_ranges")
             if gid == "488047105_27_1628339429":
                 # 补录的蓝方空 Ban 的 source_order 为 16，实际为第 3 手。
                 assert text.splitlines()[3] == "第3轮（第3手）：蓝方空 Ban。"

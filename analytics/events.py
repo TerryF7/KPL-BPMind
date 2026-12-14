@@ -51,7 +51,7 @@ class Game:
     match: str
     id: str
     start: str
-    end: str
+    end: str | None
     number: int
     teams: tuple[Side, Side]
     winner: int
@@ -69,7 +69,7 @@ class Game:
 
     @property
     def timed(self):
-        return self.end > self.start
+        return self.end is not None and self.end > self.start
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,13 +86,13 @@ class Event:
 
 
 def _turns(row, actions, lineup):
-    gid = row["game_id"]
+    gid = row["game_id"] or row["game_key"]
     picks = {(a["camp"], a["hero_id"], a["hero_name"]) for a in actions if a["action"] == "pick"}
     if picks != lineup or len(picks) != 10:
         raise ValueError(f"{gid} 的 BP 与出场表不符")
     if row["order_status"] == "blind_pick" and len(actions) == 10:
         return ()
-    # 两种历史手序来自 v0.2.1 逐手记录。18 手少第二阶段末两个 Ban。
+    # 两种历史手序来自 v0.3.0 逐手记录。18 手少第二阶段末两个 Ban。
     size = row["ban_count"]
     pattern = TURNS if size == 10 else TURNS[:14] + TURNS[16:]
     if (row["order_status"] != "turn_ranges" or row["bp_status"] != "count_complete"
@@ -130,12 +130,12 @@ _UNCERTAIN = {
 
 def _series(rows, year, actions, players, starts, groups):
     first = rows[0]
-    match, league = first["match_id"], first["league_id"]
+    match, league = first["match_id"] or first["match_key"], first["league_id"]
     ids = first["team1_id"], first["team2_id"]
     won = dict.fromkeys(ids, 0)
     spent = {team: set() for team in ids}
     for number, row in enumerate(rows, 1):
-        gid, stage = row["game_id"], row["stage_name"]
+        gid, stage = row["game_key"], row["stage_name"]
         camps = row["blue_team_id"], row["red_team_id"]
         if (number != row["game_number"] or set(camps) != set(ids) or len(set(ids)) != 2
                 or row["win_camp"] not in (1, 2) or row["status"] != 2):
@@ -164,7 +164,7 @@ def _series(rows, year, actions, players, starts, groups):
                 spent[team].update(blocked_by_pick(hero))
         winner = row["win_camp"] - 1
         won[camps[winner]] += 1
-        yield Game(league, stage, match, gid, row["start"], row["end"], number,
+        yield Game(league, stage, match, row["game_id"] or gid, row["start"], row["end"], number,
                    tuple(sides), winner, turns, known, row["ver"])
     if (tuple(won.values()) != (first["team1_score"], first["team2_score"])
             or first["winner_slot"] not in (1, 2) or len(set(won.values())) != 2
@@ -186,27 +186,27 @@ def events(db: Connection, league: str | None = None):
     for code, title, year, _ in rows:
         actions, players, heroes = defaultdict(list), defaultdict(list), {}
         for row in db.execute("""
-            SELECT turn_number, order_min, order_max, camp, action, hero_id, hero_name, game_id
-              FROM bp_actions JOIN games USING(game_id) JOIN matches USING(match_id)
-             WHERE league_id=? ORDER BY game_id, turn_number, hero_id
+            SELECT turn_number, order_min, order_max, camp, action, hero_id, hero_name, game_key
+              FROM bp_actions JOIN games USING(game_key) JOIN matches USING(match_key)
+             WHERE league_id=? ORDER BY game_key, turn_number, hero_id
         """, (code,)):
-            actions[row["game_id"]].append(row)
+            actions[row["game_key"]].append(row)
             hero, name = row["hero_id"], row["hero_name"]
             if hero and heroes.setdefault(hero, name) != name:
                 raise ValueError(f"{code} 英雄 ID 冲突 {hero}")
         for row in db.execute("""
-            SELECT u.* FROM lineups u JOIN games USING(game_id) JOIN matches USING(match_id)
-             WHERE league_id=? ORDER BY game_id, camp, player_name
+            SELECT u.* FROM lineups u JOIN games USING(game_key) JOIN matches USING(match_key)
+             WHERE league_id=? ORDER BY game_key, camp, player_name
         """, (code,)):
-            players[row["game_id"]].append(row)
+            players[row["game_key"]].append(row)
         games = []
         series = db.execute("""
             SELECT g.*, m.league_id, m.stage_name, m.bo, m.start_time AS start, m.end_time AS end,
                    m.team1_id, m.team2_id, m.team1_score, m.team2_score, m.winner_slot,
                    COALESCE(g.game_version, m.game_version, l.game_version) AS ver
-              FROM matches m JOIN leagues l USING(league_id) LEFT JOIN games g USING(match_id)
-             WHERE m.league_id=? ORDER BY m.start_time, m.match_id, g.game_number
+              FROM matches m JOIN leagues l USING(league_id) LEFT JOIN games g USING(match_key)
+             WHERE m.league_id=? ORDER BY m.start_time, m.match_key, g.game_number
         """, (code,))
-        for _, part in groupby(series, lambda r: r["match_id"]):
+        for _, part in groupby(series, lambda r: r["match_key"]):
             games.extend(_series(list(part), year, actions, players, starts, groups))
         yield Event(code, title, year, tuple(games), dict(sorted(heroes.items())))

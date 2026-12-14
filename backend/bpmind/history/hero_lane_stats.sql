@@ -1,9 +1,9 @@
 -- 未指定的筛选参数绑定为 NULL。只比较同局同阵营的其他英雄，保留盲选镜像。
 WITH appearances AS (
-    SELECT l.game_id, l.camp, l.hero_id,
+    SELECT l.game_key, l.camp, l.hero_id,
            NULLIF(NULLIF(trim(l.position_name), ''), '未知') AS lane
-    FROM lineups AS l JOIN games USING (game_id)
-    JOIN matches AS m USING (match_id) JOIN leagues AS e USING (league_id)
+    FROM lineups AS l JOIN games USING (game_key)
+    JOIN matches AS m USING (match_key) JOIN leagues AS e USING (league_id)
     WHERE (:hero_id IS NULL OR l.hero_id = :hero_id)
       AND (:hero_name IS NULL OR l.hero_name = :hero_name)
       AND (:league_id IS NULL OR m.league_id = :league_id)
@@ -15,7 +15,7 @@ WITH appearances AS (
     SELECT a.hero_id, a.lane AS position_name, count(*) AS appearances,
            sum(EXISTS (
                SELECT 1 FROM lineups AS other
-               WHERE other.game_id = a.game_id AND other.camp = a.camp
+               WHERE other.game_key = a.game_key AND other.camp = a.camp
                  AND other.hero_id <> a.hero_id AND trim(other.position_name) = a.lane
            )) AS repeated_lane_appearances
     FROM appearances AS a

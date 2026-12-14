@@ -22,11 +22,19 @@ def test_release_boundary(tournaments):
         assert a["slots18"] + a["slots20"] == a["regular"]
         assert a["blind"] + a["regular"] == a["games"]
         totals.update({k: v for k, v in a.items() if isinstance(v, int)})
-    assert (totals["series"], totals["games"], totals["regular"], totals["blind"]) == (2584, 10026, 9943, 83)
-    assert (totals["slots18"], totals["slots20"], totals["empty_bans"]) == (6400, 3543, 43)
-    assert (totals["pool_known"], totals["reused"], totals["invalid_time_series"]) == (9760, 45, 58)
+    assert (totals["series"], totals["games"], totals["regular"], totals["blind"]) == (2588, 10047, 9963, 84)
+    assert (totals["slots18"], totals["slots20"], totals["empty_bans"]) == (6420, 3543, 43)
+    assert (totals["pool_known"], totals["reused"], totals["invalid_time_series"]) == (9780, 45, 62)
     assert (totals["version_known"], totals["grouped"]) == (0, 741)
-    assert (totals["kpl_vs_kpl"], totals["kpl_vs_other"], totals["other_vs_other"]) == (9418, 460, 148)
+    assert (totals["kpl_vs_kpl"], totals["kpl_vs_other"], totals["other_vs_other"]) == (9439, 460, 148)
+
+
+def test_report_only_games_are_distinct_and_untimed(tournaments):
+    games = [g for g in tournaments["202100201"].games if g.id.startswith("report:")]
+    assert len(games) == len({g.id for g in games}) == 21
+    assert len({g.match for g in games}) == 4
+    assert all(g.end is None and not g.timed for g in games)
+    assert sum(g.blind for g in games) == 1
 
 
 def test_early_year_cannot_enter():

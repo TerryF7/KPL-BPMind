@@ -28,7 +28,7 @@ def test_read_only_check(database, monkeypatch, capsys):
     before = database.stat()
     monkeypatch.setattr("sys.argv", ["check_kpl.py", "--database", str(database)])
     check_kpl.main()
-    assert "v0.2.1" in capsys.readouterr().out
+    assert "v0.3.0" in capsys.readouterr().out
     monkeypatch.setenv("KPL_DATASET_PATH", "~missing_kpl_user/kpl-data.sqlite3")
     assert dataset.resolve_database() == database
     after = database.stat()
@@ -59,7 +59,7 @@ def test_symlink_is_rejected(database):
 def test_fresh_checkout_creates_cache_only_when_downloading(database, monkeypatch):
     empty = database.parent / ".cache" / "kpl-dataset"
     monkeypatch.setattr(dataset, "RELEASE", empty)
-    assert dataset.check(database) == "0.2.1"
+    assert dataset.check(database) == "0.3.0"
     assert not empty.exists()
     monkeypatch.setattr(dataset, "urlopen", lambda *a, **kw: io.BytesIO(DATA))
     assert dataset.resolve_database() == empty / dataset.ASSET
@@ -83,7 +83,7 @@ def test_download_precedes_manual_fallback_and_repairs_stale_cache(database, mon
 
     def fetch(url, timeout):
         assert timeout > 0
-        assert url == "https://github.com/TerryF7/KPL-Dataset/releases/download/v0.2.1/kpl-data.sqlite3"
+        assert url == "https://github.com/TerryF7/KPL-Dataset/releases/download/v0.3.0/kpl-data.sqlite3"
         calls.append(url)
         return io.BytesIO(DATA)
 

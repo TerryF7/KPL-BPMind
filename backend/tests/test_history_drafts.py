@@ -16,11 +16,12 @@ def archive(tmp_path):
     with closing(sqlite3.connect(path)) as db:
         db.executescript("""
             CREATE TABLE leagues (league_id PRIMARY KEY, league_name);
-            CREATE TABLE matches (match_id PRIMARY KEY, league_id, start_time);
-            CREATE TABLE games (game_id, match_id, game_number, blue_team_id, red_team_id, order_status, bp_status);
-            CREATE TABLE bp_actions (game_id, source_order, camp, action, hero_id, hero_name,
+            CREATE TABLE matches (match_id PRIMARY KEY, match_key AS ('api:' || match_id), league_id, start_time);
+            CREATE TABLE games (game_id, match_id, game_number, blue_team_id, red_team_id, order_status, bp_status,
+                                game_key AS ('api:' || game_id), match_key AS ('api:' || match_id));
+            CREATE TABLE bp_actions (game_id, game_key AS ('api:' || game_id), source_order, camp, action, hero_id, hero_name,
                                      turn_number, order_min, order_max);
-            CREATE TABLE lineups (game_id, camp, hero_id, hero_name);
+            CREATE TABLE lineups (game_id, game_key AS ('api:' || game_id), camp, hero_id, hero_name);
         """)
 
         def read(*, before=date(2026, 10, 3), **kwargs):

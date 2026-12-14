@@ -92,11 +92,13 @@ function historyDatabase() {
   const db = new DatabaseSync(":memory:");
   db.exec(`
     CREATE TABLE leagues (league_id, league_name);
-    CREATE TABLE matches (match_id, league_id, stage_name, start_time, bo, team1_score, team2_score);
-    CREATE TABLE games (game_id, match_id, game_number, blue_team_id, blue_team_name, red_team_id,
+    CREATE TABLE matches (match_key, match_id AS (CASE WHEN match_key NOT LIKE 'report:%' THEN match_key END),
+      league_id, stage_name, start_time, bo, team1_score, team2_score);
+    CREATE TABLE games (game_key, game_id AS (CASE WHEN game_key NOT LIKE 'report:%' THEN game_key END),
+      match_key, game_number, blue_team_id, blue_team_name, red_team_id,
       red_team_name, win_camp, duration_ms, bp_status, order_status, pick_count, ban_count);
-    CREATE TABLE lineups (game_id, camp, hero_id, hero_name, player_name, position_name);
-    CREATE TABLE bp_actions (game_id, camp, hero_id, hero_name, action, order_min);
+    CREATE TABLE lineups (game_key, camp, hero_id, hero_name, player_name, position_name);
+    CREATE TABLE bp_actions (game_key, camp, hero_id, hero_name, action, order_min);
     INSERT INTO leagues VALUES ('10','样例KPL夏季赛'), ('11','样例KPL年度总决赛');
   `);
   return db;
@@ -134,6 +136,27 @@ test("static export isolates teams, disambiguates namesakes and uses the regular
     assert.deepEqual(rows[1].games[0].blue.picks, [["102", "甲", "打野"], ["101", null, "中路"]]);
     assert.equal(rows[1].games[0].bansOrdered, true);
     assert.deepEqual(rows[1].games[0].blue.bans, ["202", null, "201"]);
+  } finally {
+    db.close();
+  }
+});
+
+test("report keys preserve each game, lineup and ban without API ids", () => {
+  const db = historyDatabase();
+  try {
+    db.exec(`
+      INSERT INTO matches VALUES ('report:1','10',NULL,'2021-04-01',3,2,0);
+      INSERT INTO games VALUES
+        ('report:1:1','report:1',1,'1','甲','2','乙',1,NULL,'count_complete','turn_ranges',10,8),
+        ('report:1:2','report:1',2,'1','甲','2','乙',1,NULL,'count_complete','turn_ranges',10,8);
+      INSERT INTO lineups VALUES ('report:1:1',1,'101','示例英雄','甲','中路');
+      INSERT INTO bp_actions VALUES ('report:1:2',2,'101','示例英雄','ban',2);
+    `);
+    const [match]: HistoryMatch[] = JSON.parse(readTeamFiles(db).get("1")!);
+    assert.equal(match.id, "report:1");
+    assert.deepEqual(match.games.map(g => g.id), ["report:1:1", "report:1:2"]);
+    assert.deepEqual(match.games[0].blue.picks, [["101", "甲", "中路"]]);
+    assert.deepEqual(match.games[1].red.bans, ["101"]);
   } finally {
     db.close();
   }

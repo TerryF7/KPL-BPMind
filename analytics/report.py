@@ -176,7 +176,7 @@ def summary(db, draws):
         "- 赛后同届统计不可当作当时已知的推荐依据。", "",
     ]
     if any(e["league"] == "202100201" for e in records):
-        lines += ["2021 KPL 春季赛有 4 场共 21 局缺少真实 ID，发布库未收录。", ""]
+        lines += ["2021 KPL 春季赛补录 4 场共 21 局，以战报键关联。无完赛时间，纳入复盘，排除在时间外验证之外。", ""]
     for e in records:
         lines.extend(_card(db, e["league"]))
     return "\n".join(lines)

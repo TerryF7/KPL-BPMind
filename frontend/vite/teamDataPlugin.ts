@@ -26,12 +26,13 @@ export function readTeamFiles(db: DatabaseSync) {
   const heroes: Record<string, string> = {};
   // match_data_issues describes the original feed. Check the reviewed scores and official game numbers.
   const rows = db.prepare(`
-    SELECT g.game_id, match_id, league_id, l.league_name, m.stage_name, m.start_time, m.bo, g.game_number,
+    SELECT g.game_key, coalesce(g.game_id, g.game_key) AS game_id,
+           coalesce(m.match_id, m.match_key) AS match_id, league_id, l.league_name, m.stage_name, m.start_time, m.bo, g.game_number,
            g.blue_team_id, g.blue_team_name, g.red_team_id, g.red_team_name, g.win_camp, g.duration_ms,
            g.bp_status, g.order_status, g.pick_count, g.ban_count,
-           count(*) OVER (PARTITION BY match_id) IS NOT (m.team1_score + m.team2_score) AS incomplete
-    FROM games g JOIN matches m USING (match_id) JOIN leagues l USING (league_id)
-    ORDER BY m.start_time DESC, match_id DESC, g.game_number IS NULL, g.game_number, g.game_id
+           count(*) OVER (PARTITION BY m.match_key) IS NOT (m.team1_score + m.team2_score) AS incomplete
+    FROM games g JOIN matches m USING (match_key) JOIN leagues l USING (league_id)
+    ORDER BY m.start_time DESC, m.match_key DESC, g.game_number IS NULL, g.game_number, g.game_key
   `);
   for (const row of rows.iterate()) {
     if (!leagues.has(row.league_id)) leagues.set(row.league_id, row.league_name);
@@ -44,7 +45,6 @@ export function readTeamFiles(db: DatabaseSync) {
         bo: row.bo, flagged: Boolean(row.incomplete), games: [] };
       matches.set(row.match_id, match);
     }
-    // Some 2019 deciders have no observed order, but contain all ten blind picks and no bans.
     const blind = row.order_status === "blind_pick"
       || (row.bp_status === "partial" && row.pick_count === 10 && row.ban_count === 0);
     const game: HistoryGame = {
@@ -54,7 +54,7 @@ export function readTeamFiles(db: DatabaseSync) {
       bansOrdered: row.order_status === "turn_ranges",
       blue: lineup(row.blue_team_id), red: lineup(row.red_team_id),
     };
-    games.set(game.id, game);
+    games.set(row.game_key, game);
     match.games.push(game);
   }
 
@@ -62,14 +62,14 @@ export function readTeamFiles(db: DatabaseSync) {
     const game = games.get(id)!;
     return camp === 1 ? game.blue : game.red;
   }
-  for (const row of db.prepare("SELECT game_id, camp, hero_id, hero_name, player_name, position_name FROM lineups").iterate()) {
+  for (const row of db.prepare("SELECT game_key, camp, hero_id, hero_name, player_name, position_name FROM lineups").iterate()) {
     heroes[row.hero_id] = row.hero_name;
-    side(row.game_id, row.camp).picks.push([row.hero_id, row.player_name, row.position_name]);
+    side(row.game_key, row.camp).picks.push([row.hero_id, row.player_name, row.position_name]);
   }
   // Ban ranges are singletons. Use hero IDs for stable display when no order is available.
-  for (const row of db.prepare("SELECT game_id, camp, hero_id, hero_name FROM bp_actions WHERE action = 'ban' ORDER BY game_id, order_min, hero_id").iterate()) {
+  for (const row of db.prepare("SELECT game_key, camp, hero_id, hero_name FROM bp_actions WHERE action = 'ban' ORDER BY game_key, order_min, hero_id").iterate()) {
     if (row.hero_id) heroes[row.hero_id] = row.hero_name;
-    side(row.game_id, row.camp).bans.push(row.hero_id);
+    side(row.game_key, row.camp).bans.push(row.hero_id);
   }
   for (const game of games.values()) {
     for (const team of [game.blue, game.red]) {

@@ -35,7 +35,7 @@ def audit(event: Event):
     sides = [s for g in games for s in g.teams]
     counts = [sum(s.kpl for s in g.teams) for g in games]
     return dict(
-        name=event.name, year=event.year, start=games[0].day, end=max(g.end[:10] for g in games),
+        name=event.name, year=event.year, start=games[0].day, end=max((g.end or g.start)[:10] for g in games),
         series=len({g.match for g in games}), games=len(games), regular=len(event.drafts),
         blind=sum(g.blind for g in games), slots18=sum(len(g.turns) == 15 for g in games),
         slots20=sum(len(g.turns) == 17 for g in games),

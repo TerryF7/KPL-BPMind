@@ -20,7 +20,7 @@ OUTPUT = ROOT / "data/exports/kpl-bpmind.jsonl"
 SIDES = {1: "蓝方", 2: "红方"}
 ACTIONS = {"ban": "禁", "pick": "选"}
 METADATA_FIELDS = (
-    "game_id", "match_id", "league_id", "league_name", "stage", "series_start",
+    "game_key", "match_key", "game_id", "match_id", "league_id", "league_name", "stage", "series_start",
     "game_number", "blue_team_id", "red_team_id", "blue_team", "red_team",
     "bp_status", "order_status", "is_peak_showdown",
 )
@@ -28,7 +28,7 @@ METADATA_FIELDS = (
 
 def result_document(db, game, header, base, sources, has_bp):
     lineup = db.execute(
-        "SELECT * FROM lineups WHERE game_id=? ORDER BY camp, hero_id", (game["game_id"],)
+        "SELECT * FROM lineups WHERE game_key=? ORDER BY camp, hero_id", (game["game_key"],)
     ).fetchall()
     lines = [header]
     if game["is_peak_showdown"] == 1:
@@ -50,18 +50,18 @@ def result_document(db, game, header, base, sources, has_bp):
 
     metadata = {**base, "hero_ids": sorted({row["hero_id"] for row in lineup})}
     return {
-        "doc_id": f"game:{game['game_id']}:result", "kind": "result", "text": "\n".join(lines),
+        "doc_id": f"game:{game['game_id'] or game['game_key']}:result", "kind": "result", "text": "\n".join(lines),
         "metadata": metadata, "sources": sources,
     }
 
 
 def bp_document(db, game, header, base, sources):
     """仅按已核验的轮次和手次范围排列，双选和未还原顺序的记录按名称列举。"""
-    gid = game["game_id"]
+    gid = game["game_id"] or game["game_key"]
     actions = db.execute("""
         SELECT camp, action, hero_id, hero_name, turn_number, order_min, order_max
-        FROM bp_actions WHERE game_id=?
-    """, (gid,)).fetchall()
+        FROM bp_actions WHERE game_key=?
+    """, (game["game_key"],)).fetchall()
     if not actions:
         return None
     windows = {}
@@ -93,16 +93,15 @@ def bp_document(db, game, header, base, sources):
 def documents(db):
     """按开赛时间和局号排列。同局先给赛果，有禁选动作时再给 BP。"""
     for game in db.execute("""
-        SELECT g.game_id, g.match_id, m.league_id, l.league_name, m.stage_name AS stage,
+        SELECT g.game_key, g.match_key, g.game_id, m.match_id, m.league_id, l.league_name, m.stage_name AS stage,
                m.start_time AS series_start, julianday(m.start_time) AS started,
                g.game_number, g.blue_team_id, g.red_team_id,
                g.blue_team_name AS blue_team, g.red_team_name AS red_team,
                g.win_camp, g.duration_ms, g.bp_status, g.order_status,
-               -- 当前精简版的 partial 全是盲选，含 2019 年顺序标为 not_observed 的 6 局。
-               g.bp_status='partial' AND g.ban_count=0 AND g.pick_count=10 AS is_peak_showdown,
+               g.order_status='blind_pick' AS is_peak_showdown,
                g.source_url AS game_url, m.source_url AS schedule_url
-        FROM games AS g JOIN matches AS m USING (match_id) JOIN leagues AS l USING (league_id)
-        ORDER BY started IS NULL, started, match_id, game_number IS NULL, game_number, game_id
+        FROM games AS g JOIN matches AS m USING (match_key) JOIN leagues AS l USING (league_id)
+        ORDER BY started IS NULL, started, match_key, game_number IS NULL, game_number, game_key
     """):
         header = " ".join(part for part in (
             (game["series_start"] or "")[:10], game["league_name"], game["stage"],

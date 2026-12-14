@@ -1,4 +1,4 @@
-"""前端、历史查询、评估和赛后导出共用的 KPL 精简版。只依赖 Python 标准库。"""
+"""前端、历史查询、评估和赛后导出共用的 KPL 数据集。只依赖 Python 标准库。"""
 
 import hashlib
 import logging
@@ -13,9 +13,9 @@ from urllib.request import urlopen
 
 RELEASE = Path(__file__).resolve().parents[2] / ".cache/kpl-dataset"
 ASSET = "kpl-data.sqlite3"
-VERSION = "0.2.1"
-SIZE = 45_760_512
-SHA256 = "daf07e4651b7eb709b52c24913b4bee0ded90fcee877dc1f365fa705e4d8efc2"
+VERSION = "0.3.0"
+SIZE = 74_670_080
+SHA256 = "7b985dc80bd130a27c243984f97003bdbd7e364a52b3b293cd4a808a44310173"
 GITHUB = "https://github.com/TerryF7/KPL-Dataset/releases/download"
 _lock = Lock()
 
@@ -31,9 +31,9 @@ def digest(path):
 def check(database):
     """只读核验，显式提供的文件永不改写。"""
     if database.is_symlink() or not database.is_file():
-        raise ValueError(f"请提供 KPL v{VERSION} 精简版 SQLite 普通文件 {database}")
+        raise ValueError(f"请提供 KPL v{VERSION} 数据集 SQLite 普通文件 {database}")
     if database.stat().st_size != SIZE or digest(database) != SHA256:
-        raise ValueError(f"{database} 的大小或 SHA-256 与 KPL v{VERSION} 精简版不符")
+        raise ValueError(f"{database} 的大小或 SHA-256 与 KPL v{VERSION} 数据集不符")
     return VERSION
 
 
@@ -49,7 +49,7 @@ def _download(cache):
             while chunk := response.read(min(1024 * 1024, remaining + 1)):
                 remaining -= len(chunk)
                 if remaining < 0:
-                    raise ValueError("下载文件超过精简版的预期大小")
+                    raise ValueError("下载文件超过数据集的预期大小")
                 stream.write(chunk)
         check(staged)
         staged.replace(cache)
@@ -75,7 +75,7 @@ def _prepare(cache, local, _stamps):
         _download(cache)
         return cache
     except (OSError, HTTPException, ValueError) as error:
-        problem = f"无法获取 GitHub 上的 KPL v{VERSION} 精简版（{error}）"
+        problem = f"无法获取 GitHub 上的 KPL v{VERSION} 数据集（{error}）"
     if local is None:
         raise OSError(f"{problem}。请检查网络，或用 KPL_DATASET_PATH 指定本地 {ASSET}。")
     try:
@@ -87,7 +87,7 @@ def _prepare(cache, local, _stamps):
 
 
 def resolve_database():
-    """先复用已校验的 GitHub 缓存。下载失败时才使用用户提供的同版精简库。"""
+    """先复用已校验的 GitHub 缓存。下载失败时才使用用户提供的同版数据库。"""
     cache = RELEASE / ASSET
     path = os.environ.get("KPL_DATASET_PATH")
     local = Path(os.path.expanduser(path)).absolute() if path else None

@@ -54,13 +54,37 @@ def test_previous_yuanliu_pick_does_not_invalidate_a_ban_of_another_form():
     assert second.teams == third.teams[::-1] and {"581", "585"} <= third.used[0]
 
 
-def test_lanes_exclude_unknown_from_share_but_count_duplicate_labels():
-    rows = query_hero_lanes(hero_name="盾山", league_id="20190002")
+def test_unverified_lanes_and_report_only_appearances():
+    row, = query_hero_lanes(hero_name="盾山", league_id="20190002")
+    assert row["position_name"] is None and row["share_of_known"] is None
+    assert row["total_appearances"] == row["missing_appearances"] == 9
+    rows = query_hero_lanes(league_id="202100201")
+    assert sum(row["appearances"] for row in rows) == 5410
+
+
+def test_lanes_exclude_unknown_from_share_but_count_duplicate_labels(tmp_path):
+    database = tmp_path / "lanes.sqlite3"
+    db = sqlite3.connect(database)
+    try:
+        db.executescript("""
+            CREATE TABLE leagues (league_id, league_name);
+            CREATE TABLE matches (match_key, league_id, start_time);
+            CREATE TABLE games (game_key, match_key);
+            CREATE TABLE lineups (game_key, camp, hero_id, hero_name, position_name);
+            INSERT INTO leagues VALUES ('1','合成赛事');
+            INSERT INTO matches VALUES ('m','1','2021-01-01');
+            INSERT INTO games VALUES ('a','m'),('b','m'),('c','m'),('d','m');
+            INSERT INTO lineups VALUES ('a',1,'1','甲','游走'),('b',1,'1','甲','对抗路'),
+                ('b',1,'2','乙','对抗路'),('c',1,'1','甲','未知'),('d',1,'1','甲',NULL);
+        """)
+    finally:
+        db.close()
+    rows = query_hero_lanes(hero_name="甲", database=database)
     lanes = {row["position_name"]: row for row in rows}
     roam = lanes["游走"]
-    assert (roam["total_appearances"], roam["known_appearances"]) == (9, 7)
+    assert (roam["total_appearances"], roam["known_appearances"]) == (4, 2)
     assert lanes["对抗路"]["repeated_lane_appearances"] == 1
-    assert roam["share_of_known"] == pytest.approx(6 / 7)
+    assert roam["share_of_known"] == pytest.approx(1 / 2)
     assert lanes[None]["appearances"] == 2 and lanes[None]["share_of_known"] is None
 
 
