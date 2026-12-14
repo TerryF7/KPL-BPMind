@@ -1,11 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="12" fill="#7950b1"/>
-  <path d="M11 34V14l13 12 13-12v20" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="87 57 502 502">
+  <defs>
+    <radialGradient id="tile" cx="46%" cy="40%" r="78%">
+      <stop stop-color="#edeaff"/>
+      <stop offset="1" stop-color="#e4defc"/>
+    </radialGradient>
+    <linearGradient id="violet" gradientUnits="userSpaceOnUse" x1="258" y1="200" x2="443" y2="134">
+      <stop stop-color="#35139b"/>
+      <stop offset=".52" stop-color="#963df2"/>
+      <stop offset=".82" stop-color="#7826be"/>
+      <stop offset="1" stop-color="#521078"/>
+    </linearGradient>
+    <linearGradient id="coral" gradientUnits="userSpaceOnUse" x1="495" y1="191" x2="426" y2="405">
+      <stop stop-color="#ff787a"/>
+      <stop offset=".44" stop-color="#ff526d"/>
+      <stop offset=".85" stop-color="#f22e7d"/>
+      <stop offset="1" stop-color="#c90d6c"/>
+    </linearGradient>
+    <linearGradient id="rose" gradientUnits="userSpaceOnUse" x1="263" y1="417" x2="486" y2="463">
+      <stop stop-color="#2f37c0"/>
+      <stop offset=".22" stop-color="#7866ff"/>
+      <stop offset=".46" stop-color="#bd70f4"/>
+      <stop offset=".78" stop-color="#ed3698"/>
+      <stop offset="1" stop-color="#ff3673"/>
+    </linearGradient>
+    <linearGradient id="cobalt" gradientUnits="userSpaceOnUse" x1="210" y1="302" x2="259" y2="481">
+      <stop stop-color="#0033c6"/>
+      <stop offset=".35" stop-color="#0876ff"/>
+      <stop offset="1" stop-color="#0040f6"/>
+    </linearGradient>
+    <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="245" cy="253" r="145">
+      <stop stop-color="#65beff"/>
+      <stop offset=".5" stop-color="#3790ff"/>
+      <stop offset="1" stop-color="#0b50fc"/>
+    </radialGradient>
+    <radialGradient id="shade" gradientUnits="userSpaceOnUse" cx="340" cy="157" r="119">
+      <stop stop-color="#170042" stop-opacity=".64"/>
+      <stop offset="1" stop-color="#170042" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="redShade" href="#shade" cx="502" cy="327" r="112"/>
+    <path id="bottom" d="M516 344C496 365 531 442 467 484C435 505 383 501 335 479
+      C299 461 269 428 261 399C320 383 357 413 404 409C430 409 486 373 516 344Z"/>
+    <path id="left" d="M171 369C163 346 119 309 132 255C145 206 185 186 238 175
+      C277 166 317 166 348 185C306 239 269 240 226 266C192 284 177 315 171 369Z"/>
+  </defs>
+
+  <rect x="87" y="57" width="502" height="502" rx="118" fill="url(#tile)"/>
+  <path fill="url(#violet)" d="M237 176C262 163 282 97 342 97C381 97 411 133 430 161
+    C444 181 468 244 461 268C414 253 384 205 348 186C317 167 277 167 237 176Z"/>
+  <path fill="url(#coral)" d="M429 160C449 182 509 181 538 231C561 271 549 311 516 345
+    C486 374 430 411 404 410C401 354 454 309 461 267C467 243 443 181 429 160Z"/>
+  <use href="#bottom" fill="url(#rose)"/>
+  <use href="#bottom" fill="url(#redShade)"/>
+  <path fill="url(#cobalt)" d="M336 479C300 485 254 514 205 477C177 455 166 417 171 368
+    C176 314 192 283 226 265C258 325 250 358 262 399C270 428 300 461 336 479Z"/>
+  <use href="#left" fill="url(#sky)"/>
+  <use href="#left" fill="url(#shade)"/>
   <g fill="#fff">
-    <circle cx="11" cy="34" r="4.5"/>
-    <circle cx="11" cy="14" r="4.5"/>
-    <rect x="19" y="21" width="10" height="10" rx="2" transform="rotate(45 24 26)"/>
-    <circle cx="37" cy="14" r="4.5"/>
-    <circle cx="37" cy="34" r="4.5"/>
+    <circle cx="343" cy="138" r="23"/>
+    <circle cx="508" cy="257" r="23"/>
+    <circle cx="440" cy="438" r="23"/>
+    <circle cx="236" cy="438" r="23"/>
+    <circle cx="176" cy="257" r="23"/>
   </g>
 </svg>
