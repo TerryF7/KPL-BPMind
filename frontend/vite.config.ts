@@ -32,6 +32,8 @@ function simulatorAssets(): Plugin {
 const python = process.platform === "win32" ? "python" : "python3";
 
 function tournamentData(): Plugin {
+  const cwd = asset("../");
+  const args = ["-X", "utf8", "-m", "analytics.web"];
   return {
     name: "kpl-tournament-data",
     configureServer(server) {
@@ -41,8 +43,8 @@ function tournamentData(): Plugin {
           res.writeHead(404).end();
           return;
         }
-        const child = execFile(python, ["-X", "utf8", asset("../scripts/analytics_web.py"), key],
-          { encoding: "utf8", maxBuffer: 2 ** 21 }, (error, json) => {
+        const child = execFile(python, [...args, key],
+          { cwd, encoding: "utf8", maxBuffer: 2 ** 21 }, (error, json) => {
             if (res.destroyed) return;
             if (error) server.config.logger.error(error.message);
             res.writeHead(error ? 500 : json.trim() === "null" ? 404 : 200, {
@@ -53,8 +55,8 @@ function tournamentData(): Plugin {
       });
     },
     generateBundle() {
-      const json = execFileSync(python, ["-X", "utf8", asset("../scripts/analytics_web.py"), "all"], {
-        encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"],
+      const json = execFileSync(python, [...args, "all"], {
+        cwd, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"],
       });
       for (const [key, data] of Object.entries(JSON.parse(json))) {
         this.emitFile({ type: "asset", fileName: `analytics-data/${key}.json`, source: JSON.stringify(data) });

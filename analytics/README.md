@@ -18,11 +18,11 @@ uv run --locked --group analytics pytest -q analytics/tests
 
 ## 网页数据
 
-工作台的「赛事分析」和静态站点共用 [网页导出脚本](../scripts/analytics_web.py)。脚本优先读取当前版本的全量报告 `data/analytics/v0.3.0-2020-onward/events.sqlite3`。缺少全量报告时，通过 uv 以 `--draws 0` 生成并复用 `data/analytics/web-v0.3.0/events.sqlite3`。网页不使用重抽区间，快速报告和离线全量报告分开存放。脚本核对 `source` 中记录的发布版本和 SHA-256，再从对应发布库统计含巅峰对决的蓝方胜局。按届核对场数和局数，快照缺届或来源不匹配时构建失败。运行单届分析不会更新网页快照。
+工作台的「赛事分析」和静态站点共用 [网页导出模块](web.py)。模块优先读取当前版本的全量报告 `data/analytics/v0.3.0-2020-onward/events.sqlite3`。缺少全量报告时，通过 uv 以 `--draws 0` 生成并复用 `data/analytics/web-v0.3.0/events.sqlite3`。网页不使用重抽区间，快速报告和离线全量报告分开存放。模块核对 `source` 中记录的发布版本和 SHA-256，再从对应发布库统计含巅峰对决的蓝方胜局。按届核对场数和局数，快照缺届或来源不匹配时构建失败。运行单届分析不会更新网页快照。
 
-- `python3 scripts/analytics_web.py index` 输出赛事目录和概览，对应 `analytics-data/index.json`。
-- `python3 scripts/analytics_web.py 20260004` 输出单届榜单与详情，对应 `analytics-data/20260004.json`。搭配和对位各按两名英雄、局数、首名英雄胜局存一次，查看第二名英雄的对位时反转胜负。
-- `npm --prefix frontend run build` 调用脚本的 `all` 模式，按届写入 `frontend/dist/analytics-data/`。浏览器按需加载，免去整库下载和浏览器端 SQL 依赖。网页只保留展示所需的汇总字段，逐轮条件选择和模型区间仍查离线库。
+- `python3 -m analytics.web index` 输出赛事目录和概览，对应 `analytics-data/index.json`。
+- `python3 -m analytics.web 20260004` 输出单届榜单与详情，对应 `analytics-data/20260004.json`。搭配和对位各按两名英雄、局数、首名英雄胜局存一次，查看第二名英雄的对位时反转胜负。
+- `npm --prefix frontend run build` 调用 `python3 -m analytics.web all`，按届写入 `frontend/dist/analytics-data/`。浏览器按需加载，免去整库下载和浏览器端 SQL 依赖。网页只保留展示所需的汇总字段，逐轮条件选择和模型区间仍查离线库。
 - `npm --prefix frontend run check:pages` 核对文件清单、各届队伍和选手数量、普通局与巅峰对决出场总数、同边组合数及对边遭遇数。SQLite、JSONL 和本地助手不进入静态产物。
 
 ## 数据边界

@@ -6,7 +6,7 @@ from contextlib import closing
 import pytest
 
 from bpmind.dataset import VERSION
-from scripts.analytics_web import read, web_snapshot
+from analytics.web import read, web_snapshot
 
 
 def test_web_matches_static_export_and_separates_pick_populations():
