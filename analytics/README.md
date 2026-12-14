@@ -25,6 +25,12 @@ uv run --locked --group analytics pytest -q analytics/tests
 - `npm --prefix frontend run build` 调用 `python3 -m analytics.web all`，按届写入 `frontend/dist/analytics-data/`。浏览器按需加载，免去整库下载和浏览器端 SQL 依赖。网页只保留展示所需的汇总字段，逐轮条件选择和模型区间仍查离线库。
 - `npm --prefix frontend run check:pages` 核对文件清单、各届队伍和选手数量、普通局与巅峰对决出场总数、同边组合数及对边遭遇数。SQLite、JSONL 和本地助手不进入静态产物。
 
+### 选手头像
+
+赛事分析与战队历史共用[头像清单](../frontend/src/teams/playerProfiles.json)。头像地址取自腾讯公开小局记录的 `battle_player_list[].player_icon`，按小局所属赛事、战队 ID 和统一选手名核对。每条清单的 `teams` 列出该照片适用的战队 ID 和赛事 ID。新增赛事时需核对该届名单再补录，不能只按同名沿用旧照片。
+
+网页按需从腾讯图片服务加载头像。照片可能随资料更新，队服不一定对应参赛当季。缺图、来源冲突或加载失败时显示选手名首字。静态构建无需访问头像服务。
+
 ## 数据边界
 
 - 以 `leagues.year >= 2020` 和原始 `league_id` 为单位。跨年的 2020 冬冠仍归 2020 赛季。选拔赛与正赛若分属不同 ID 则分开。当前 28 届共 2,588 场、10,047 局。按发布库的 `match_key` 和 `game_key` 关联数据。已有原始 ID 的比赛沿用原 ID 展示，2021 春季赛补录的 4 场 21 局用战报键标识。

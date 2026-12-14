@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChartNoAxesColumn, Search, Shield, UsersRound, X } from "lucide-react";
 import { filterPool } from "../heroes/heroPoolModel";
 import { Portrait } from "../heroes/Portrait";
+import { PlayerPortrait } from "../teams/PlayerPortrait";
 import { TeamLogo } from "../teams/TeamPicker";
 import { matchesClub, percent } from "../teams/teamHistoryModel";
 import { Pagination } from "../ui/Pagination";
@@ -66,11 +67,15 @@ function entries({ catalog, clubs, event, report }: Props, mode: number, query: 
       ["五人组", t.rosters + " 组"], ["场内换人", t.changes_in_series + " 次"]],
     groups: ["出场选手"],
     detail: () => report.players.filter(p => p.team === t.team)
-      .map(p => ({ ...p, id: p.player, label: <>{p.player}<small>{p.main_lane}</small></> })),
+      .map(p => ({ ...p, id: p.player, label: <>
+        <PlayerPortrait league={event.league} team={p.team} name={p.player}/>
+        {p.player}<small>{p.main_lane}</small>
+      </> })),
   }));
   const max = Math.max(...report.players.map(p => p.games));
   return report.players.map(p => ({
-    id: p.team + "/" + p.player, name: p.player, subtitle: teams.get(p.team), icon: <TeamLogo club={club(p.team)}/>,
+    id: p.team + "/" + p.player, name: p.player, subtitle: teams.get(p.team),
+    icon: <PlayerPortrait league={event.league} team={p.team} name={p.player}/>,
     match: matchTeam(p.team) || p.player.toLowerCase().includes(term) || p.main_lane.includes(term),
     values: [p.games, p.wins, p.wins / p.games, p.pool_size, p.effective_pool],
     cells: [bar(p.games, max, String(p.games)), p.wins, percent(p.wins, p.games), p.pool_size, p.effective_pool?.toFixed(1) ?? "—"],

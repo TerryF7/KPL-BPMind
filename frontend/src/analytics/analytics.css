@@ -3,7 +3,7 @@
   font-variant-numeric: tabular-nums;
 }
 .event-top, .event-choice, .event-date, .event-groups, .event-identity, .event-ranks footer,
-.event-switch, .event-switch button, .event-details th span, .event-scroll button, .event-bar {
+.event-switch, .event-switch button, .event-details th > span, .event-scroll button, .event-bar {
   display: flex; align-items: center; gap: 8px;
 }
 .event-summary { padding: 14px var(--panel-inset) 18px; }
@@ -94,6 +94,7 @@
 
 .event-identity { padding: 18px var(--panel-inset) 14px; gap: 12px; }
 .event-identity :is(.portrait, .club-logo) { width: 54px; height: 54px; border-radius: var(--radius-md); }
+.event-identity .player-portrait { width: 54px; height: 54px; font-size: 20px; }
 .event-identity h2 { font-size: 22px; }
 .event-identity button { margin-inline-start: auto; }
 .event-facts {
@@ -108,7 +109,7 @@
 .event-details tbody th { height: 63px; font-weight: 600; }
 .event-details :is(th,td):not(:first-child) { white-space: nowrap; }
 .event-details tbody tr:last-child > * { border-bottom: 0; }
-.event-details .portrait { width: 32px; height: 32px; }
+.event-details :is(.portrait, .player-portrait) { width: 32px; height: 32px; }
 .event-empty { text-align: center; padding: 32px; font-size: 14px; color: var(--muted); }
 dialog.event-profile { overflow: auto; background: var(--canvas); }
 
@@ -145,8 +146,8 @@ dialog.event-profile { overflow: auto; background: var(--canvas); }
   .event-scroll tbody button::after { content: "›"; color: var(--primary-text); margin-left: auto; }
   .event-scroll tbody button span:last-child { max-width: 6em; white-space: normal; overflow-wrap: anywhere; }
   .event-scroll table { font-size: 13px; }
-  .event-scroll .portrait { width: 30px; height: 30px; }
-  .event-details th span { gap: 4px; flex-wrap: wrap; }
+  .event-scroll :is(.portrait, .player-portrait) { width: 30px; height: 30px; }
+  .event-details th > span { gap: 4px; flex-wrap: wrap; }
 }
 @media (any-pointer: coarse) {
   .event-switch button, .event-groups .event-switch button, .event-scroll thead button,

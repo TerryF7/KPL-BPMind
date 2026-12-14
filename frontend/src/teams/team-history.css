@@ -167,7 +167,8 @@ li.hero-stat-row { font-size: 13px; min-height: var(--stats-row); }
   display: flex; justify-content: space-between; align-items: center;
   gap: 8px; padding: 8px 12px; min-height: 54px; font-size: 14px; border-bottom: 1px solid var(--hairline-soft);
 }
-.match-player > span + span { text-align: end; overflow-wrap: anywhere; }
+.match-person { display: flex; align-items: center; gap: 8px; text-align: end; overflow-wrap: anywhere; }
+.match-person .player-portrait { width: 32px; height: 32px; }
 .match-player small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
 .history-bans { padding: 12px; font-size: 12px; color: var(--muted); line-height: 1.65; }
 .history-bans strong { margin-right: 6px; color: var(--ink); vertical-align: middle; }
@@ -247,7 +248,9 @@ li.hero-stat-row { font-size: 13px; min-height: var(--stats-row); }
   .history-lineup h3 b { order: 1; flex-basis: 100%; gap: 4px; }
   .history-lineup h3 .club-logo { width: 19px; height: 19px; }
   .match-player { flex-direction: column; align-items: start; padding: 8px; gap: 3px; font-size: 12px; }
-  .match-player > span + span { display: flex; flex-wrap: wrap; gap: 3px 6px; color: var(--muted); text-align: start; font-size: 11px; }
+  .match-person { flex-direction: row-reverse; text-align: start; font-size: 12px; }
+  .match-person > span:first-child { display: flex; flex-wrap: wrap; gap: 2px 5px; }
+  .match-person .player-portrait { width: 26px; height: 26px; }
   .match-player small { display: inline; font-size: inherit; margin: 0; }
   .match-player .portrait { width: 26px; height: 26px; }
   .game-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); }

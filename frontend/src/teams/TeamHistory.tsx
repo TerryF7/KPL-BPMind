@@ -6,6 +6,7 @@ import {
 import type { Hero } from "../heroes/catalog";
 import { lightDismissHandlers, lightDismissProps } from "../ui/dialogDismiss";
 import { Pagination } from "../ui/Pagination";
+import { PlayerPortrait } from "./PlayerPortrait";
 import { Portrait } from "../heroes/Portrait";
 import { TeamFileStatus, TeamLogo, TeamPicker, useTeamFile } from "./TeamPicker";
 import {
@@ -267,8 +268,8 @@ function HeroStats({ stats, ...directory }: Directory & { stats: Summary }) {
   </section>;
 }
 
-function LineupDetails({ lineup, side, won, ...directory }: Directory & {
-  lineup: Lineup; side: "blue" | "red"; won: boolean;
+function LineupDetails({ league, lineup, side, won, ...directory }: Directory & {
+  league: string; lineup: Lineup; side: "blue" | "red"; won: boolean;
 }) {
   const club = directory.index.teams.find(t => t.id === lineup.team);
   return <section className="history-lineup" data-side={side}>
@@ -278,7 +279,10 @@ function LineupDetails({ lineup, side, won, ...directory }: Directory & {
     </h3>
     {lineup.picks.map(([id, player, lane]) => <div className="match-player" key={id}>
       <TeamHero id={id} {...directory}/>
-      <span>{player || "选手未知"}<small>{lane || "分路未知"}</small></span>
+      <div className="match-person">
+        <span>{player || "选手未知"}<small>{lane || "分路未知"}</small></span>
+        {player && <PlayerPortrait league={league} team={lineup.team} name={player}/>}
+      </div>
     </div>)}
     {!!lineup.bans.length && <div className="history-bans">
       <strong><Ban size={13} aria-hidden="true"/>禁用</strong>
@@ -318,8 +322,8 @@ function MatchDetails({ item, close, ...directory }: Directory & { item: TeamMat
       {game.seconds != null && <span><Clock3 size={13} aria-hidden="true"/>{Math.floor(game.seconds / 60)}:{String(game.seconds % 60).padStart(2, "0")}</span>}
     </div>
     <div className="history-lineups">
-      <LineupDetails side="blue" lineup={game.blue} won={game.winner === 1} {...directory}/>
-      <LineupDetails side="red" lineup={game.red} won={game.winner === 2} {...directory}/>
+      <LineupDetails league={match.league} side="blue" lineup={game.blue} won={game.winner === 1} {...directory}/>
+      <LineupDetails league={match.league} side="red" lineup={game.red} won={game.winner === 2} {...directory}/>
     </div>
     <footer>
       <span>{game.bansOrdered ? "各队禁用按手次排列"
