@@ -28,9 +28,11 @@ export function matchesClub(team: Club, query: string) {
 }
 
 export type Appearance = [heroId: string, player: string | null, lane: string | null];
-export type Lineup = { team: string | null; picks: Appearance[]; bans: (string | null)[] };
+export type Lineup = { team: string | null; name?: string; picks: Appearance[]; bans: (string | null)[] };
 export type HistoryGame = {
-  id: string;
+  id: string; // Stable game_key, including report-only games.
+  battleId: string | null;
+  sourceUrl: string;
   number: number | null;
   seconds: number | null;
   coverage: "blind_pick" | "count_complete" | "missing" | "partial";
@@ -41,6 +43,8 @@ export type HistoryGame = {
 };
 export type HistoryMatch = {
   id: string;
+  matchId: string | null;
+  unregisteredName?: string;
   league: string;
   stage: string | null;
   date: string;
@@ -63,7 +67,9 @@ export function matchTeams(match: HistoryMatch) {
 export function teamMatches(matches: HistoryMatch[], team: string) {
   return matches.map(match => {
     const ids = matchTeams(match);
-    const opponent = ids.find(id => id !== team) ?? "";
+    // A reported name without an ID identifies an opponent only inside this series.
+    const opponentName = ids.length === 1 ? match.unregisteredName : undefined;
+    const opponent = ids.find(id => id !== team) ?? (opponentName ? `match:${match.id}` : "");
     const games = match.games.map(game => {
       const blue = game.blue.team === team;
       return { game, lineup: blue ? game.blue : game.red, blue, won: game.winner === (blue ? 1 : 2) };
@@ -71,12 +77,15 @@ export function teamMatches(matches: HistoryMatch[], team: string) {
     const wins = games.filter(g => g.won).length;
     const losses = games.length - wins;
     // Do not reconstruct a score from missing, conflicting or duplicated game slots.
-    const valid = !match.flagged && ids.length === 2 && ids.includes(team)
-      && games.every(({ game }, i) => game.number === i + 1 && (game.winner === 1 || game.winner === 2) && game.blue.team && game.red.team &&
-        game.blue.team !== game.red.team)
+    const valid = !match.flagged && ids.includes(team) && (ids.length === 2 || !!opponentName)
+      && games.every(({ game, lineup, blue }, i) => {
+        const rival = blue ? game.red : game.blue;
+        return game.number === i + 1 && (game.winner === 1 || game.winner === 2) && lineup.team === team &&
+          (opponentName ? rival.team === null && rival.name === opponentName : rival.team === opponent);
+      })
       && Math.max(wins, losses) === Math.floor(match.bo / 2) + 1 && wins !== losses
       && games.at(-1)?.won === (wins > losses);
-    return { match, team, opponent, games, wins, losses, valid };
+    return { match, team, opponent, opponentName, games, wins, losses, valid };
   });
 }
 

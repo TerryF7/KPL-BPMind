@@ -12,6 +12,23 @@ assert(heroes.length && heroes.every(hero => hero.avatar.startsWith("https://gam
 
 const teams = JSON.parse(read("team-data/index.json")).teams;
 assert(teams.length > 0, "Missing team directory");
+for (const team of teams) {
+  const matches = JSON.parse(read(`team-data/${team.id}.json`));
+  assert.equal(matches.length, team.matches);
+  for (const match of matches) {
+    for (const game of match.games) {
+      const url = new URL(game.sourceUrl);
+      if (game.battleId === null) {
+        assert.equal(url.origin, "https://apps.game.qq.com");
+        assert.equal(game.id, `report:${url.searchParams.get("id")}:${game.number}`);
+      } else {
+        assert.equal(url.origin, "https://prod.comp.smoba.qq.com");
+        assert.equal(game.id, `api:${game.battleId}`);
+        assert.equal(url.searchParams.get("battle_id"), game.battleId);
+      }
+    }
+  }
+}
 const mark = read("index.html").match(/href="[^"]*?(assets\/mark-[\w-]+\.svg)"/)?.[1];
 assert(mark, "Missing the simulator icon");
 const required = new Set(["index.html", mark, "game-icons/honor-of-kings.png", catalog,

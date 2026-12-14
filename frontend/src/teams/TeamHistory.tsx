@@ -59,7 +59,11 @@ const TeamResults = memo(function TeamResults({ active, index, heroes, initialTe
   const opponents = new Map<string, number>();
   for (const item of all) opponents.set(item.opponent, (opponents.get(item.opponent) ?? 0) + 1);
   const leagues = new Set(all.map(item => item.match.league));
-  const opponent = index.teams.find(t => t.id === filter.opponent);
+  const options = index.teams.filter(t => opponents.has(t.id)).map(t => ({ ...t, matches: opponents.get(t.id)! }));
+  for (const item of all) {
+    if (item.opponentName) options.push({ id: item.opponent, name: item.opponentName, kpl: false, matches: 1 });
+  }
+  const opponent = options.find(t => t.id === filter.opponent);
   const hasDates = filter.start || filter.end;
   const filtered = hasDates || filter.opponent || filter.league;
   const excluded = matches.length - stats.series.count;
@@ -121,7 +125,7 @@ const TeamResults = memo(function TeamResults({ active, index, heroes, initialTe
     {dialog === "team" && <TeamPicker title="选择战队" current={team.id} teams={index.teams} onClose={close}
       onChoose={id => { if (id !== team.id) reset(); setTeamId(id); }}/>}
     {dialog === "opponent" && <TeamPicker title="选择对手" current={filter.opponent} fallback="全部对手"
-      teams={index.teams.filter(t => opponents.has(t.id)).map(t => ({ ...t, matches: opponents.get(t.id)! })).sort(compareClubs)}
+      teams={options.sort(compareClubs)}
       onClose={close}
       onChoose={id => setFilter({ ...filter, opponent: id })}/>}
     {dialog === "period" && <PeriodPicker filter={filter} close={close}
@@ -130,6 +134,7 @@ const TeamResults = memo(function TeamResults({ active, index, heroes, initialTe
       <p>KPL-Dataset 人工核验版 · {index.firstDay} 至 {index.lastDay}，共 {index.leagues.length} 项赛事、{index.teams.length} 支战队。按赛事库中的战队 ID 区分同名队伍。</p>
       {index.kplSeason && <p>KPL 战队按{index.kplSeason}参赛名单分组。选择对手时，场次为两队在完整收录范围内的交手次数。</p>}
       <p>系列赛按场计数，小局按每局实际蓝红方归属计算。局号重复、缺失或比分异常的系列赛仅展示详情。近况只看筛选范围内最近的有效系列赛。</p>
+      <p>战报中缺少战队 ID 时，按当场队名核对完整赛果，不跨场合并同名队伍。</p>
       <p>英雄出场和胜率来自最终阵容，包含巅峰对决。禁用占比为该英雄被本队禁用的局数除以本队有可识别禁用记录的局数。空 Ban 表示该禁用位未禁用英雄。整局只有空 Ban 的一方不计入该局的禁用统计。</p>
       <p>历史数据仅供复盘，选择战队不会改变模拟 BP 的禁选规则。</p>
     </Sheet>}

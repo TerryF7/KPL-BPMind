@@ -11,7 +11,8 @@ import {
 function game(number: number, winner: 1 | 2, swapped: boolean): HistoryGame {
   const own = { team: "1", picks: [["101", "示例甲", "打野"]], bans: ["202", null] } as HistoryGame["blue"];
   const rival = { team: "2", picks: [["105", null, null]], bans: ["203"] } as HistoryGame["red"];
-  return { id: String(number), number, winner, seconds: null, coverage: "count_complete", bansOrdered: true,
+  return { id: String(number), battleId: String(number), sourceUrl: "https://prod.comp.smoba.qq.com/",
+    number, winner, seconds: null, coverage: "count_complete", bansOrdered: true,
     blue: swapped ? rival : own, red: swapped ? own : rival };
 }
 function series(): HistoryMatch {
@@ -22,7 +23,7 @@ function series(): HistoryMatch {
   games[2].red.bans = games[2].blue.bans = [];
   games[2].coverage = "blind_pick";
   games[2].bansOrdered = false;
-  return { id: "a", league: "10", stage: "样例", date: "2026-04-01", bo: 3, flagged: false, games };
+  return { id: "a", matchId: "a", league: "10", stage: "样例", date: "2026-04-01", bo: 3, flagged: false, games };
 }
 
 test("history follows team IDs through side swaps and excludes games with only empty ban slots from the denominator", () => {
@@ -93,10 +94,15 @@ function historyDatabase() {
   db.exec(`
     CREATE TABLE leagues (league_id, league_name);
     CREATE TABLE matches (match_key, match_id AS (CASE WHEN match_key NOT LIKE 'report:%' THEN match_key END),
-      league_id, stage_name, start_time, bo, team1_score, team2_score);
+      league_id, stage_name, start_time, bo, team1_score, team2_score,
+      team1_id AS (CASE WHEN match_key='2' THEN '3' ELSE '1' END),
+      team2_id AS (CASE WHEN match_key='2' THEN '1' WHEN match_key!='report:2' THEN '2' END),
+      team1_name AS ('甲'), team2_name AS ('乙'));
     CREATE TABLE games (game_key, game_id AS (CASE WHEN game_key NOT LIKE 'report:%' THEN game_key END),
       match_key, game_number, blue_team_id, blue_team_name, red_team_id,
-      red_team_name, win_camp, duration_ms, bp_status, order_status, pick_count, ban_count);
+      red_team_name, win_camp, duration_ms, bp_status, order_status, pick_count, ban_count,
+      source_url AS (CASE WHEN game_id IS NULL THEN 'https://apps.game.qq.com/wmp/v3.1/public/searchNews.php?id=1'
+                    ELSE 'https://prod.comp.smoba.qq.com/leaguesite/battle/open?battle_id='||game_id END));
     CREATE TABLE lineups (game_key, camp, hero_id, hero_name, player_name, position_name);
     CREATE TABLE bp_actions (game_key, camp, hero_id, hero_name, action, order_min);
     INSERT INTO leagues VALUES ('10','样例KPL夏季赛'), ('11','样例KPL年度总决赛');
@@ -154,9 +160,39 @@ test("report keys preserve each game, lineup and ban without API ids", () => {
     `);
     const [match]: HistoryMatch[] = JSON.parse(readTeamFiles(db).get("1")!);
     assert.equal(match.id, "report:1");
+    assert.equal(match.matchId, null);
+    assert.equal(match.games[0].battleId, null);
+    assert.equal(match.games[0].sourceUrl, "https://apps.game.qq.com/wmp/v3.1/public/searchNews.php?id=1");
     assert.deepEqual(match.games.map(g => g.id), ["report:1:1", "report:1:2"]);
     assert.deepEqual(match.games[0].blue.picks, [["101", "甲", "中路"]]);
     assert.deepEqual(match.games[1].red.bans, ["101"]);
+  } finally {
+    db.close();
+  }
+});
+
+test("an unregistered opponent needs a consistent series name, sides and official score", () => {
+  const db = historyDatabase();
+  try {
+    db.exec(`
+      INSERT INTO matches VALUES ('report:2','10',NULL,'2019-06-01',3,2,0);
+      INSERT INTO games VALUES
+        ('report:2:1','report:2',1,'1','甲',NULL,'乙',1,NULL,'count_complete','turn_ranges',10,8),
+        ('report:2:2','report:2',2,NULL,'乙','1','甲',2,NULL,'count_complete','turn_ranges',10,8);
+    `);
+    function read() {
+      const files = readTeamFiles(db);
+      assert.deepEqual([...files.keys()], ["1", "index"]);
+      return teamMatches(JSON.parse(files.get("1")!), "1")[0];
+    }
+    const match = read();
+    assert.equal(match.opponentName, "乙");
+    assert.equal(match.opponent, "match:report:2");
+    assert.deepEqual(summarize([match]).games, { count: 2, wins: 2 });
+    db.exec("UPDATE games SET blue_team_name='丙' WHERE game_number=2");
+    assert.equal(read().valid, false);
+    db.exec("UPDATE games SET blue_team_name='乙' WHERE game_number=2; UPDATE matches SET team1_score=0,team2_score=2");
+    assert.equal(read().valid, false);
   } finally {
     db.close();
   }

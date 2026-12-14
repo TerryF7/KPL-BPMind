@@ -13,13 +13,14 @@ function laneRank(lane: string | null) {
 // Tencent's public schedule identifies each team_icon by team_id, including namesakes.
 const profiles = new Map<string, { name: string; logo: string; pinyin?: string }>(Object.entries(teamProfiles));
 
-function lineup(team: string | null): Lineup {
-  return { team, picks: [], bans: [] };
+function lineup(team: string | null, name: string | null): Lineup {
+  return { team, name: !team && name ? name : undefined, picks: [], bans: [] };
 }
 
 // SQL projections from the pinned release, including null IDs on report-backed games.
 type GameRow = {
-  game_key: string; game_id: string; match_id: string; league_id: string; league_name: string;
+  game_key: string; game_id: string | null; source_url: string; match_key: string; match_id: string | null;
+  league_id: string; league_name: string; unregistered: string | null;
   stage_name: string | null; start_time: string | null; bo: number; game_number: number | null;
   blue_team_id: string | null; red_team_id: string | null;
   blue_team_name: string | null; red_team_name: string | null;
@@ -40,12 +41,19 @@ export function readTeamFiles(db: DatabaseSync) {
   const heroes: Record<string, string> = {};
   // match_data_issues describes the original feed. Check the reviewed scores and official game numbers.
   const rows = db.prepare(`
-    SELECT g.game_key, coalesce(g.game_id, g.game_key) AS game_id,
-           coalesce(m.match_id, m.match_key) AS match_id, league_id, l.league_name, m.stage_name, m.start_time, m.bo, g.game_number,
+    SELECT g.game_key, g.game_id, g.source_url, m.match_key, m.match_id,
+           league_id, l.league_name, m.stage_name, m.start_time, m.bo, g.game_number,
+           CASE WHEN m.team1_id IS NULL THEN m.team1_name
+                WHEN m.team2_id IS NULL THEN m.team2_name END AS unregistered,
            g.blue_team_id, g.blue_team_name, g.red_team_id, g.red_team_name, g.win_camp, g.duration_ms,
            g.bp_status, g.order_status, g.pick_count, g.ban_count,
-           count(*) OVER (PARTITION BY m.match_key) IS NOT (m.team1_score + m.team2_score) AS incomplete
+           (count(*) OVER series IS NOT (m.team1_score + m.team2_score)
+            OR sum((CASE g.win_camp WHEN 1 THEN g.blue_team_id ELSE g.red_team_id END) IS m.team1_id)
+               OVER series IS NOT m.team1_score
+            OR NOT ((g.blue_team_id IS m.team1_id AND g.red_team_id IS m.team2_id)
+                 OR (g.blue_team_id IS m.team2_id AND g.red_team_id IS m.team1_id))) AS incomplete
     FROM games g JOIN matches m USING (match_key) JOIN leagues l USING (league_id)
+    WINDOW series AS (PARTITION BY m.match_key)
     ORDER BY m.start_time DESC, m.match_key DESC, g.game_number IS NULL, g.game_number, g.game_key
   `);
   for (const row of rows.iterate() as Iterable<GameRow>) {
@@ -53,20 +61,25 @@ export function readTeamFiles(db: DatabaseSync) {
     for (const [id, name] of [[row.blue_team_id, row.blue_team_name], [row.red_team_id, row.red_team_name]]) {
       if (id && name && !names.has(id)) names.set(id, name);
     }
-    let match = matches.get(row.match_id);
+    let match = matches.get(row.match_key);
     if (!match) {
-      match = { id: row.match_id, league: row.league_id, stage: row.stage_name, date: row.start_time?.slice(0, 10) ?? "",
-        bo: row.bo, flagged: Boolean(row.incomplete), games: [] };
-      matches.set(row.match_id, match);
+      match = { id: row.match_key, matchId: row.match_id, unregisteredName: row.unregistered || undefined,
+        league: row.league_id, stage: row.stage_name, date: row.start_time?.slice(0, 10) ?? "",
+        bo: row.bo, flagged: false, games: [] };
+      matches.set(row.match_key, match);
     }
+    match.flagged ||= Boolean(row.incomplete);
+    const source = new URL(row.source_url);
+    const expectedOrigin = row.game_id ? "https://prod.comp.smoba.qq.com" : "https://apps.game.qq.com";
+    if (source.origin !== expectedOrigin) throw new Error("无效的小局来源：" + row.game_key);
     const blind = row.order_status === "blind_pick"
       || (row.bp_status === "partial" && row.pick_count === 10 && row.ban_count === 0);
     const game: HistoryGame = {
-      id: row.game_id, number: row.game_number, winner: row.win_camp,
+      id: row.game_key, battleId: row.game_id, sourceUrl: source.href, number: row.game_number, winner: row.win_camp,
       seconds: row.duration_ms == null ? null : Math.floor(row.duration_ms / 1000),
       coverage: blind ? "blind_pick" : row.bp_status,
       bansOrdered: row.order_status === "turn_ranges",
-      blue: lineup(row.blue_team_id), red: lineup(row.red_team_id),
+      blue: lineup(row.blue_team_id, row.blue_team_name), red: lineup(row.red_team_id, row.red_team_name),
     };
     games.set(row.game_key, game);
     match.games.push(game);

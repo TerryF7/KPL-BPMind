@@ -30,7 +30,7 @@ export function MatchList({ matches, ...directory }: Directory & { matches: Team
       const club = teams.find(team => team.id === opponent);
       return <button type="button" className="history-row" key={match.id} onClick={() => setSelected(item)} aria-haspopup="dialog">
         <span className="match-outcome" data-won={valid ? won : undefined}>{valid ? won ? "胜" : "负" : "待核"}</span>
-        <strong className="match-opponent"><TeamLogo club={club}/><span>{club?.name ?? "战队未知"}</span></strong>
+        <strong className="match-opponent"><TeamLogo club={club}/><span>{club?.name ?? item.opponentName ?? "战队未知"}</span></strong>
         <strong className="match-score">{valid ? <>{wins}<span>:</span>{losses}</> : "—"}</strong>
         <span className="match-league">{leagues.find(l => l.id === match.league)?.name}
           <small>{[match.stage, "BO" + match.bo].filter(Boolean).join(" · ")}</small>
@@ -53,7 +53,7 @@ function LineupDetails({ league, lineup, side, won, ...directory }: Directory & 
   const club = directory.index.teams.find(t => t.id === lineup.team);
   return <section className="history-lineup" data-side={side}>
     <h3><span>{side === "blue" ? "蓝方" : "红方"}</span>
-      <b><TeamLogo club={club}/>{club?.name ?? "战队未知"}</b>
+      <b><TeamLogo club={club}/>{club?.name ?? lineup.name ?? "战队未知"}</b>
       {won && <strong><Trophy size={14} aria-hidden="true"/>胜</strong>}
     </h3>
     {lineup.picks.map(([id, player, lane]) => <div className="match-player" key={id}>
@@ -77,7 +77,7 @@ function MatchDetails({ item, close, ...directory }: Directory & { item: TeamMat
   const league = directory.index.leagues.find(l => l.id === match.league)?.name;
   const clubName = (id: string | null) => directory.index.teams.find(t => t.id === id)?.name ?? "战队未知";
   const score = item.valid ? `${item.wins} : ${item.losses}` : "vs";
-  const title = `${clubName(item.team)}  ${score}  ${clubName(item.opponent)}`;
+  const title = `${clubName(item.team)}  ${score}  ${item.opponentName ?? clubName(item.opponent)}`;
   function gameLabel(round: HistoryMatch["games"][number]) {
     const sameNumber = match.games.filter(g => g.number === round.number);
     const label = round.number == null ? "局号未知" : `第 ${round.number} 局`;
@@ -85,7 +85,8 @@ function MatchDetails({ item, close, ...directory }: Directory & { item: TeamMat
   }
   const coverage = game.coverage === "blind_pick" ? "巅峰对决 · 双方盲选，无禁用"
     : game.coverage === "missing" ? "仅有最终阵容，未收录禁用"
-    : game.coverage === "partial" ? "禁选仅部分可核实" : "按分路展示最终阵容";
+    : game.coverage === "partial" ? "禁选仅部分可核实"
+    : [...game.blue.picks, ...game.red.picks].every(p => p[2]) ? "按分路展示最终阵容" : "最终阵容 · 分路未完整收录";
   return <Sheet wide title={title} close={close}>
     <div className="series-caption">{[match.date, league, match.stage, "BO" + match.bo].filter(Boolean).join(" · ")}</div>
     <div className="game-tabs" role="group" data-flagged={!item.valid || undefined}
@@ -107,8 +108,9 @@ function MatchDetails({ item, close, ...directory }: Directory & { item: TeamMat
     <footer>
       <span>{game.bansOrdered ? "各队禁用按手次排列"
         : game.blue.bans.length || game.red.bans.length ? "禁用名单不表示操作顺序" : ""}</span>
-      <a href={`https://prod.comp.smoba.qq.com/leaguesite/battle/open?battle_id=${encodeURIComponent(game.id)}`}
-        target="_blank" rel="noreferrer">腾讯原始记录<ExternalLink size={13} aria-hidden="true"/></a>
+      <a href={game.sourceUrl} target="_blank" rel="noreferrer">
+        {game.battleId ? "腾讯原始记录" : "腾讯战报"}<ExternalLink size={13} aria-hidden="true"/>
+      </a>
     </footer>
   </Sheet>;
 }
