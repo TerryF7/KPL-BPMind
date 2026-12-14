@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 from urllib.request import urlopen
 
-RELEASE = Path(__file__).resolve().parents[2] / "data/kpl-release"
+RELEASE = Path(__file__).resolve().parents[2] / ".cache/kpl-dataset"
 ASSET = "kpl-data.sqlite3"
 VERSION = "0.2.1"
 SIZE = 45_760_512

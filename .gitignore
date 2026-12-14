@@ -43,8 +43,9 @@ build/
 dist/
 *.tsbuildinfo
 
-# Downloaded data, exports and verification reports stay local.
+# Generated reports, search exports and raw KPL releases stay local.
 /data/
+/.cache/kpl-dataset/
 
 # Local hero snapshots and portrait cache
 /frontend/data/heroes/

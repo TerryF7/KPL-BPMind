@@ -57,7 +57,7 @@ def test_symlink_is_rejected(database):
 
 
 def test_fresh_checkout_creates_cache_only_when_downloading(database, monkeypatch):
-    empty = database.parent / "data" / "kpl-release"
+    empty = database.parent / ".cache" / "kpl-dataset"
     monkeypatch.setattr(dataset, "RELEASE", empty)
     assert dataset.check(database) == "0.2.1"
     assert not empty.exists()

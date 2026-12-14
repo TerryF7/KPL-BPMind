@@ -25,6 +25,8 @@ npm --prefix frontend run dev
 
 ### 比赛数据
 
+原始比赛库缓存在 `.cache/kpl-dataset/`。赛事分析报告和赛后检索语料按需生成到 `data/`，均不纳入 Git。
+
 首次启动或构建时，项目会自动下载 [KPL-Dataset v0.2.1](https://github.com/TerryF7/KPL-Dataset/releases/tag/v0.2.1) 的 `kpl-data.sqlite3`（约 44 MiB）。文件大小和 SHA-256 校验通过后，后续运行直接复用本地缓存。
 
 如果下载失败，可将环境变量 `KPL_DATASET_PATH` 设为同版本 `kpl-data.sqlite3` 的绝对路径。运行 `python3 scripts/check_kpl.py` 可提前下载并校验数据。
