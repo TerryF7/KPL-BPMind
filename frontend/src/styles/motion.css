@@ -1,0 +1,134 @@
+/* One Component, One Verb motion architecture */
+.hero-tile:not(.unavailable):not(:has(:disabled)):active { border-color: var(--primary-focus); }
+@media (prefers-reduced-motion: no-preference) {
+  /* Pagination: directional page slide */
+  @keyframes page-slide-next-0 {
+    from { opacity: .45; translate: 18px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes page-slide-next-1 {
+    from { opacity: .45; translate: 18px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes page-slide-prev-0 {
+    from { opacity: .45; translate: -18px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes page-slide-prev-1 {
+    from { opacity: .45; translate: -18px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes page-num-next-0 {
+    from { opacity: .4; translate: 6px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes page-num-next-1 {
+    from { opacity: .4; translate: 6px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes page-num-prev-0 {
+    from { opacity: .4; translate: -6px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes page-num-prev-1 {
+    from { opacity: .4; translate: -6px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  .hero-grid[data-page-anim="next-0"] { animation: page-slide-next-0 240ms var(--ease-apple); }
+  .hero-grid[data-page-anim="next-1"] { animation: page-slide-next-1 240ms var(--ease-apple); }
+  .hero-grid[data-page-anim="prev-0"] { animation: page-slide-prev-0 240ms var(--ease-apple); }
+  .hero-grid[data-page-anim="prev-1"] { animation: page-slide-prev-1 240ms var(--ease-apple); }
+  .pagination-current[data-page-anim="next-0"] { animation: page-num-next-0 200ms var(--ease-apple); }
+  .pagination-current[data-page-anim="next-1"] { animation: page-num-next-1 200ms var(--ease-apple); }
+  .pagination-current[data-page-anim="prev-0"] { animation: page-num-prev-0 200ms var(--ease-apple); }
+  .pagination-current[data-page-anim="prev-1"] { animation: page-num-prev-1 200ms var(--ease-apple); }
+  /* The sliding indicator belongs to the top navigation. */
+  .tab-glide.animate {
+    transition:
+      transform 320ms var(--spring-snappy),
+      width 320ms var(--spring-snappy);
+  }
+  .pool-filter {
+    transition: background-color 100ms ease-out, border-color 100ms ease-out;
+  }
+  nav button {
+    transition:
+      color 160ms var(--ease-apple),
+      background-color 160ms var(--ease-apple),
+      border-color 160ms var(--ease-apple);
+  }
+  /* Search clear button: pinch out when non-empty */
+  .field-surface {
+    transition:
+      background-color 160ms var(--ease-apple),
+      border-color 160ms var(--ease-apple),
+      color 160ms var(--ease-apple);
+  }
+  .hero-search .search-clear {
+    transition:
+      scale 280ms var(--spring-snappy),
+      width 240ms var(--ease-apple),
+      margin-inline-start 240ms var(--ease-apple),
+      opacity 180ms var(--ease-apple),
+      background-color 160ms var(--ease-apple);
+  }
+  .hero-search .search-clear[data-visible="false"] {
+    transition:
+      scale 180ms var(--ease-apple),
+      width 180ms var(--ease-apple),
+      margin-inline-start 180ms var(--ease-apple),
+      opacity 140ms var(--ease-apple);
+  }
+  /* Buttons: press down */
+  .primary,
+  .secondary-pill,
+  .quiet,
+  .text-button,
+  .icon-button:not(.search-clear),
+  .pagination button {
+    transition:
+      scale 280ms var(--spring-snappy),
+      background-color 160ms var(--ease-apple),
+      border-color 160ms var(--ease-apple),
+      color 160ms var(--ease-apple),
+      box-shadow 180ms var(--ease-apple);
+  }
+  .primary:enabled:active,
+  .secondary-pill:enabled:active,
+  .quiet:enabled:active,
+  .text-button:enabled:active,
+  .pagination button:enabled:active {
+    scale: .95;
+    transition-duration: 70ms;
+    transition-timing-function: ease-out;
+  }
+  .icon-button:not(.search-clear):enabled:active {
+    scale: .92;
+    transition-duration: 70ms;
+    transition-timing-function: ease-out;
+  }
+  /* Hero tiles: press down */
+  .hero-tile:not(.unavailable):not(:has(:disabled)) {
+    transition:
+      scale 260ms var(--spring-snappy),
+      border-color 160ms var(--ease-apple);
+  }
+  .hero-tile:not(.unavailable):not(:has(:disabled)):active {
+    scale: .96;
+    transition-duration: 60ms;
+    transition-timing-function: ease-out;
+  }
+}
+@media (any-pointer: coarse) {
+  nav button::before {
+    content: ""; position: absolute; inset-inline: 0; top: 50%;
+    height: 44px; translate: 0 -50%;
+  }
+  .pool-filter, .pagination button, .pagination-current, .icon-button:not(.search-clear),
+  .hero-search .search-clear[data-visible="true"],
+  .text-button, .quiet, .primary, .secondary-pill, .hero-search input, .pair-picks button {
+    min-height: 44px;
+  }
+  .pagination button, .pool-reset, .icon-button:not(.search-clear),
+  .hero-search .search-clear[data-visible="true"] { min-width: 44px; }
+}

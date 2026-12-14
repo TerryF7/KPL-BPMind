@@ -45,7 +45,7 @@ uv run --locked uvicorn bpmind.api:app --host 127.0.0.1 --port 8000
 
 ### 按赛事复盘
 
-在「赛事分析」中选择赛事，点击列名排序，点击英雄、战队或选手名称查看详情。网页按需加载单届数据，无需启动后端。首次打开分析页或构建时，若没有当前版本的全量报告，项目会通过 uv 自动生成网页所需的统计数据。GitHub Pages 构建按届导出静态 JSON，无需 JSONL。
+在「赛事分析」中选择赛事，点击列名排序，点击英雄、战队或选手名称查看详情。网页按需加载单届数据，无需启动后端。首次打开分析页或构建时，项目通过 uv 生成独立的网页统计快照，跳过模型拟合与重抽样。后续按数据版本、统计口径和网页格式复用。GitHub Pages 构建按届导出静态 JSON，无需 JSONL。
 
 从 2020 赛季起，英雄统计覆盖全部参赛队。战队和选手按当赛季 KPL 身份筛选，保留杯赛对非 KPL 队的表现。要自行生成含模型估计的离线报告，可运行以下命令。
 
@@ -65,10 +65,10 @@ python3 scripts/export_jsonl.py
 
 ## 测试与构建
 
-在项目根目录运行以下命令。测试无需模型密钥。
+在项目根目录运行以下命令。默认 Python 测试覆盖后端、数据脚本、模拟器跨端协议和赛事分析。前端构建同时检查应用、Vite 插件和测试的类型。测试无需模型密钥。
 
 ```sh
-uv run --locked --group analytics pytest -q backend/tests scripts/tests frontend/tests analytics/tests
+uv run --locked pytest -q
 npm --prefix frontend test
 npm --prefix frontend run build
 npm --prefix frontend run check:pages

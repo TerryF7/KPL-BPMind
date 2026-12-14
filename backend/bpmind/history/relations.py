@@ -6,8 +6,8 @@ from datetime import date
 from itertools import combinations
 from pathlib import Path
 
-from ..draft.rules import TURNS, blocked_by_pick
-from .drafts import WINDOWS, Draft, History, load_history
+from ..draft.rules import TURNS, WINDOWS, blocked_by_pick
+from .drafts import Draft, History, load_history
 
 
 MAX_DAYS = 60

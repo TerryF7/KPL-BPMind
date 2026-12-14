@@ -1,32 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useStaticData } from "../data/useStaticData";
+import { useRef, useState } from "react";
 import { CalendarDays, CircleHelp, Trophy, X } from "lucide-react";
-import type { Club } from "../teams/teamHistoryModel";
+import type { Library } from "./rankingEntries";
 import { percent } from "../teams/teamHistoryModel";
-import type { IndexedCatalog } from "../heroes/heroPoolModel";
 import { lightDismissHandlers, lightDismissProps } from "../ui/dialogDismiss";
 import type { Report, Tournament } from "./model";
 import { Rankings } from "./Rankings";
 import "./analytics.css";
-
-function useReport<T>(key: string) {
-  const [response, setResponse] = useState<{ key: string; data?: T }>();
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(`${import.meta.env.BASE_URL}analytics-data/${key}.json`, { signal: controller.signal })
-      .then(async res => {
-        if (!res.ok) throw new Error("赛事数据不可用");
-        const data: T = await res.json();
-        if (!controller.signal.aborted) setResponse({ key, data });
-      }).catch(() => {
-        if (!controller.signal.aborted) setResponse({ key });
-      });
-    return () => controller.abort();
-  }, [key, attempt]);
-  const current = response?.key === key ? response : undefined;
-  return { data: current?.data, failed: !!current && !current.data,
-    retry: () => { setResponse(undefined); setAttempt(n => n + 1); } };
-}
 
 function Status({ failed, retry, empty }: { failed: boolean; retry: () => void; empty?: boolean }) {
   return <section className="panel catalog-status" role="status">
@@ -74,11 +54,9 @@ function Notes({ event }: { event: Tournament }) {
   </>;
 }
 
-export type Library = { catalog: IndexedCatalog | null; clubs?: Club[] };
-
 function TournamentView({ events, ...library }: Library & { events: Tournament[] }) {
   const [event, setEvent] = useState(events[0]);
-  const report = useReport<Report>(event.league);
+  const report = useStaticData<Report>("analytics-data/" + event.league);
   return <div className="tournament">
     <section className="panel event-summary">
       <div className="event-top">
@@ -99,7 +77,7 @@ function TournamentView({ events, ...library }: Library & { events: Tournament[]
 }
 
 export default function TournamentAnalytics(library: Library) {
-  const index = useReport<Tournament[]>("index");
+  const index = useStaticData<Tournament[]>("analytics-data/index");
   if (!index.data?.length) return <Status {...index} empty={index.data?.length === 0}/>;
   return <TournamentView events={index.data} {...library}/>;
 }

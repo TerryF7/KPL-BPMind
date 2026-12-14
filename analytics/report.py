@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 from bpmind.dataset import SHA256, VERSION, connect
 
+from . import ANALYTICS_VERSION
 from .decisions import exposures
 from .events import events
 from .facts import audit
@@ -18,8 +19,30 @@ from .teams.membership import divisions, memberships
 from .teams.strength import profiles as team_profiles
 
 
-def tables(event, draws):
+def tables(event, draws=None):
     yield "events", [audit(event)]
+    full = draws is not None  # 0 仍要求模型点估计，只有网页路径跳过建模。
+    turns = list(exposures(event.games, event.heroes, include_context=full))
+    heroes, by_turn, lanes = hero_profiles(event, turns)
+    teams, stages = team_profiles(event, draws)
+    same, versus = pairs(event)
+    review = analyze(event, draws) if full else None
+    if full:
+        attach_effects(review, heroes, same, versus)
+    players, mastery, swaps = player_profiles(event, review)
+    yield "heroes", heroes
+    yield "allies", same
+    yield "opponents", versus
+    yield "teams", teams
+    yield "players", players
+    yield "mastery", mastery
+    if not full:
+        return
+    yield "turns", by_turn
+    yield "lanes", lanes
+    yield "conditions", conditional(turns)
+    yield "stages", stages
+    yield "swaps", swaps
     yield "coverage", [
         dict(game=g.id, series_id=g.match, start=g.start, end=g.end, stage=g.stage, number=g.number,
              slots=sum(len(t.heroes) if t.kind == "pick" else 1 for t in g.turns),
@@ -30,24 +53,6 @@ def tables(event, draws):
              red_team=g.teams[1].id if g.teams[1].kpl else None)
         for g in event.games
     ]
-    turns = list(exposures(event.games, event.heroes))
-    heroes, by_turn, lanes = hero_profiles(event, turns)
-    teams, stages = team_profiles(event, draws)
-    same, versus = pairs(event)
-    review = analyze(event, draws)
-    attach_effects(review, heroes, same, versus)
-    players, mastery, swaps = player_profiles(event, review)
-    yield "heroes", heroes
-    yield "turns", by_turn
-    yield "lanes", lanes
-    yield "conditions", conditional(turns)
-    yield "allies", same
-    yield "opponents", versus
-    yield "teams", teams
-    yield "stages", stages
-    yield "players", players
-    yield "mastery", mastery
-    yield "swaps", swaps
 
 
 # 明确键和可空列类型，即使仅分析一届且没有换人，表结构仍然相同。
@@ -67,7 +72,7 @@ _REAL = set("""pick_rate ban_rate bp_rate win_rate first_rate adjusted p05 p95 r
                usage_smoothed conditional_usage expected_wins shrunk_delta adjusted_a_minus_b""".split())
 
 
-def _append(db, league, table, rows):
+def append_rows(db, league, table, rows):
     entries = iter(rows)
     first = next(entries, None)
     if first is None and table != "swaps":
@@ -192,11 +197,11 @@ def build(output: Path, league=None, draws=500):
         batch = Path(tmp) / "report"
         batch.mkdir()
         with closing(connect()) as source, closing(sqlite3.connect(batch / "events.sqlite3")) as db:
-            db.execute("CREATE TABLE source(version TEXT, sha256 TEXT, draws INTEGER) STRICT")
-            db.execute("INSERT INTO source VALUES (?,?,?)", (VERSION, SHA256, draws))
+            db.execute("CREATE TABLE source(version TEXT, sha256 TEXT, draws INTEGER, analytics_version INTEGER) STRICT")
+            db.execute("INSERT INTO source VALUES (?,?,?,?)", (VERSION, SHA256, draws, ANALYTICS_VERSION))
             for event in events(source, league):
                 for name, rows in tables(event, draws):
-                    _append(db, event.id, name, rows)
+                    append_rows(db, event.id, name, rows)
                 db.commit()
                 print(f"{event.id} {event.name} {len(event.games)} 局", flush=True)
             _evidence(source, db)

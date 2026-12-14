@@ -8,13 +8,7 @@ from itertools import groupby
 from pathlib import Path
 
 from ..dataset import connect
-from ..draft.rules import TURNS, blocked_by_pick
-
-
-# 同队双选占两手、共用一轮。历史还原和关系统计必须使用相同的决策窗口。
-WINDOWS = tuple(tuple(i for i, _ in group) for _, group in groupby(
-    enumerate(TURNS, 1), key=lambda entry: entry[1],
-))
+from ..draft.rules import CURRENT_BANS, blocked_by_pick, checked_rounds
 
 
 @dataclass(frozen=True)
@@ -41,32 +35,22 @@ def _draft_actions(db, game_key, lineup, previous_picks):
         SELECT turn_number, order_min, order_max, camp, action, hero_id, hero_name
         FROM bp_actions WHERE game_key=? ORDER BY turn_number, hero_id
     """, (game_key,)).fetchall()
-    if len(rows) != len(TURNS):
-        return None
-
-    # source_order 是来源行号。只按核验轮次还原，轮内按 ID 排列以便稳定复现。
-    names, occupied = {}, set()
-    for number, window in enumerate(WINDOWS, 1):
-        lo, hi = window[0], window[-1]
-        camp, kind = TURNS[lo - 1]
-        for row in rows[lo - 1:hi]:
-            if row[:5] != (number, lo, hi, camp, kind):
-                return None
-            hero, name = row["hero_id"], row["hero_name"]
-            if kind == "ban" and hero is None and not name:
-                continue
-            if not hero or not name or hero in occupied:
-                return None
-            if kind == "pick":
-                if lineup.get((camp, hero)) != name:
+    # 推荐只使用当前 10 禁赛制。赛事复盘另外允许历史 8 禁。
+    names = {}
+    try:
+        for _, camp, kind, group in checked_rounds(rows, CURRENT_BANS):
+            for row in group:
+                hero, name = row["hero_id"], row["hero_name"]
+                if hero is None:
+                    continue
+                if kind == "pick" and lineup.get((camp, hero)) != name:
                     return None
-                occupied.update(blocked_by_pick(hero))
-            else:
                 # 2026-07-25 KPL 夏季赛 2026072502：KSG 首局选坦克，TTG 次局仍可禁辅助。
-                if hero in previous_picks[2 - camp]:
+                if kind == "ban" and hero in previous_picks[2 - camp]:
                     return None
-                occupied.add(hero)
-            names[hero] = name
+                names[hero] = name
+    except ValueError:
+        return None
     return tuple(row["hero_id"] for row in rows), names
 
 

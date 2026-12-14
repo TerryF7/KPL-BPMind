@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import profiles from "../src/teams/playerProfiles.json" with { type: "json" };
+import profiles from "../src/data/profiles/players.json" with { type: "json" };
 import { playerAvatar } from "../src/teams/playerPortraits.ts";
 
 test("portrait lookup keeps namesakes separate and never guesses across rosters", () => {

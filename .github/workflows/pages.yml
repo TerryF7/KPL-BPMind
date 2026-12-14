@@ -32,9 +32,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm --prefix frontend ci
       - name: Generate tournament statistics for tests and Pages
-        run: uv run --locked --group analytics python -m analytics --draws 0
+        run: uv run --locked python -m analytics.web build
       - name: Test the backend, data scripts, tournament analytics and simulator integration
-        run: uv run --locked --group analytics pytest -q backend/tests scripts/tests frontend/tests analytics/tests
+        run: uv run --locked pytest -q
       - name: Test the frontend
         run: npm --prefix frontend test
       - name: Get the Pages base path

@@ -1,4 +1,4 @@
-import profiles from "./playerProfiles.json" with { type: "json" };
+import profiles from "../data/profiles/players.json" with { type: "json" };
 
 // Match Tencent's player_icon to the specific roster, never to a name alone.
 const portraits = new Map<string, string>();

@@ -1,7 +1,8 @@
+import { useStaticData } from "./data/useStaticData";
 import { lazy, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookOpen, ChartColumn, Check, Settings2, Flag,
-  Grid2X2, LayoutDashboard, Monitor, RotateCcw, Swords, UsersRound, X,
+  BookOpen, Check, Settings2, Flag,
+  Grid2X2, LayoutDashboard, Monitor, RotateCcw, Swords, X,
 } from "lucide-react";
 import { phaseNames, turns } from "./draft/bpRules";
 import {
@@ -9,30 +10,27 @@ import {
   recordHeroes, recordPeakLineup, restoreSeries, seriesFormats, seriesWinner,
   type BestOf, type Series, type Team,
 } from "./draft/series";
-import { extensionSeries, restoreSession, serializeSession } from "./draft/simulationSession";
+import { extensionSeries } from "./draft/simulationSession";
 import { draftTurn } from "./draft/turn";
 import { fetchCatalog, type Catalog, type Hero } from "./heroes/catalog";
 import { HeroPool, type PoolExtras } from "./heroes/HeroPool";
 import { heroViewKeys, indexCatalog, resolveSelection, type IndexedCatalog } from "./heroes/heroPoolModel";
-import { SimulationTeams, TeamFileStatus, TeamPicker, useTeamFile } from "./teams/TeamPicker";
+import { SimulationTeams, TeamFileStatus, TeamPicker } from "./teams/TeamPicker";
 import { DeferredTab } from "./ui/DeferredTab";
 import type { TeamIndex } from "./teams/teamHistoryModel";
 import { BPBoard } from "./draft/BPBoard";
-import { GameBadge } from "./ui/GameBadge";
+import { brand, Navigation, pageName, useNavigation, type Tab } from "./app/Navigation";
 import { PeakBoard } from "./draft/PeakBoard";
 import { SeriesControls } from "./draft/SeriesControls";
 import { SeriesMenu } from "./draft/SeriesMenu";
 import { SettingsSwitch } from "./ui/SettingsSwitch";
-import { useSlidingIndicator } from "./ui/useSlidingIndicator";
+import { useSimulationSession } from "./draft/useSimulationSession";
 import { lightDismissHandlers, lightDismissProps } from "./ui/dialogDismiss";
-import markUrl from "./mark.svg?no-inline";
 import "./style.css";
 
 const Analytics = lazy(() => import("./analytics/TournamentAnalytics"));
 const TeamHistory = lazy(() => import("./teams/TeamHistory"));
 const emptyHeroes = new Map<string, Hero>();
-const pageName = { bp: "BP 模拟", heroes: "英雄图鉴", teams: "战队数据", analytics: "赛事分析" };
-type Tab = keyof typeof pageName | "extension";
 
 export type ExtensionProps = {
   tab: Tab;
@@ -51,20 +49,6 @@ type SimulatorProps = {
 
 function NoExtension({ children }: ExtensionProps) {
   return children({});
-}
-
-function currentPage(extraHash?: string): Tab {
-  const hash = location.hash.slice(1);
-  if (hash === extraHash) return "extension";
-  return hash === "heroes" || hash === "teams" || hash === "analytics" ? hash : "bp";
-}
-
-function loadSession(storageKey: string) {
-  try {
-    return restoreSession(JSON.parse(localStorage.getItem(storageKey) ?? "null"));
-  } catch {
-    return restoreSession(null);
-  }
 }
 
 function BPSettings({ series, onConfigure, onPractice, onReturn, onRules, onRestart, canRestart }: {
@@ -93,17 +77,13 @@ function BPSettings({ series, onConfigure, onPractice, onReturn, onRules, onRest
   </>}</SeriesMenu>;
 }
 
-const brand = "KPL-BPMind";
-const storageKey = "bpmind:kpl-2026-01:series:v1";
-
 export function Simulator({ extension }: SimulatorProps) {
   const Extension = extension?.component ?? NoExtension;
-  const [workspace, setWorkspace] = useState(() => loadSession(storageKey));
-  const [tab, setTab] = useState(() => currentPage(extension?.hash));
-  const title = tab === "extension" ? extension?.title : pageName[tab];
+  const { workspace, setWorkspace, persisted } = useSimulationSession();
+  const { tab, title, navigate } = useNavigation(extension);
   const [editingTeam, setEditingTeam] = useState<Team>();
   const { teamIds } = workspace;
-  const directory = useTeamFile<TeamIndex>("index", tab === "teams" || tab === "analytics" || !!editingTeam || !!teamIds);
+  const directory = useStaticData<TeamIndex>("team-data/index", tab === "teams" || tab === "analytics" || !!editingTeam || !!teamIds);
   const { clubs, names } = useMemo(() => {
     const A = directory.data?.teams.find(t => t.id === teamIds?.A);
     const B = directory.data?.teams.find(t => t.id === teamIds?.B);
@@ -119,12 +99,9 @@ export function Simulator({ extension }: SimulatorProps) {
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
-  const [persisted, setPersisted] = useState(true);
   const rules = useRef<HTMLDialogElement>(null);
   const reset = useRef<HTMLDialogElement>(null);
   const draftSearch = useRef<HTMLInputElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  const navGlide = useSlidingIndicator(navRef, tab, 'button[aria-current="page"]');
   const { history } = series;
   const winner = seriesWinner(series);
   const peak = isPeak(series);
@@ -143,10 +120,6 @@ export function Simulator({ extension }: SimulatorProps) {
   }
 
   useEffect(() => {
-    document.title = `${title} · ${brand}`;
-  }, [title, brand]);
-
-  useEffect(() => {
     const controller = new AbortController();
     fetchCatalog(controller.signal).then(data => {
       if (!controller.signal.aborted) setCatalog(indexCatalog(data));
@@ -155,11 +128,6 @@ export function Simulator({ extension }: SimulatorProps) {
     });
     return () => controller.abort();
   }, [attempt]);
-
-  useEffect(() => {
-    try { localStorage.setItem(storageKey, serializeSession(workspace)); setPersisted(true); }
-    catch { setPersisted(false); }
-  }, [workspace, storageKey]);
 
   function clearSelection() {
     setSelectedIds([]);
@@ -270,33 +238,6 @@ export function Simulator({ extension }: SimulatorProps) {
     clearSelection();
   }
 
-  useEffect(() => {
-    const restorePage = () => {
-      if (location.hash === "#content") return;
-      const next = currentPage(extension?.hash);
-      // A local-only bookmark should resolve to a shareable simulator URL on Pages.
-      if (!extension?.hash && next === "bp" && location.hash && location.hash !== "#bp") {
-        window.history.replaceState(window.history.state, "", "#bp");
-      }
-      if (next === tab) return;
-      // A modal in a retained tab would leave the new page inert after Back or Forward.
-      document.querySelectorAll<HTMLDialogElement>("#root dialog[open]").forEach(dialog => dialog.close());
-      setTab(next);
-    };
-    restorePage();
-    window.addEventListener("popstate", restorePage);
-    window.addEventListener("hashchange", restorePage);
-    return () => {
-      window.removeEventListener("popstate", restorePage);
-      window.removeEventListener("hashchange", restorePage);
-    };
-  }, [tab, extension?.hash]);
-
-  function navigate(next: typeof tab) {
-    if (tab !== next) window.history.pushState(null, "", "#" + (next === "extension" ? extension?.hash : next));
-    setTab(next);
-  }
-
   const bpVisible = tab === "bp" && !winner;
   const viewKeys = heroViewKeys(series, seriesSession);
   const catalogStatus = !catalog && <section className="panel catalog-status" aria-live="polite"><Grid2X2 size={24} aria-hidden="true"/>
@@ -307,19 +248,7 @@ export function Simulator({ extension }: SimulatorProps) {
 
   return <SimulationTeams.Provider value={{ names, clubs, choose: setEditingTeam }}>
     <a className="skip" href="#content">跳至工作区</a>
-    <header className="topbar"><div className="top-inner" data-local={extension ? true : undefined}>
-      <div className="brand"><img src={markUrl} alt="" width="24" height="24" /><span>{brand}</span></div>
-      <nav ref={navRef} data-glide-ready={navGlide.ready ? "true" : undefined} aria-label="主导航">
-        {navGlide.ready && <span className={`tab-glide${navGlide.animate ? " animate" : ""}`} style={navGlide.style} aria-hidden="true" />}
-        <button type="button" className={tab === "bp" ? "active" : ""} aria-current={tab === "bp" ? "page" : undefined} onClick={() => navigate("bp")}><LayoutDashboard size={14} aria-hidden="true" />{pageName.bp}</button>
-        {extension && <button type="button" className={tab === "extension" ? "active" : ""} aria-current={tab === "extension" ? "page" : undefined}
-          onClick={() => navigate("extension")}>{extension.icon}{extension.title}</button>}
-        <button type="button" className={tab === "teams" ? "active" : ""} aria-current={tab === "teams" ? "page" : undefined} onClick={() => navigate("teams")}><UsersRound size={14} aria-hidden="true"/>{pageName.teams}</button>
-        <button type="button" className={tab === "analytics" ? "active" : ""} aria-current={tab === "analytics" ? "page" : undefined}
-          onClick={() => navigate("analytics")}><ChartColumn size={14} aria-hidden="true"/>{pageName.analytics}</button>
-        <button type="button" className={tab === "heroes" ? "active" : ""} aria-current={tab === "heroes" ? "page" : undefined} onClick={() => navigate("heroes")}><Grid2X2 size={14} aria-hidden="true"/>{pageName.heroes}</button></nav>
-      <GameBadge season={catalog?.season} gameVersion={catalog?.gameVersion}/>
-    </div></header>
+    <Navigation tab={tab} navigate={navigate} extension={extension} catalog={catalog}/>
     <main id="content" className="page-shell" tabIndex={-1}>
       <div className="workspace" data-page={tab}>
         {tab !== "bp" && <h1 className="visually-hidden">{title}</h1>}

@@ -14,12 +14,15 @@ uv run --locked --group analytics python -m analytics --league 20260004 --draws 
 uv run --locked --group analytics pytest -q analytics/tests
 ```
 
-默认输出目录为 `data/analytics/v0.3.0-2020-onward/` 或 `data/analytics/v0.3.0-赛事ID/`，内含 `summary.md` 和 `events.sqlite3`。每批先在临时目录完整写入，校验后才移到目标位置。已有结果不会被覆盖。只安装分析依赖组时才引入 NumPy 和 SciPy，用于机会计数、稀疏正则回归和一一匹配。
+默认输出目录为 `data/analytics/v0.3.0-2020-onward/` 或 `data/analytics/v0.3.0-赛事ID/`，内含 `summary.md` 和 `events.sqlite3`。每批先在临时目录完整写入，校验后才移到目标位置。已有结果不会被覆盖。开发依赖组包含分析依赖。NumPy 和 SciPy 用于机会计数、稀疏正则回归和一一匹配。
 
 ## 网页数据
 
-工作台的「赛事分析」和静态站点共用 [网页导出模块](web.py)。模块优先读取当前版本的全量报告 `data/analytics/v0.3.0-2020-onward/events.sqlite3`。缺少全量报告时，通过 uv 以 `--draws 0` 生成并复用 `data/analytics/web-v0.3.0/events.sqlite3`。网页不使用重抽区间，快速报告和离线全量报告分开存放。模块核对 `source` 中记录的发布版本和 SHA-256，再从对应发布库统计含巅峰对决的蓝方胜局。按届核对场数和局数，快照缺届或来源不匹配时构建失败。运行单届分析不会更新网页快照。
+工作台和 Pages 共用[网页导出模块](web.py)。网页独立汇总战绩、禁选、英雄池和组合，不拟合模型，不计算换人效应、条件选择矩阵或重抽区间。离线命令的 `--draws 0` 仍会拟合模型并保留点估计，适合复核完整报告。
 
+首次读取缺少快照时由 uv 自动构建。快照位于 `data/analytics/web-v<数据版本>-<摘要前12位>-a<统计版本>-s<格式版本>/events.sqlite3`。修改统计口径时递增 [ANALYTICS_VERSION](__init__.py)，改变网页格式时递增 [WEB_SCHEMA_VERSION](web.py)。读取时校验两个版本及完整 SHA-256。按届核对场数和局数，校验通过后原子替换当前网页快照，其他版本和离线报告保留。
+
+- `uv run --locked python -m analytics.web build` 主动重建网页快照。
 - `python3 -m analytics.web index` 输出赛事目录和概览，对应 `analytics-data/index.json`。
 - `python3 -m analytics.web 20260004` 输出单届榜单与详情，对应 `analytics-data/20260004.json`。搭配和对位各按两名英雄、局数、首名英雄胜局存一次，查看第二名英雄的对位时反转胜负。
 - `npm --prefix frontend run build` 调用 `python3 -m analytics.web all`，按届写入 `frontend/dist/analytics-data/`。浏览器按需加载，免去整库下载和浏览器端 SQL 依赖。网页只保留展示所需的汇总字段，逐轮条件选择和模型区间仍查离线库。
@@ -27,7 +30,7 @@ uv run --locked --group analytics pytest -q analytics/tests
 
 ### 选手头像
 
-赛事分析与战队历史共用[头像清单](../frontend/src/teams/playerProfiles.json)。头像地址取自腾讯公开小局记录的 `battle_player_list[].player_icon`，按小局所属赛事、战队 ID 和统一选手名核对。每条清单的 `teams` 列出该照片适用的战队 ID 和赛事 ID。新增赛事时需核对该届名单再补录，不能只按同名沿用旧照片。
+赛事分析与战队历史共用[头像清单](../frontend/src/data/profiles/players.json)。头像地址取自腾讯公开小局记录的 `battle_player_list[].player_icon`，按小局所属赛事、战队 ID 和统一选手名核对。每条清单的 `teams` 列出该照片适用的战队 ID 和赛事 ID。新增赛事时需核对该届名单再补录，不能只按同名沿用旧照片。
 
 网页按需从腾讯图片服务加载头像。照片可能随资料更新，队服不一定对应参赛当季。缺图、来源冲突或加载失败时显示选手名首字。静态构建无需访问头像服务。
 

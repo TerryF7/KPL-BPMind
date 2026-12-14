@@ -27,7 +27,8 @@ def conditional(turns):
 def pairs(event):
     allies, opponents = defaultdict(Record), defaultdict(Record)
     uses, joint, later, later_wins = Counter(), Counter(), Counter(), Counter()
-    for game in event.drafts:
+    drafts = event.drafts
+    for game in drafts:
         picked = {h: t.number for t in game.turns if t.kind == "pick" for h in t.heroes}
         for i, team in enumerate(game.teams):
             uses.update(team.picks)
@@ -42,7 +43,7 @@ def pairs(event):
     same = [
         dict(hero=a, partner=b, **rec.result(), simultaneous=joint[a, b],
              p_partner_given_hero=rec.games / uses[a], p_hero_given_partner=rec.games / uses[b],
-             lift=2 * len(event.drafts) * rec.games / (uses[a] * uses[b]))
+             lift=2 * len(drafts) * rec.games / (uses[a] * uses[b]))
         for (a, b), rec in sorted(allies.items())
     ]
     versus = [

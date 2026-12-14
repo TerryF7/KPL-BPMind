@@ -2,10 +2,14 @@
 
 import json
 import re
+import sqlite3
 import subprocess
 import sys
 from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from . import ANALYTICS_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
@@ -16,17 +20,45 @@ from bpmind.dataset import SHA256, VERSION, connect
 REPORTS = ROOT / "data/analytics"
 
 
+# 网页数据字段或格式有变化时递增，不改变离线报告。
+WEB_SCHEMA_VERSION = 1
+
+
+def snapshot_path():
+    return REPORTS / f"web-v{VERSION}-{SHA256[:12]}-a{ANALYTICS_VERSION}-s{WEB_SCHEMA_VERSION}" / "events.sqlite3"
+
+
+def build_snapshot():
+    """仅生成网页需要的表，完成校验后原子发布。保留旧版本和独立复盘报告。"""
+    from .events import events
+    from .report import append_rows, tables
+
+    path = snapshot_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / path.name
+        with closing(connect()) as release, closing(sqlite3.connect(staged)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("""CREATE TABLE source(version TEXT, sha256 TEXT,
+                       analytics_version INTEGER, web_schema_version INTEGER) STRICT""")
+            db.execute("INSERT INTO source VALUES (?,?,?,?)",
+                       (VERSION, SHA256, ANALYTICS_VERSION, WEB_SCHEMA_VERSION))
+            for event in events(release):
+                for name, rows in tables(event):
+                    append_rows(db, event.id, name, rows)
+            event_index(db, release)
+            db.commit()
+            if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise ValueError("网页统计库未通过一致性检查")
+        staged.replace(path)
+    return path
+
+
 def web_snapshot():
-    """复用同版全量报告。网页不使用重抽区间，快速结果单独缓存。"""
-    full = REPORTS / f"v{VERSION}-2020-onward/events.sqlite3"
-    if full.is_file():
-        return full
-    output = REPORTS / f"web-v{VERSION}"
-    path = output / "events.sqlite3"
+    path = snapshot_path()
     if not path.is_file():
         subprocess.run(
-            ["uv", "run", "--locked", "--group", "analytics", "python", "-m", "analytics",
-             "--draws", "0", "--output", str(output)],
+            ["uv", "run", "--locked", "--group", "analytics", "python", "-m", "analytics.web", "build"],
             cwd=ROOT, stdout=sys.stderr, check=True,
         )
     return path
@@ -78,8 +110,12 @@ def event_index(db, release):
 
 def read(key, path=None):
     with closing(connect(path if path is not None else web_snapshot())) as db:
-        if db.execute("SELECT 1 FROM source WHERE version=? AND sha256=?", (VERSION, SHA256)).fetchone() is None:
+        sources = db.execute("SELECT * FROM source").fetchall()
+        if len(sources) != 1 or sources[0]["version"] != VERSION or sources[0]["sha256"] != SHA256:
             raise ValueError(f"复盘库与 KPL-Dataset v{VERSION} 版本或来源摘要不符")
+        source = dict(sources[0])
+        if (source.get("analytics_version"), source.get("web_schema_version")) != (ANALYTICS_VERSION, WEB_SCHEMA_VERSION):
+            raise ValueError("网页统计口径或格式版本不符，请重新生成网页快照")
         if key not in ("index", "all"):
             present = db.execute("SELECT 1 FROM events WHERE league=? AND year>=2020", (key,)).fetchone()
             return detail(db, key) if present else None
@@ -92,4 +128,7 @@ def read(key, path=None):
 
 if __name__ == "__main__":
     key, = sys.argv[1:]
-    print(json.dumps(read(key), ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+    if key == "build":
+        print(build_snapshot())
+    else:
+        print(json.dumps(read(key), ensure_ascii=False, separators=(",", ":"), allow_nan=False))

@@ -35,3 +35,37 @@ def test_web_rejects_mismatched_snapshot(tmp_path):
         db.commit()
     with pytest.raises(ValueError, match="摘要不符"):
         read("all", path)
+
+
+def test_web_skips_models_and_matches_full_report(finals, monkeypatch):
+    from analytics import report
+    from analytics.teams import strength
+    from analytics.web import detail
+
+    def project(draws):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.row_factory = sqlite3.Row
+            for name, rows in report.tables(finals, draws):
+                report.append_rows(db, finals.id, name, rows)
+            return detail(db, finals.id)
+
+    expected = project(0)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("网页统计不应调用复盘模型")
+
+    monkeypatch.setattr(report, "analyze", unexpected)
+    monkeypatch.setattr(strength, "fit", unexpected)
+    monkeypatch.setattr(report, "conditional", unexpected)
+    assert project(None) == expected
+
+
+@pytest.mark.parametrize("field", ["ANALYTICS_VERSION", "WEB_SCHEMA_VERSION"])
+def test_cache_versions_are_independent(field, monkeypatch):
+    from analytics import web
+
+    previous = web.web_snapshot()
+    monkeypatch.setattr(web, field, getattr(web, field) + 1)
+    assert web.snapshot_path() != previous
+    with pytest.raises(ValueError, match="版本不符"):
+        web.read("index", previous)

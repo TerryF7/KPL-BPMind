@@ -1,0 +1,16 @@
+/* Compact the four public views before the brand or game badge can collide. */
+@media (min-width: 681px) and (max-width: 760px) {
+  .top-inner:not([data-local]) nav button { padding-inline: 8px; }
+}
+@media (max-width: 575px) {
+  .top-inner:not([data-local]) .game-description { display: none; }
+}
+@media (max-width: 480px) {
+  .top-inner:not([data-local]) .brand span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+@media (max-width: 405px) {
+  .top-inner:not([data-local]) nav button { padding-inline: 5px; }
+}
+@media (max-width: 355px) {
+  .top-inner:not([data-local]) .game-badge { display: none; }
+}

@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { Plugin } from "vite";
 import { compareClubs, matchTeams, type HistoryGame, type HistoryMatch, type Lineup, type TeamIndex } from "../src/teams/teamHistoryModel.ts";
-import teamProfiles from "./teamProfiles.json" with { type: "json" };
+import teamProfiles from "../src/data/profiles/teams.json" with { type: "json" };
 
 const laneOrder = ["对抗路", "上路", "打野", "中路", "发育路", "下路", "游走"];
 function laneRank(lane: string | null) {
@@ -16,6 +16,20 @@ const profiles = new Map<string, { name: string; logo: string; pinyin?: string }
 function lineup(team: string | null): Lineup {
   return { team, picks: [], bans: [] };
 }
+
+// SQL projections from the pinned release, including null IDs on report-backed games.
+type GameRow = {
+  game_key: string; game_id: string; match_id: string; league_id: string; league_name: string;
+  stage_name: string | null; start_time: string | null; bo: number; game_number: number | null;
+  blue_team_id: string | null; red_team_id: string | null;
+  blue_team_name: string | null; red_team_name: string | null;
+  win_camp: HistoryGame["winner"]; duration_ms: number | null; bp_status: HistoryGame["coverage"];
+  order_status: string; pick_count: number; ban_count: number; incomplete: number;
+};
+type ActionRow = { game_key: string; camp: number; hero_id: string | null; hero_name: string | null };
+type PickRow = ActionRow & {
+  hero_id: string; hero_name: string; player_name: string | null; position_name: string | null;
+};
 
 // Read only the published tables. Local archives stay out of the site.
 export function readTeamFiles(db: DatabaseSync) {
@@ -34,7 +48,7 @@ export function readTeamFiles(db: DatabaseSync) {
     FROM games g JOIN matches m USING (match_key) JOIN leagues l USING (league_id)
     ORDER BY m.start_time DESC, m.match_key DESC, g.game_number IS NULL, g.game_number, g.game_key
   `);
-  for (const row of rows.iterate()) {
+  for (const row of rows.iterate() as Iterable<GameRow>) {
     if (!leagues.has(row.league_id)) leagues.set(row.league_id, row.league_name);
     for (const [id, name] of [[row.blue_team_id, row.blue_team_name], [row.red_team_id, row.red_team_name]]) {
       if (id && name && !names.has(id)) names.set(id, name);
@@ -62,13 +76,13 @@ export function readTeamFiles(db: DatabaseSync) {
     const game = games.get(id)!;
     return camp === 1 ? game.blue : game.red;
   }
-  for (const row of db.prepare("SELECT game_key, camp, hero_id, hero_name, player_name, position_name FROM lineups").iterate()) {
+  for (const row of db.prepare("SELECT game_key, camp, hero_id, hero_name, player_name, position_name FROM lineups").iterate() as Iterable<PickRow>) {
     heroes[row.hero_id] = row.hero_name;
     side(row.game_key, row.camp).picks.push([row.hero_id, row.player_name, row.position_name]);
   }
   // Ban ranges are singletons. Use hero IDs for stable display when no order is available.
-  for (const row of db.prepare("SELECT game_key, camp, hero_id, hero_name FROM bp_actions WHERE action = 'ban' ORDER BY game_key, order_min, hero_id").iterate()) {
-    if (row.hero_id) heroes[row.hero_id] = row.hero_name;
+  for (const row of db.prepare("SELECT game_key, camp, hero_id, hero_name FROM bp_actions WHERE action = 'ban' ORDER BY game_key, order_min, hero_id").iterate() as Iterable<ActionRow>) {
+    if (row.hero_id && row.hero_name) heroes[row.hero_id] = row.hero_name;
     side(row.game_key, row.camp).bans.push(row.hero_id);
   }
   for (const game of games.values()) {

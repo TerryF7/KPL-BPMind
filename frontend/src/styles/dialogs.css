@@ -1,0 +1,69 @@
+/* Concentric Liquid Glass Dialog Sheets */
+dialog {
+  width: min(476px, calc(100% - 32px)); padding: 0; max-height: calc(100dvh - 2rem); overflow: auto;
+  background-color: var(--glass-bg-solid);
+  background-image: var(--glass-sheen);
+  color: var(--ink);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sheet);
+  box-shadow: var(--glass-shadow-dock);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 240ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+dialog[open] { opacity: 1; }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.34); overflow: hidden; overscroll-behavior: contain;
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+dialog[open]::backdrop { opacity: 1; }
+@starting-style {
+  dialog[open], dialog[open]::backdrop { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog {
+    transform: translateY(10px) scale(.96);
+    transition-duration: 360ms;
+    transition-timing-function: var(--spring-sheet);
+  }
+  dialog[open] { transform: none; }
+  @starting-style {
+    dialog[open] { transform: translateY(10px) scale(.96); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog, dialog::backdrop { transition-duration: 100ms; }
+}
+details::details-content { interpolate-size: allow-keywords; overflow: clip; contain: layout; }
+details:not([open])::details-content { block-size: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  details::details-content {
+    transition-property: block-size, content-visibility, display;
+    transition-duration: 220ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+}
+.dialog-body { padding: 24px; }
+.dialog-body p {
+  margin-block: 14px;
+  font-size: 14px; line-height: 1.52; letter-spacing: -0.224px;
+  color: var(--ink-80); text-wrap: pretty;
+}
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.dialog-body .rule-steps { list-style: none; padding: 0; margin-block: 12px; }
+.rule-steps li {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 0; font-size: 14px; letter-spacing: -0.224px;
+  border-bottom: 1px solid var(--hairline);
+}
+.rule-steps li b { font-weight: 600; color: var(--ink); }
+.rule-steps li span { color: var(--muted); }
+.source-link { display: inline-block; margin-top: 6px; font-size: 14px; font-weight: 600; color: var(--primary); }

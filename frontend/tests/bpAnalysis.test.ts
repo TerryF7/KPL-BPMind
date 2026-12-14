@@ -10,7 +10,7 @@ const catalog: Catalog = { fetchedAt: "2026-01-01", sourceUrl: "https://example.
 ] };
 const all = { recommendations: true, winEstimate: true };
 const estimate = { blue: 54, red: 46, reason: "合成阵容说明" };
-const saved = { id: "connection-1", provider: "openai", model: "fixture" } as const;
+const saved = { id: "connection-1", provider: "openai", model: "fixture", baseUrl: "https://example.com" } as const;
 const signal = new AbortController().signal;
 function afterMoves(count: number) {
   return heroes.slice(0, count).reduce((series, hero) => recordHero(series, hero), newSeries());

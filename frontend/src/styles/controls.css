@@ -1,0 +1,101 @@
+/* Shared button styles */
+.quiet, .primary, .secondary-pill, .text-button, .icon-button {
+  justify-content: center; gap: 6px;
+  font-family: var(--font-text); font-weight: 400; white-space: nowrap;
+}
+.primary {
+  border: 1px solid transparent; border-radius: var(--radius-pill);
+  min-height: 38px; padding: 8px 20px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 14px; font-weight: 400; line-height: 1.29; letter-spacing: -0.224px;
+}
+.primary:hover:enabled { background: var(--primary-hover); }
+.primary:disabled {
+  background: #e5e7ec;
+  color: var(--ink-48); border-color: transparent;
+}
+.secondary-pill {
+  border: 1px solid var(--primary); border-radius: var(--radius-pill);
+  min-height: 34px; padding: 6px 15px;
+  background: transparent; color: var(--primary-text);
+  font-size: 13px; font-weight: 400; line-height: 1.25; letter-spacing: -0.18px;
+}
+.secondary-pill:hover:enabled {
+  background: var(--primary); border-color: var(--primary); color: #ffffff;
+}
+.secondary-pill:disabled { border-color: #d2d2d7; color: var(--ink-48); background: transparent; }
+.quiet {
+  min-height: 34px; padding: 6px 14px;
+  border: 1px solid #d2d2d7; border-radius: var(--radius-pill);
+  background: var(--canvas); color: var(--ink);
+  font-size: 13px; font-weight: 400; line-height: 1.29; letter-spacing: -0.2px;
+}
+.quiet:hover:enabled { background: var(--pearl); border-color: #a1a1a6; }
+.quiet:disabled, .text-button:disabled { color: var(--ink-48); opacity: .68; }
+.quiet:disabled { background: var(--parchment); border-color: var(--hairline); }
+.text-button, .icon-button { background: transparent; border: 0; color: var(--primary-text); font-size: 13px; letter-spacing: -0.18px; }
+.text-button { width: fit-content; min-height: 30px; padding: 4px 10px; border-radius: var(--radius-pill); font-weight: 400; }
+.text-button:hover:enabled { background: var(--primary-tint); text-decoration: none; }
+.icon-button { min-width: 32px; min-height: 32px; padding: 0; border-radius: var(--radius-pill); color: var(--ink-80); }
+.icon-button:hover:enabled { background: rgba(15, 23, 42, 0.07); color: var(--ink); }
+.dialog-head .icon-button {
+  width: 36px; height: 36px;
+  background-color: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: var(--glass-pill-lens);
+  color: var(--ink);
+}
+.dialog-head .icon-button:hover:enabled { background-color: #ffffff; }
+.error { color: var(--danger); margin-top: 8px; font-size: 13px; line-height: 1.43; }
+
+/* Shared form-control surface */
+.field-surface {
+  min-height: 44px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-pill);
+  background: var(--pearl); color: var(--ink);
+}
+.field-surface:not(:disabled, :has(:disabled)):hover {
+  border-color: var(--ink-48); background: var(--canvas);
+}
+.field-surface:focus-within {
+  outline: 2px solid var(--primary-focus); outline-offset: 1px;
+  border-color: var(--primary-focus); background: var(--canvas);
+}
+
+/* Content-Layer Utility Cards (HIG: Solid crisp surfaces beneath glass controls) */
+.panel {
+  background: var(--canvas);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+  min-width: 0;
+}
+.panel-heading {
+  min-height: 56px; padding: 10px var(--panel-inset);
+  border-bottom: 1px solid var(--hairline);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.panel h2, dialog h2 {
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 17px; line-height: 1.24; font-weight: 600; letter-spacing: -0.374px;
+  color: var(--ink);
+}
+.panel h2 svg, dialog h2 svg { color: var(--primary); }
+.panel-heading > span { font-size: 12px; color: var(--muted); letter-spacing: -0.12px; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* Footer */
+.site-footer {
+  margin-top: auto;
+  border-top: 1px solid var(--hairline);
+  padding-block: 18px max(18px, env(safe-area-inset-bottom, 0px));
+}
+.footer-inner {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px;
+  color: var(--muted);
+  font-size: 12px; line-height: 1.3; letter-spacing: -0.12px;
+}
+.footer-inner span { gap: 6px; }
+.footer-inner span:last-child { color: var(--ink-80); font-weight: 600; }

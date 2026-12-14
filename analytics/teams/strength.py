@@ -29,14 +29,9 @@ def _components(games):
     return components
 
 
-def profiles(event, draws):
+def profiles(event, draws=None):
+    """不传 draws 时只汇总战绩。传 0 仍拟合模型点估计。"""
     games = tuple(g for g in event.games if any(s.kpl for s in g.teams))
-    drafts = [freeze(g, retrospective=True) for g in games]
-    labels = labels_for(games)
-    model = fit(drafts, labels, TEAM)
-    keys = [key for key in model.index if key[0] == "team"]
-    samples = resample(model, drafts, labels, [g.match for g in games], keys, draws, int(event.id))
-    components = _components(games)
     names, results, stages, lineups = {}, defaultdict(Record), defaultdict(Record), defaultdict(set)
     opponents, others, series_wins, changes = defaultdict(list), defaultdict(Record), Counter(), Counter()
     for _, series in groupby(games, lambda g: g.match):
@@ -54,26 +49,40 @@ def profiles(event, draws):
                 other = g.teams[1-i]
                 stages[s.id, g.stage, s.group, other.group].add(g, i)
                 if other.kpl:
-                    opponents[s.id].append(model.coefficient("team", other.id))
+                    opponents[s.id].append(other.id)
                 else:
                     others[s.id].add(g, i)
         series_wins[victories.most_common(1)[0][0]] += 1
 
     teams = []
     for team, rec in sorted(results.items()):
-        score = model.coefficient("team", team)
-        low, high = interval(samples.get(("team", team)))
         teams.append(dict(
             team=team, name=names[team], **rec.result(count_teams=False), series_wins=series_wins[team],
             series_win_rate=rate(series_wins[team], len(rec.series)),
             vs_other=others[team].games, vs_other_wins=others[team].wins, rosters=len(lineups[team]),
-            changes_in_series=changes[team], component=components[team],
-            kpl_schedule=fmean(opponents[team]) if opponents[team] else None,
-            bt=score, p05=low, p95=high, neutral_vs_zero=float(expit(score)),
+            changes_in_series=changes[team],
         ))
+    if draws is not None:
+        _add_strength(teams, games, opponents, draws, int(event.id))
     groups = [dict(team=key, stage=stage, division=group, rival_division=enemy, **rec.result(count_teams=False))
               for (key, stage, group, enemy), rec in stages.items()]
     return teams, groups
+
+
+def _add_strength(teams, games, opponents, draws, seed):
+    drafts = [freeze(g, retrospective=True) for g in games]
+    labels = labels_for(games)
+    model = fit(drafts, labels, TEAM)
+    keys = [key for key in model.index if key[0] == "team"]
+    samples = resample(model, drafts, labels, [g.match for g in games], keys, draws, seed)
+    components = _components(games)
+    for row in teams:
+        team = row["team"]
+        score = model.coefficient("team", team)
+        low, high = interval(samples.get(("team", team)))
+        rivals = [model.coefficient("team", other) for other in opponents[team]]
+        row.update(component=components[team], kpl_schedule=fmean(rivals) if rivals else None,
+                   bt=score, p05=low, p95=high, neutral_vs_zero=float(expit(score)))
 
 
 def elo(reference, target, k=24.0):

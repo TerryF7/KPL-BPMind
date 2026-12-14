@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from itertools import groupby
 from sqlite3 import Connection
 
-from bpmind.draft.rules import TURNS, blocked_by_pick
+from bpmind.draft.rules import blocked_by_pick, checked_rounds
 
 from .teams.membership import divisions, memberships
 
@@ -92,29 +92,15 @@ def _turns(row, actions, lineup):
         raise ValueError(f"{gid} 的 BP 与出场表不符")
     if row["order_status"] == "blind_pick" and len(actions) == 10:
         return ()
-    # 两种历史手序来自 v0.3.0 逐手记录。18 手少第二阶段末两个 Ban。
-    size = row["ban_count"]
-    pattern = TURNS if size == 10 else TURNS[:14] + TURNS[16:]
-    if (row["order_status"] != "turn_ranges" or row["bp_status"] != "count_complete"
-            or size not in (8, 10) or len(actions) != len(pattern)):
-        raise ValueError(f"{gid} 的 BP 手数不符")
-    turns, taken, lo = [], set(), 1
-    for num, ((camp, kind), chunk) in enumerate(groupby(pattern), 1):
-        hi = lo + len(tuple(chunk)) - 1
-        heroes = []
-        for act in actions[lo - 1:hi]:
-            if act[:5] != (num, lo, hi, camp, kind):
-                raise ValueError(f"{gid} 第 {num} 轮次序不符")
-            hero = act["hero_id"]
-            if kind == "ban" and hero is None and not act["hero_name"]:
-                continue
-            if not hero or not act["hero_name"] or hero in taken:
-                raise ValueError(f"{gid} 英雄缺失或重复 {hero}")
-            taken.update(blocked_by_pick(hero) if kind == "pick" else {hero})
-            heroes.append(hero)
-        turns.append(Turn(num, camp - 1, kind, tuple(sorted(heroes))))
-        lo = hi + 1
-    return tuple(turns)
+    if row["order_status"] != "turn_ranges" or row["bp_status"] != "count_complete":
+        raise ValueError(f"{gid} 的 BP 状态不符")
+    try:
+        return tuple(
+            Turn(number, camp - 1, kind, tuple(sorted(a["hero_id"] for a in group if a["hero_id"])))
+            for number, camp, kind, group in checked_rounds(actions, row["ban_count"])
+        )
+    except ValueError as exc:
+        raise ValueError(f"{gid} {exc}") from exc
 
 
 # 发布库在下列赛段存在同队跨局复用。同赛段从第二局起均不假定全局池。

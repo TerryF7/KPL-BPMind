@@ -1,0 +1,9 @@
+{
+  "phases": [
+    { "kind": "ban",  "order": [1, 2, 1, 2] },
+    { "kind": "pick", "order": [1, 2, 2, 1, 1, 2] },
+    { "kind": "ban",  "order": [2, 1, 2, 1, 2, 1], "legacyOrder": [2, 1, 2, 1] },
+    { "kind": "pick", "order": [2, 1, 1, 2] }
+  ],
+  "yuanliuIds": ["581", "582", "583", "584", "585"]
+}

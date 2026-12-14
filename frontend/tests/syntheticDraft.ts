@@ -14,7 +14,7 @@ let series = newSeries();
 const positions = [];
 for (const hero of catalog.heroes.slice(0, 20)) {
   const context = analysisContext(series, catalog);
-  if (!context || context.turn === 21) throw new Error("普通局在第 20 手前结束");
+  if (!context || !("side" in context)) throw new Error("普通局在第 20 手前结束");
   positions.push({
     context, pair: canPair(context),
     ...eligibleFeatures(context, { recommendations: true, winEstimate: true }),

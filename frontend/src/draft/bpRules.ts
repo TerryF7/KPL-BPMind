@@ -1,3 +1,5 @@
+import schedule from "../../../backend/bpmind/draft/schedule.json" with { type: "json" };
+
 export type Side = "blue" | "red";
 type Kind = "ban" | "pick";
 export type Turn = { side: Side; kind: Kind; phase: number };
@@ -8,17 +10,14 @@ export const phaseNames: readonly string[] = ["第一轮禁用", "第一轮选�
 
 // Official 2026 KPL rules (published 2026-01-14, June 2026 edition on pvp.qq.com), section 6.1:
 // https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782
-// Each side listed below performs one named ban or pick in an ordinary game.
-const rounds: readonly { kind: Kind; order: readonly Side[] }[] = [
-  { kind: "ban", order: ["blue", "red", "blue", "red"] },
-  { kind: "pick", order: ["blue", "red", "red", "blue", "blue", "red"] },
-  { kind: "ban", order: ["red", "blue", "red", "blue", "red", "blue"] },
-  { kind: "pick", order: ["red", "blue", "blue", "red"] },
-];
-
-export const turns: readonly Turn[] = rounds.flatMap(({ kind, order }, phase) =>
-  order.map((side) => ({ side, kind, phase })),
-);
+// The simulator uses the current schedule. Legacy rounds are for historical analysis only.
+export const turns: readonly Turn[] = schedule.phases.flatMap(({ kind, order }, phase) => {
+  if (kind !== "ban" && kind !== "pick") throw new Error("无效的 BP 操作");
+  return order.map((camp): Turn => {
+    if (camp !== 1 && camp !== 2) throw new Error("无效的 BP 阵营");
+    return { side: camp === 1 ? "blue" : "red", kind, phase };
+  });
+});
 
 export function consecutiveTurnsAt(schedule: readonly Turn[], start: number): number {
   const first = schedule[start];
@@ -33,7 +32,7 @@ export function consecutiveTurnsAt(schedule: readonly Turn[], start: number): nu
 }
 
 // The five selectable Yuanliu forms listed in Tencent's official hero catalog.
-const yuanliuIds = new Set(["581", "582", "583", "584", "585"]);
+const yuanliuIds = new Set(schedule.yuanliuIds);
 
 export function actionUsesHero(action: Action, hero: Hero): boolean {
   return action.heroId === hero.id ||

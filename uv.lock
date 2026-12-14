@@ -56,7 +56,9 @@ analytics = [
 ]
 dev = [
     { name = "httpx" },
+    { name = "numpy" },
     { name = "pytest" },
+    { name = "scipy" },
 ]
 
 [package.metadata]
@@ -79,7 +81,9 @@ analytics = [
 ]
 dev = [
     { name = "httpx", specifier = ">=0.27,<1" },
+    { name = "numpy", specifier = ">=2.0,<3" },
     { name = "pytest", specifier = ">=8,<10" },
+    { name = "scipy", specifier = ">=1.14,<2" },
 ]
 
 [[package]]
