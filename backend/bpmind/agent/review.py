@@ -13,7 +13,8 @@ Relation = Literal["own", "enemy"]
 
 REVIEW_PROMPT = (
     "你负责 KPL 单届赛事复盘，仅选择一个最相关的查询。赛事由服务端从问题和上次复盘确定。"
-    "旧对话只用于理解指代，不要用历史数字回答。本手建议独立处理。英雄、选手、战队使用全名。"
+    "上次查询范围仅供理解指代。只切换届次时沿用同一对象和筛选项，明确指定新对象时按本轮查询。"
+    "不要用历史数字回答。本手建议独立处理。英雄和战队可用上次查询的 ID 或全名，选手使用全名。"
     "turn 是 BP 轮次，蓝方一抢为 5、红方首轮双选为 6、蓝方随后双选为 7。未指定轮次填 null。"
 )
 SELECT_PROMPT = (
@@ -59,6 +60,12 @@ def _review(runtime, topic, **args):
     ref = turn.position.bp_reference
     if turn.policy.history != "analytics" or (ref and not ref.live):
         raise ValueError("当前参考范围不能访问整届报告。")
+    if previous := turn.policy.repeat:
+        if previous.topic != topic:
+            raise ValueError("追问的复盘类型不符。")
+        args = previous.model_dump(exclude={"leagueId", "topic"})
+    if turn.policy.relative:
+        args.update(relative=turn.policy.relative, anchor=turn.policy.anchor)
     try:
         evidence = query(runtime.tool_call_id, turn.policy.league, topic, **args)
     except LookupProblem as exc:

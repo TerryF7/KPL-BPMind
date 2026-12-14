@@ -53,7 +53,14 @@ export function localCheck(text: string, context: AdviceContext): LaneCheck | { 
   return hero ? { check: "fit", heroId: hero.id } : { error: "请填写本手可选英雄的完整名称。" };
 }
 
-type Message = { role: "user" | "assistant"; content: string };
+type ReviewScope = { leagueId: string } & (
+  | { topic: "event" }
+  | { topic: "hero"; hero?: string | null; turn?: number | null }
+  | { topic: "relations"; trigger: string; candidate?: string | null; context: "own" | "enemy"; turn?: number | null }
+  | { topic: "team"; team: string }
+  | { topic: "player"; team: string; player: string; hero?: string | null }
+);
+export type Message = { role: "user"; content: string } | { role: "assistant"; content: string; review?: ReviewScope };
 
 export type LookupEvidence = {
   callId: string;
@@ -68,11 +75,36 @@ export type AnalyticsEvidence = {
   sourceVersion: string;
   facts: { label: string; value: string; numerator?: number; denominator?: number }[];
   notes: string[];
+  scope?: ReviewScope;
 };
 export type AssistantReply = { reply: string; evidence?: LookupEvidence; analyticsEvidence?: AnalyticsEvidence };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function validScope(value: unknown, league: unknown): value is ReviewScope {
+  if (!isRecord(value) || value.leagueId !== league || typeof league !== "string" || !/^\d{1,32}$/.test(league)) return false;
+  const id = (v: unknown) => typeof v === "string" && /^[1-9]\d{0,9}$/.test(v);
+  const turn = value.turn == null || (Number.isInteger(value.turn) && Number(value.turn) >= 1 && Number(value.turn) <= 17);
+  const team = typeof value.team === "string" && /^\d{1,32}$/.test(value.team);
+  const only = (...keys: string[]) => Object.keys(value).every(k => k === "leagueId" || k === "topic" || keys.includes(k));
+  switch (value.topic) {
+    case "event": return only();
+    case "hero": return only("hero", "turn") && (value.hero == null || id(value.hero)) && turn;
+    case "relations": return only("trigger", "candidate", "context", "turn") && id(value.trigger) &&
+      (value.candidate == null || id(value.candidate)) && (value.context === "own" || value.context === "enemy") && turn;
+    case "team": return only("team") && team;
+    case "player": return only("player", "hero", "team") && team && typeof value.player === "string" &&
+      value.player.trim().length > 0 && value.player.length <= 80 && (value.hero == null || id(value.hero));
+    default: return false;
+  }
+}
+
+export function assistantMessage(answer: AssistantReply): Message {
+  const scope = answer.analyticsEvidence?.scope;
+  if (scope) return { role: "assistant", content: "赛事复盘", review: scope };
+  return { role: "assistant", content: answer.reply.slice(0, 4000) };
 }
 
 export function readAssistantReply(body: unknown, context: AdviceContext): AssistantReply {
@@ -84,6 +116,7 @@ export function readAssistantReply(body: unknown, context: AdviceContext): Assis
     const data = body.analyticsEvidence;
     if (body.evidence != null || !isRecord(data) ||
         ![data.callId, data.leagueId, data.league, data.sourceVersion].every(s => typeof s === "string" && s.trim()) ||
+        (data.scope !== undefined && !validScope(data.scope, data.leagueId)) ||
         !Array.isArray(data.notes) || !data.notes.every(note => typeof note === "string") ||
         !Array.isArray(data.facts) || !data.facts.every(f => isRecord(f) &&
           typeof f.label === "string" && typeof f.value === "string" &&

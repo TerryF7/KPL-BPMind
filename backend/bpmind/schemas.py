@@ -138,9 +138,59 @@ def _check_public_pool(position: Context | FinishedPosition) -> None:
         raise ValueError("候选英雄 ID 不可重复。")
 
 
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class ReviewBase(StrictModel):
+    """只传递可重新查证的标识，不传递上一次的数字或工具权限。"""
+
+    leagueId: MatchId
+
+
+class EventReview(ReviewBase):
+    topic: Literal["event"]
+
+
+class HeroReview(ReviewBase):
+    topic: Literal["hero"]
+    hero: HeroId | None = None
+    turn: int | None = Field(default=None, ge=1, le=17)
+
+
+class PairReview(ReviewBase):
+    topic: Literal["relations"]
+    trigger: HeroId
+    candidate: HeroId | None = None
+    context: Literal["own", "enemy"]
+    turn: int | None = Field(default=None, ge=1, le=17)
+
+
+class TeamReview(ReviewBase):
+    topic: Literal["team"]
+    team: MatchId
+
+
+class PlayerReview(ReviewBase):
+    topic: Literal["player"]
+    team: MatchId
+    player: Name
+    hero: HeroId | None = None
+
+
+ReviewScope = Annotated[EventReview | HeroReview | PairReview | TeamReview | PlayerReview, Field(discriminator="topic")]
+
+
 class Message(WireModel):
     role: Literal["user", "assistant"]
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    review: ReviewScope | None = None
+
+    @model_validator(mode="after")
+    def assistant_scope(self) -> Self:
+        if self.role != "assistant" and self.review is not None:
+            raise ValueError("只有助手的历史复盘消息可以携带查询范围。")
+        return self
 
 
 class ChatRequest(WireModel):
@@ -155,10 +205,6 @@ class ChatRequest(WireModel):
 
 
 Lane = Literal["对抗路", "中路", "打野", "发育路", "游走"]
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
 
 
 class EvidenceHero(StrictModel):
@@ -188,6 +234,13 @@ class AnalyticsEvidence(StrictModel):
     sourceVersion: str
     facts: list[AnalyticsFact]
     notes: list[str]
+    scope: ReviewScope | None = None
+
+    @model_validator(mode="after")
+    def check_league(self) -> Self:
+        if self.scope and self.scope.leagueId != self.leagueId:
+            raise ValueError("复盘范围与证据赛事不一致。")
+        return self
 
 
 class ChatAnswer(StrictModel):

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { CornerDownLeft, MessagesSquare } from "lucide-react";
-import { askAssistant, localCheck, type AdviceContext, type AnalyticsEvidence, type AssistantReply, type LookupEvidence, type Question } from "./advice";
+import { askAssistant, assistantMessage, localCheck, type AdviceContext, type AnalyticsEvidence, type AssistantReply, type LookupEvidence, type Message, type Question } from "./advice";
 import type { ModelConnection } from "./modelConnection";
 import { featureNames } from "./useAssistantSettings";
 
@@ -75,10 +75,10 @@ export function BPChat({ active, connection, context, onError }: {
       query = local;
     } else {
       if (!connection) return showInputError("自由提问需要先在「AI 辅助」连接模型。");
-      const messages: { role: "user" | "assistant"; content: string }[] = [];
+      const messages: Message[] = [];
       for (const previous of exchanges.filter(item => !item.local && item.answer).slice(-3)) {
         messages.push({ role: "user", content: `${previous.label}：${previous.question}` },
-          { role: "assistant", content: previous.answer!.reply.slice(0, 4000) });
+          assistantMessage(previous.answer!));
       }
       messages.push({ role: "user", content: text });
       query = { messages, connection };

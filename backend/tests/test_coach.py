@@ -717,7 +717,8 @@ def test_review_tool_reuses_prior_league_and_surfaces_misses(client, question, m
 
     monkeypatch.setattr("bpmind.agent.review.query", lookup)
     question["messages"] = [{"role": "user", "content": "2026 夏季赛战绩"},
-                            {"role": "assistant", "content": "【赛事复盘 · 2026年KPL夏季赛】\n合成回答"},
+                            {"role": "assistant", "content": "任意标题，旧结果 7/11",
+                             "review": {"leagueId": "20260003", "topic": "event"}},
                             {"role": "user", "content": "那其他统计呢？"}]
 
     def respond(n, payload):
@@ -727,5 +728,54 @@ def test_review_tool_reuses_prior_league_and_surfaces_misses(client, question, m
 
     sdk_scenario(monkeypatch, respond)
     result = client.post("/api/ai/chat", json=question)
-    assert calls == [("call_synthetic", "2026年KPL夏季赛", params)]
+    assert calls == [("call_synthetic", "20260003", params)]
     assert result.json() == {"reply": "合成缺失报告"}
+
+
+def test_previous_edition_reuses_verified_filters_without_copying_output(client, question, monkeypatch):
+    from bpmind.history.tournament import LookupProblem
+
+    calls = []
+
+    def lookup(call_id, league, topic, **kwargs):
+        calls.append((league, topic, kwargs))
+        raise LookupProblem("合成缺失报告")
+
+    monkeypatch.setattr("bpmind.agent.review.query", lookup)
+    review = {"leagueId": "20250002", "topic": "hero", "hero": "525", "turn": 5}
+    question["messages"] = [{"role": "user", "content": "2025 夏季赛鲁班大师一抢"},
+                            {"role": "assistant", "content": "【赛事复盘 · 2026年总】7/11", "review": review},
+                            {"role": "user", "content": "那上一届呢？"}]
+
+    def respond(n, payload):
+        assert "7/11" not in str(payload["input"])
+        if n == 1:
+            assert [spec["name"] for spec in payload["tools"]] == ["get_hero_stats"]
+            return [function_item(name="get_hero_stats", arguments=json.dumps({"hero": None, "turn": None}))]
+        return [assistant_message(json.dumps({"callId": "call_synthetic", "indices": []}))]
+
+    sdk_scenario(monkeypatch, respond)
+    result = client.post("/api/ai/chat", json=question)
+    assert result.json() == {"reply": "合成缺失报告"}
+    assert calls == [("20250002", "hero", {"hero": "525", "turn": 5, "relative": "previous", "anchor": "20250002"})]
+
+
+def test_replay_discards_previous_event_exchange_and_rejects_invalid_scope(client, question, monkeypatch):
+    review = {"leagueId": "20250002", "topic": "hero", "hero": "525", "turn": 5}
+    question["context"]["bpReference"] = {"decisionDate": "2026-10-10", "leagueId": "20260004"}
+    question["messages"] = [{"role": "user", "content": "合成旧问题 7/11"},
+                            {"role": "assistant", "content": "合成旧答案 8/12", "review": review},
+                            {"role": "user", "content": "本手推荐谁？"}]
+
+    def respond(n, payload):
+        assert not payload.get("tools")
+        assert all(marker not in str(payload["input"]) for marker in ("7/11", "8/12", "20250002"))
+        return [assistant_message("合成本手建议")]
+
+    sdk_scenario(monkeypatch, respond)
+    assert client.post("/api/ai/chat", json=question).json() == {"reply": "合成本手建议"}
+    for change in [{"turn": 18}, {"topic": "team"}, {"leagueId": "年总"}, {"facts": []}]:
+        question["messages"][1]["review"] = {**review, **change}
+        assert client.post("/api/ai/chat", json=question).status_code == 422
+    question["messages"] = [{"role": "user", "content": "合成问题", "review": review}]
+    assert client.post("/api/ai/chat", json=question).status_code == 422

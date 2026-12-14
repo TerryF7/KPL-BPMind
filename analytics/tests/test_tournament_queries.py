@@ -120,3 +120,35 @@ def test_legacy_compatibility_is_explicit(report, tmp_path, monkeypatch):
     monkeypatch.setattr(catalog, "MODEL_VERSION", 2)
     with pytest.raises(LookupProblem, match="不匹配"):
         query("id", None, "event")
+
+
+@pytest.mark.parametrize("start,relative,anchor,expected", [
+    ("20260003", "previous", "20260003", "20250002"),
+    ("20250002", "previous", "20250002", "20240002"),
+    ("夏季赛", "previous", "20250002", "20240002"),
+    ("20260004", "previous", "20260004", "20250003"),
+    ("20220001", "previous", "20220001", "202100201"),
+    ("202100201", "previous", "202100201", "20200001"),
+    ("夏季赛", "latest", None, "20260003"),
+])
+def test_edition_by_family_and_end_time(monkeypatch, start, relative, anchor, expected):
+    monkeypatch.setattr(tournament, "_snapshots", lambda: [(web.web_snapshot(), "web")])
+    result = query("id", start, "event", relative=relative, anchor=anchor)
+    assert result.scope.leagueId == result.leagueId == expected
+
+
+@pytest.mark.parametrize("start", [None, "20220002", "20210021", "20190001"])
+def test_unknown_or_absent_prior_edition_does_not_default_to_latest(start):
+    with pytest.raises(LookupProblem, match="参照|未找到"):
+        query("id", start, "event", relative="previous")
+
+
+def test_scopes_use_resolved_identifiers():
+    hero = query("id", None, "hero", hero="鲁班大师", turn=5).scope
+    assert (hero.hero, hero.turn) == ("525", 5)
+    player = query("id", None, "player", team="WB", player="梓墨", hero="曹操").scope
+    assert (player.player, player.team, player.hero) == ("梓墨", "10003", "128")
+    team = query("id", None, "team", team="WB").scope
+    assert team.team == player.team
+    pair = query("id", None, "relations", trigger="盾山", candidate="钟馗", context="enemy", turn=6).scope
+    assert (pair.trigger, pair.candidate, pair.context, pair.turn) == ("509", "175", "enemy", 6)

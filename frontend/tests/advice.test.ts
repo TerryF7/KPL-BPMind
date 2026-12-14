@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adviceContext, askAssistant, canPair, localCheck, readAssistantReply } from "../src/assistant/advice.ts";
+import { adviceContext, askAssistant, assistantMessage, canPair, localCheck, readAssistantReply } from "../src/assistant/advice.ts";
 import type { Catalog } from "../src/heroes/catalog.ts";
 import { finishGame, newSeries, recordHero, type Series } from "../src/draft/series.ts";
 
@@ -146,4 +146,18 @@ test("synthetic event evidence stays distinct from the current legal pool", () =
   assert.deepEqual(readAssistantReply(reply, context), reply);
   assert.throws(() => readAssistantReply({ ...reply, evidence: {} }, context));
   assert.throws(() => readAssistantReply({ ...reply, analyticsEvidence: { ...analyticsEvidence, facts: [{}] } }, context));
+});
+
+test("only validated review identifiers and filters travel with a follow-up", () => {
+  const context = adviceContext(newSeries(), catalog)!;
+  const review = { topic: "relations", leagueId: "20250002", trigger: "509", candidate: "175", context: "enemy", turn: 6 };
+  const answer = (scope: unknown) => readAssistantReply({
+    reply: "任意标题 · 先前统计 7/11",
+    analyticsEvidence: { leagueId: "20250002", league: "合成", sourceVersion: "test", callId: "1", notes: [], facts: [], scope },
+  }, context);
+  assert.deepEqual(assistantMessage(answer(review)), { role: "assistant", content: "赛事复盘", review });
+  assert.doesNotThrow(() => answer({ leagueId: "20250002", topic: "player", player: "合成", team: "1", hero: null }));
+  for (const change of [{ leagueId: "123" }, { turn: 18 }, { candidate: "英雄" }, { context: "other" }, { facts: [] }]) {
+    assert.throws(() => answer({ ...review, ...change }));
+  }
 });

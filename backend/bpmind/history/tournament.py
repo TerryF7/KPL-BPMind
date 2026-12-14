@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from kpl_core.dataset import VERSION, connect
 
-from ..schemas import AnalyticsEvidence, AnalyticsFact
+from ..schemas import AnalyticsEvidence, AnalyticsFact, EventReview, HeroReview, PairReview, PlayerReview, TeamReview
 
 
 class LookupProblem(ValueError):
@@ -42,24 +42,48 @@ def _normalized(text):
     return re.sub(r"\s|王者荣耀|kpl|年(?!度)", "", text.casefold().replace("年总", "年度总决赛"))
 
 
-def _event(release, requested):
+def _family(name):
+    return re.sub(r"^20\d{2}", "", _normalized(name))
+
+
+def _select_event(events, requested, relative=None, anchor=None):
     if requested == "multiple":
         raise LookupProblem("请一次指定一届赛事，避免混合不同届次的样本。")
-    # 即使报告漏届，也不能把上一届冒充最新一届。
-    today = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
-    events = release.execute("""
-        SELECT league_id, league_name FROM leagues
-        WHERE year>=2020 AND status=2 AND date(end_time)<? ORDER BY end_time DESC, league_id DESC
-    """, (today,)).fetchall()
+    if relative == "previous" and not requested and not anchor:
+        raise LookupProblem("请先指定参照赛事，例如 2026 年 KPL 夏季赛，再查询上一届。")
+    matches = events
     if requested:
         key = _normalized(requested)
         exact = [r for r in events if requested == r[0] or key == _normalized(r[1])]
-        events = exact or [r for r in events if key and key in _normalized(r[1])]
-        if len(events) > 1:
-            raise LookupProblem("请指定一届赛事，例如" + "、".join(r[1] for r in events[:3]) + "。")
-    if not events:
+        family = [r for r in events if key == _family(r[1])]
+        matches = exact or family or [r for r in events if key and key in _normalized(r[1])]
+        if len(matches) > 1 and (not relative or not family):
+            raise LookupProblem("请指定一届赛事，例如" + "、".join(r[1] for r in matches[:3]) + "。")
+    if not matches:
         raise LookupProblem("未找到指定的已结束赛事，请核对年份和赛事名。")
-    league, name = events[0]
+    if relative != "previous":
+        return matches[0]
+
+    # 上一届按同类赛事的完赛时间判断，不能按 ID 减一或跨到其他杯赛、季前赛。
+    base = matches[0]
+    if anchor and requested and not requested.startswith("20"):
+        base = next((r for r in events if r[0] == anchor), None)
+        if base is None or _family(base[1]) != _family(matches[0][1]):
+            raise LookupProblem("请明确上一届所参照的赛事和年份。")
+    earlier = next((r for r in events if r[2] < base[2] and _family(r[1]) == _family(base[1])), None)
+    if not earlier:
+        raise LookupProblem(f"未找到{base[1]}的上一届已结束赛事。")
+    return earlier
+
+
+def _event(release, requested, relative=None, anchor=None):
+    # 即使报告漏届，也不能把上一届冒充最新一届。
+    today = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
+    events = release.execute("""
+        SELECT league_id, league_name, end_time FROM leagues
+        WHERE year>=2020 AND status=2 AND date(end_time)<? ORDER BY end_time DESC, league_id DESC
+    """, (today,)).fetchall()
+    league, name, _ = _select_event(events, requested, relative, anchor)
     counts = release.execute("""
         SELECT count(DISTINCT match_key), count(*), sum(win_camp=1)
         FROM games JOIN matches USING(match_key) WHERE league_id=? AND win_camp IN (1,2)
@@ -99,6 +123,7 @@ class Report:
         return matches[0]["id"], matches[0]["name"]
 
     def overview(self):
+        self.result.scope = EventReview(leagueId=self.league, topic="event")
         e = self.event
         self.fact("系列赛", e["series"])
         self.fact("普通局", e["regular"])
@@ -108,12 +133,14 @@ class Report:
 
     def hero(self, hero, turn):
         if hero is None:
+            self.result.scope = HeroReview(leagueId=self.league, topic="hero")
             for h in self.rows("""SELECT * FROM heroes WHERE league=?
                     ORDER BY picks+bans DESC, picks DESC, hero LIMIT 10"""):
                 self.rate(h["name"] + " 普通局 BP 率", h["picks"] + h["bans"], self.event["regular"])
             self.result.notes.append("按普通局禁选次数列出前十名。")
             return
         hid, name = self.entity("英雄", hero)
+        self.result.scope = HeroReview(leagueId=self.league, topic="hero", hero=hid, turn=turn)
         h, = self.rows("SELECT * FROM heroes WHERE league=? AND hero=?", hid)
         self.rate(name + " 普通局 BP 率", h["picks"] + h["bans"], self.event["regular"])
         self.fact(name + " 选用 / 禁用", f"{h['picks']} / {h['bans']}")
@@ -136,6 +163,8 @@ class Report:
         other = self.entity("英雄", candidate)[0] if candidate else None
         if other == anchor:
             raise LookupProblem("普通局关系需要两名不同的英雄。")
+        self.result.scope = PairReview(leagueId=self.league, topic="relations", trigger=anchor,
+                                       candidate=other, context=context, turn=turn)
         self.result.notes.append("普通局。条件频率仅比较同轮候选仍可选的局，双选无先后。共现与胜负均不能证明克制。")
         if "conditions" in self.tables:
             rows = self.rows("""
@@ -179,6 +208,7 @@ class Report:
 
     def team(self, team):
         tid, name = self.entity("战队", team)
+        self.result.scope = TeamReview(leagueId=self.league, topic="team", team=tid)
         row, = self.rows("SELECT * FROM teams WHERE league=? AND team=?", tid)
         self.rate(name + " 系列赛胜率", row["series_wins"], row["series"])
         self.rate(name + " 小局胜率（含巅峰）", row["wins"], row["games"])
@@ -204,6 +234,8 @@ class Report:
         self.rate("出场小局胜率（含巅峰）", p["wins"], p["games"])
         self.fact("普通局英雄池", p["pool_size"])
         hid = self.entity("英雄", hero)[0] if hero else None
+        self.result.scope = PlayerReview(leagueId=self.league, topic="player", team=p["team"],
+                                         player=p["player"], hero=hid)
         rows = self.rows("""SELECT m.*, h.name FROM mastery m JOIN heroes h USING(league,hero)
                         WHERE league=? AND m.team=? AND m.player=? AND (? IS NULL OR m.hero=?)
                         ORDER BY games DESC, m.hero, lane LIMIT 10""", p["team"], p["player"], hid, hid)
@@ -226,10 +258,10 @@ def _coefficient(row, key):
     return value
 
 
-def query(call_id, league, topic, **kwargs):
+def query(call_id, league, topic, *, relative=None, anchor=None, **kwargs):
     try:
         with closing(connect()) as release:
-            code, name, counts = _event(release, league)
+            code, name, counts = _event(release, league, relative, anchor)
         last_error = None
         for path, kind in _snapshots():
             if not path.is_file():

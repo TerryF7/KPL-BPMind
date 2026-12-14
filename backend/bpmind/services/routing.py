@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal, get_args
 
-from ..schemas import Context, Lane
+from ..schemas import Context, Lane, ReviewScope
 
 CandidatePolicy = Literal["required", "auto", "none"]
 
@@ -15,6 +15,9 @@ class TurnPolicy:
     requested_lanes: tuple[str, ...]
     history: Literal["lanes", "relations", "analytics", "none"]
     league: str | None = None
+    relative: Literal["previous", "latest"] | None = None
+    anchor: str | None = None
+    repeat: ReviewScope | None = None
 
     @property
     def required(self):
@@ -24,6 +27,8 @@ class TurnPolicy:
     def queries(self) -> tuple[str, ...]:
         """按展示顺序列出本手授权的查询，空集合直接回答。"""
         if self.history == "analytics":
+            if self.repeat:
+                return ("pairs" if self.repeat.topic == "relations" else self.repeat.topic,)
             return ("event", "hero", "pairs", "team", "player")
         allowed = () if self.candidates == "none" else ("candidates",)
         return allowed if self.history == "none" else (*allowed, self.history)
@@ -71,6 +76,8 @@ _EVENT = re.compile(
 _REVIEW = re.compile(r"赛事分析|最近一届|最新一届|复盘|战绩|参赛|战队|选手|英雄池|一抢率|可一抢|禁选率|出场率|选用率|禁用率|"
                      r"BP\s*率|胜率|胜场|赢了|几局|多少局|几场|多少场|交手|对阵|热度|使用率|换人|常用英雄", re.I)
 _CURRENT = re.compile(r"本手|这手|当前|这轮|现在|本局|推荐|建议|我[方们]?(?:拿|选|禁)")
+_PREVIOUS = re.compile(r"(?:上|前)一?届")
+_LATEST = re.compile(r"最新|最近一届")
 
 
 def draft_question(question: str) -> str | None:
@@ -97,10 +104,19 @@ def review_league(question: str, previous: str | None):
     year = re.search(r"20\d{2}", text)
     if year:
         return year[0]
-    return None if re.search(r"最新|最近一届|上一届", text) else previous
+    return None if _LATEST.search(text) else previous
 
 
-def plan_turn(position: Context, question: str, previous: str | None = None) -> TurnPolicy:
+def _only_period(question: str) -> bool:
+    """仅切换届次时沿用查询对象和筛选项，提到新对象时由本轮重新解析。"""
+    text = re.sub(r"\s", "", question)
+    if not (_PREVIOUS.search(text) or _LATEST.search(text) or _EVENT.search(text) or re.search(r"20\d\d", text)):
+        return False
+    text = _EVENT.sub("", text)
+    return not re.sub(r"20\d\d年?|(?:上|前)一?届|最新一?届?|最近一届|那|换成|换到|再看|如果是|的|看|呢|[，,？?。]", "", text)
+
+
+def plan_turn(position: Context, question: str, previous: ReviewScope | None = None) -> TurnPolicy:
     text = question_focus(question)
     lanes = tuple(lane for lane in get_args(Lane) if lane in text)
     candidates = _candidate_policy(position, text, lanes)
@@ -108,13 +124,17 @@ def plan_turn(position: Context, question: str, previous: str | None = None) -> 
         return TurnPolicy(candidates, lanes, "none")
 
     reference = position.bp_reference
-    event = _EVENT.search(re.sub(r"\s", "", question))
-    follows = previous and re.search(r"呢|那|再看|同届|这届|他们|他还|她还|换成|还有|其中|这场|刚才", question)
+    compact = re.sub(r"\s", "", question)
+    event = _EVENT.search(compact)
+    relative = "previous" if _PREVIOUS.search(compact) else "latest" if _LATEST.search(compact) else None
+    follows = previous and (relative or re.search(r"呢|那|再看|同届|这届|他们|他还|她还|换成|还有|其中|这场|刚才", question))
     lane_only = re.search(r"分路|哪条路|打过什么位置", question) and not _REVIEW.search(question)
     if ((not reference or reference.live) and not lane_only
-            and (event or ((_REVIEW.search(question) or follows) and not _CURRENT.search(question))
+            and (event or ((_REVIEW.search(question) or follows or relative == "previous") and not _CURRENT.search(question))
                  or re.search(r"复盘|赛事分析|历史战绩|最近一届|最新一届", question))):
-        return TurnPolicy("none", (), "analytics", review_league(question, previous if follows else None))
+        anchor = previous.leagueId if follows else None
+        return TurnPolicy("none", (), "analytics", review_league(question, anchor), relative,
+                          anchor if relative == "previous" else None, previous if _only_period(question) else None)
     if reference and re.search(r"搭档|搭配|配合|组合|联动|克制|反制|针对|应对|保护|拆解|双选|同队|关系|反选|拆阵", question):
         return TurnPolicy(candidates, lanes, "relations")
     # 受限回放不能经由全库分路工具读取参考范围外的信息。

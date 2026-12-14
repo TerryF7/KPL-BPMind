@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import re
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import SystemMessage
@@ -21,15 +20,19 @@ def _load_tool_runner():
 
 async def run_bp_agent(request: ChatRequest, model: BaseChatModel) -> ChatAnswer:
     question = request.messages[-1].content
-    previous = next((match[1] for m in reversed(request.messages) if m.role == "assistant"
-                     and (match := re.match(r"【赛事复盘 · ([^】]{1,80})】", m.content))), None)
+    previous = request.messages[-2].review if len(request.messages) > 1 else None
     policy = plan_turn(request.context, question, previous)
     if policy.history == "analytics":
         run = await asyncio.to_thread(_load_tool_runner)
         from .review import REVIEW_PROMPT
 
-        review = await run(model, request.context, policy, REVIEW_PROMPT,
-                           [(m.role, m.content) for m in request.messages])
+        messages = []
+        if previous:
+            if len(request.messages) >= 3 and request.messages[-3].role == "user":
+                messages.append(("user", request.messages[-3].content))
+            messages.append(("assistant", "上次查询范围 " + previous.model_dump_json(exclude_none=True)))
+        messages.append(("user", question))
+        review = await run(model, request.context, policy, REVIEW_PROMPT, messages)
         # 第二个请求不接收整届报告或先前复盘内容，也不开放工具。
         if current := draft_question(question):
             draft = await model_snapshot(request.context)
@@ -45,11 +48,12 @@ async def run_bp_agent(request: ChatRequest, model: BaseChatModel) -> ChatAnswer
     instructions = chat_instructions(policy, has_evidence="bpEvidence" in snapshot)
     if "choiceEvidence" in snapshot:
         instructions += "\n" + CHOICE_GUIDANCE
-    messages = [
-        ("user", json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"))),
-        *((item.role, item.content) for item in request.messages
-          if not (item.role == "assistant" and item.content.startswith("【赛事复盘 · "))),
-    ]
+    # 本手和时间受限的回放都排除整个复盘问答对。兼容旧客户端只做过滤，不解析标题。
+    omitted = {j for i, item in enumerate(request.messages)
+               if item.role == "assistant" and (item.review or item.content.startswith("【赛事复盘 · "))
+               for j in (i - 1, i)}
+    messages = [("user", json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"))),
+                *((item.role, item.content) for i, item in enumerate(request.messages) if i not in omitted)]
     if not policy.queries:
         reply = await model.ainvoke([SystemMessage(instructions), *messages])
         return text_answer(validate_response(reply))
