@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from bpmind.dataset import VERSION
+from kpl_core.dataset import VERSION
 
 from .report import build
 

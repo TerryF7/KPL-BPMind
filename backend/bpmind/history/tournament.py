@@ -6,7 +6,8 @@ from contextlib import closing
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from ..dataset import VERSION, connect
+from kpl_core.dataset import VERSION, connect
+
 from ..schemas import AnalyticsEvidence, AnalyticsFact
 
 

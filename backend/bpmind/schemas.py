@@ -7,8 +7,8 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 
-from .draft.rules import TURNS, blocked_by_pick
-from .history.relations import MAX_DAYS
+from kpl_core.competitions import MAX_DAYS, REFERENCE_LEAGUES
+from kpl_core.rules import TURNS, blocked_by_pick
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 HeroId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,9}$")]
@@ -48,7 +48,7 @@ class BPReference(WireModel):
     """按上海日期取 [start, before) 内的参考系列赛，决策当日不纳入。"""
 
     decision_date: ISODate
-    league_id: Literal["20260001", "20260003", "20260004"] | None = None
+    league_id: Literal[*REFERENCE_LEAGUES] | None = None
     start: ISODate | None = None
     before: ISODate | None = None
     match_ids: list[MatchId] | None = Field(default=None, min_length=1, max_length=256)

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Iterator
 
 import numpy as np
-from bpmind.draft.rules import blocked_by_pick
+from kpl_core.rules import blocked_by_pick
 
 from .events import Game
 

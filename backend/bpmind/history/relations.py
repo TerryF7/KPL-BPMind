@@ -6,11 +6,12 @@ from datetime import date
 from itertools import combinations
 from pathlib import Path
 
-from ..draft.rules import TURNS, WINDOWS, blocked_by_pick
+from kpl_core.competitions import MAX_DAYS
+from kpl_core.rules import TURNS, WINDOWS, blocked_by_pick
+
 from .drafts import Draft, History, load_history
 
 
-MAX_DAYS = 60
 # 观察门槛用于抑制单场偶然选择，不代表通过统计显著性检验。
 MIN_HITS, MIN_TEAMS, MIN_EXPOSED, MIN_BASE = 3, 2, 5, 10
 

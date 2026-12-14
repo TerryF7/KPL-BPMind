@@ -1,4 +1,4 @@
-import schedule from "../../../backend/bpmind/draft/schedule.json" with { type: "json" };
+import schedule from "../../../backend/kpl_core/schedule.json" with { type: "json" };
 
 export type Side = "blue" | "red";
 type Kind = "ban" | "pick";

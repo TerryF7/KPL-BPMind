@@ -8,8 +8,9 @@ from contextlib import closing
 from dataclasses import dataclass
 from functools import lru_cache
 
-from ..dataset import connect
-from ..draft.rules import CURRENT_BANS, TURNS, WINDOWS
+from kpl_core.dataset import connect
+from kpl_core.rules import CURRENT_BANS, TURNS, WINDOWS
+
 from ..history.drafts import load_history
 from ..schemas import Context
 

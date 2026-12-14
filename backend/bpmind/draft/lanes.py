@@ -4,8 +4,9 @@ from collections.abc import Iterator
 from itertools import combinations, permutations, product
 from typing import get_args
 
+from kpl_core.rules import TURNS, blocked_by_pick
+
 from ..schemas import Action, Context, Hero, Lane, Side
-from .rules import TURNS, blocked_by_pick
 
 LANES = get_args(Lane)
 Gaps = list[tuple[str, ...]]

@@ -5,7 +5,7 @@ from contextlib import closing
 import pytest
 
 from analytics.events import events
-from bpmind.dataset import connect
+from kpl_core.dataset import connect
 
 
 @pytest.fixture(scope="session")

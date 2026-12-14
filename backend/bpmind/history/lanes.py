@@ -4,7 +4,7 @@ from contextlib import closing
 from datetime import date
 from pathlib import Path
 
-from ..dataset import connect
+from kpl_core.dataset import connect
 
 QUERY = Path(__file__).with_name("hero_lane_stats.sql")
 

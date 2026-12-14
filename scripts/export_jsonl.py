@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "backend"))
 
-from bpmind.dataset import check, digest, resolve_database
+from kpl_core.dataset import check, digest, resolve_database
 
 OUTPUT = ROOT / "data/exports/kpl-bpmind.jsonl"
 SIDES = {1: "蓝方", 2: "红方"}

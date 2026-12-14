@@ -6,7 +6,7 @@ from urllib.error import URLError
 
 import pytest
 
-from bpmind import dataset
+from kpl_core import dataset
 from scripts import check_kpl
 
 DATA = b"compact"

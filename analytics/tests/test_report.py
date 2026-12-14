@@ -4,7 +4,7 @@ from contextlib import closing
 import pytest
 
 from analytics.report import build
-from bpmind.dataset import SHA256
+from kpl_core.dataset import SHA256
 
 
 def test_single_event_dashboard_and_source_are_separate(tmp_path):

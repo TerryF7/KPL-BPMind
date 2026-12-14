@@ -4,7 +4,8 @@ import sqlite3
 
 from pydantic import Field
 
-from ..draft.rules import TURNS
+from kpl_core.rules import TURNS
+
 from ..history.relations import query_hero_relations, query_turn_relations
 from ..schemas import BPReference, Context, Name, StrictModel
 

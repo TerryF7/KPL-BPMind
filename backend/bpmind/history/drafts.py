@@ -7,8 +7,9 @@ from datetime import date
 from itertools import groupby
 from pathlib import Path
 
-from ..dataset import connect
-from ..draft.rules import CURRENT_BANS, blocked_by_pick, checked_rounds
+from kpl_core.competitions import REFERENCE_LEAGUES
+from kpl_core.dataset import connect
+from kpl_core.rules import CURRENT_BANS, blocked_by_pick, checked_rounds
 
 
 @dataclass(frozen=True)
@@ -101,7 +102,7 @@ def load_history(*, start: date, before: date, league_id: str | None = None,
                        game_key, COALESCE(game_id, game_key) AS game_id, game_number, date(m.start_time) AS day,
                        blue_team_id, red_team_id, order_status, bp_status
                 FROM games JOIN matches AS m USING (match_key) JOIN leagues USING (league_id)
-                WHERE league_id IN ('20260001', '20260003', '20260004')
+                WHERE league_id IN (SELECT value FROM json_each(:allowed))
                   AND (:league IS NULL OR league_id=:league)
                   AND (:matches IS NULL OR COALESCE(m.match_id, m.match_key) IN (SELECT value FROM json_each(:matches)))
                   AND date(m.start_time)>=:start AND date(m.start_time)<:before
@@ -111,6 +112,7 @@ def load_history(*, start: date, before: date, league_id: str | None = None,
             WHERE league_id=(SELECT league_id FROM recent ORDER BY day DESC, league_id DESC LIMIT 1)
             ORDER BY day, match_id, game_number
         """, {
+            "allowed": json.dumps(REFERENCE_LEAGUES),
             "league": league_id, "start": start.isoformat(), "before": before.isoformat(),
             "matches": json.dumps(match_ids) if match_ids is not None else None,
         }).fetchall()

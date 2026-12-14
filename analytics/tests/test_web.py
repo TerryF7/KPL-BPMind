@@ -5,7 +5,7 @@ from contextlib import closing
 
 import pytest
 
-from bpmind.dataset import VERSION
+from kpl_core.dataset import VERSION
 from analytics.web import read, web_snapshot
 
 

@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from itertools import groupby
 from sqlite3 import Connection
 
-from bpmind.draft.rules import blocked_by_pick, checked_rounds
+from kpl_core.competitions import UNCERTAIN_POOLS
+from kpl_core.rules import blocked_by_pick, checked_rounds
 
 from .teams.membership import divisions, memberships
 
@@ -103,17 +104,6 @@ def _turns(row, actions, lineup):
         raise ValueError(f"{gid} {exc}") from exc
 
 
-# 发布库在下列赛段存在同队跨局复用。同赛段从第二局起均不假定全局池。
-# 这里只标记证据范围，不根据某一局的实际 Pick 倒推该局的可选池。
-_UNCERTAIN = {
-    ("20220003", "常规赛", 3),
-    ("20250004", "单败淘汰赛", 5),
-    ("20250004", "单败淘汰赛", 7),
-    ("20260002", "单败淘汰赛", 5),
-    ("20260002", "单败淘汰赛", 7),  # 2026043002 连续禁用对手首局已选的 519。
-}
-
-
 def _series(rows, year, actions, players, starts, groups):
     first = rows[0]
     match, league = first["match_id"] or first["match_key"], first["league_id"]
@@ -128,7 +118,7 @@ def _series(rows, year, actions, players, starts, groups):
             raise ValueError(f"{gid} 局次、战队或赛果异常")
         lineup = {(p["camp"], p["hero_id"], p["hero_name"]) for p in players[gid]}
         turns = _turns(row, actions[gid], lineup)
-        known = bool(turns) and (number == 1 or (league, stage, row["bo"]) not in _UNCERTAIN)
+        known = bool(turns) and (number == 1 or (league, stage, row["bo"]) not in UNCERTAIN_POOLS)
         sides = []
         for camp, team in enumerate(camps, 1):
             people = tuple(Appearance(p["player_name"], p["hero_id"], p["position_name"])

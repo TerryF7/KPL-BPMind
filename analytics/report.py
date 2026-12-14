@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from bpmind.dataset import SHA256, VERSION, connect
+from kpl_core.dataset import SHA256, VERSION, connect
 
 from . import ANALYTICS_VERSION
 from .decisions import exposures

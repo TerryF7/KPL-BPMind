@@ -7,9 +7,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from ..dataset import check
+from kpl_core.competitions import MAX_DAYS, REFERENCE_LEAGUES
+from kpl_core.dataset import check
+
 from .lanes import query_hero_lanes
-from .relations import MAX_DAYS, query_hero_relations
+from .relations import query_hero_relations
 
 
 def main(argv=None):
@@ -31,7 +33,7 @@ def main(argv=None):
                            help="截止日期（不含），YYYY-MM-DD，最晚为上海当日")
     relations.add_argument("--start", type=date.fromisoformat,
                            help=f"起始日期（含），YYYY-MM-DD，默认取截止日期前 {MAX_DAYS} 天")
-    relations.add_argument("--league-id", choices=("20260001", "20260003", "20260004"),
+    relations.add_argument("--league-id", choices=REFERENCE_LEAGUES,
                            help="腾讯赛事 ID，默认取范围内最近一届适用赛事")
     relations.add_argument("--turn", type=int, help="BP 手次（1–20）")
     relations.add_argument("--db", type=Path, help="直接读取指定发布库，不自动下载")

@@ -7,8 +7,8 @@ from analytics.decisions import replay
 from analytics.events import events
 from analytics.facts import audit
 from analytics.models.outcome import freeze
-from bpmind.dataset import connect
-from bpmind.draft.rules import blocked_by_pick
+from kpl_core.dataset import connect
+from kpl_core.rules import blocked_by_pick
 
 
 def test_release_boundary(tournaments):
