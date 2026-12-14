@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 
-from .draft.rules import blocked_by_pick
+from .draft.rules import TURNS, blocked_by_pick
 from .history.relations import MAX_DAYS
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
@@ -84,12 +84,12 @@ class BPReference(WireModel):
 
 class Context(WireModel):
     game: int = Field(ge=1, le=9)
-    turn: int = Field(ge=1, le=20)
+    turn: int = Field(ge=1, le=len(TURNS))
     side: Side
     team: Literal["A", "B"]
     kind: Kind
     phase: Name
-    history: list[Action] = Field(max_length=19)
+    history: list[Action] = Field(max_length=len(TURNS) - 1)
     legal_heroes: list[Hero] = Field(max_length=256)
     best_of: BestOf
     global_bp: bool = Field(alias="globalBP")
@@ -98,9 +98,9 @@ class Context(WireModel):
 
     @model_validator(mode="after")
     def check_position(self) -> Self:
-        _check_public_pool(self)
         if self.turn != len(self.history) + 1:
             raise ValueError("手数与已确认局面不符。")
+        _check_public_pool(self)
         return self
 
 
@@ -110,7 +110,7 @@ class FinishedPosition(WireModel):
     best_of: BestOf
     global_bp: bool = Field(alias="globalBP")
     game_version: Name
-    history: list[Action] = Field(min_length=20, max_length=20)
+    history: list[Action] = Field(min_length=len(TURNS), max_length=len(TURNS))
     legal_heroes: list[Hero] = Field(max_length=0)
 
     @model_validator(mode="after")
@@ -122,6 +122,11 @@ class FinishedPosition(WireModel):
 def _check_public_pool(position: Context | FinishedPosition) -> None:
     if position.game > position.best_of or is_blind_decider(position.best_of, position.game, position.global_bp):
         raise ValueError("仅支持普通局已公开的禁选。")
+    # 历史动作和当前待操作手都必须遵守模拟器采用的普通局手序。
+    prefix = [*position.history, position] if isinstance(position, Context) else position.history
+    for number, action in enumerate(prefix, 1):
+        if (1 if action.side == "blue" else 2, action.kind) != TURNS[number - 1]:
+            raise ValueError(f"第 {number} 手阵营或操作类型不符。")
     occupied = set()
     for action in position.history:
         if action.hero_id in occupied:

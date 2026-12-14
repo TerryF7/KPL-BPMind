@@ -48,10 +48,14 @@ def test_invalid_pool_never_enters_either_path(draft, invalid):
     if invalid == "overlap":
         draft["legalHeroes"][0]["id"] = "581"
     elif invalid == "occupied_form":
-        draft["history"][0]["kind"] = "pick"
+        draft.update(turn=6, kind="pick")
+        draft["history"] = [
+            dict(side=side, kind="ban", heroId=str(101 + i), hero=f"合成禁用{i}")
+            for i, side in enumerate(("blue", "red", "blue", "red"))
+        ] + [dict(side="blue", kind="pick", heroId="581", hero="合成形态甲")]
     else:
-        draft["history"] *= 2
-        draft["turn"] = 3
+        draft["history"].append({**draft["history"][0], "side": "red"})
+        draft.update(turn=3, side="blue")
     with pytest.raises(ValidationError):
         ChatRequest(context=draft, messages=[{"role": "user", "content": "合成问题"}])
     with pytest.raises(ValidationError):

@@ -395,7 +395,10 @@ def test_full_snapshot_and_tool_result_stay_inline(client, question, monkeypatch
     ("结合当前已确认的 BP 给出一条本手建议。", "none"),
 ])
 def test_open_questions_and_current_side_scope(client, question, monkeypatch, text, policy):
-    question["context"]["kind"] = "pick"
+    question["context"].update(kind="pick", turn=5, phase="第一轮选择", history=[
+        dict(kind="ban", side=side, heroId=str(300 + i), hero=f"合成禁用{i}")
+        for i, side in enumerate(("blue", "red", "blue", "red"))
+    ])
     question["messages"][0]["content"] = text
     captured = sdk_scenario(monkeypatch, lambda _, payload: [assistant_message("战术讨论")])
     response = client.post("/api/ai/chat", json=question)

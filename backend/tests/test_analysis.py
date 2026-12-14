@@ -38,6 +38,20 @@ def suggest(count):
     return [{"heroId": str(200 + i), "reason": f"阵容理由{i}"} for i in range(count)]
 
 
+@pytest.mark.parametrize(("hand", "step", "field"), [
+    (1, 1, "side"), (1, 1, "kind"), (6, 5, "kind"), (7, 6, "side"),
+    (20, 20, "side"), (21, 1, "kind"), (21, 20, "side"),
+])
+def test_invalid_draft_order_is_rejected_at_the_boundary(client, hand, step, field):
+    context = position(hand)
+    action = context if step == hand else context["history"][step - 1]
+    action[field] = {"red": "blue", "blue": "red", "pick": "ban", "ban": "pick"}[action[field]]
+    assert post(client, context, recommendations=hand != 21).status_code == 422
+    if hand != 21:
+        for query in ({"check": "lineups"}, {"messages": [{"role": "user", "content": "合成提问"}]}):
+            assert client.post("/api/ai/chat", json={"context": context, **query}).status_code == 422
+
+
 def mock_provider(monkeypatch, result, status="completed"):
     captured = []
     def endpoint(request):
