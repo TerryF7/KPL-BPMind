@@ -175,6 +175,10 @@ export function recordHero(series: Series, hero: Hero): Series {
   return { ...series, history: [...series.history, action] };
 }
 
+export function clearCurrentDraft(series: Series): Series {
+  return series.history.length && !seriesWinner(series) ? { ...series, history: [] } : series;
+}
+
 export function finishGame(series: Series, winner: Team): Series {
   if (seriesWinner(series)) throw new Error("系列赛已结束。");
   if (!isTeam(winner)) throw new Error("请选择获胜队伍。");

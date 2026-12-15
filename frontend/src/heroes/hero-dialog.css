@@ -3,6 +3,9 @@
 .hero-dialog .dialog-body:has(+ .detail-browse) { padding-bottom: 12px; }
 .hero-dialog .detail-identity .portrait { flex: none; }
 .hero-dialog .detail-identity h2 { display: block; text-wrap: wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.hero-dialog .match-lane { display: block; font-variant-numeric: tabular-nums; }
+.hero-dialog .match-lane + .match-lane { margin-top: 4px; }
+.hero-dialog .match-lane small { margin-right: 8px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .hero-dialog .lane-source { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .hero-dialog .source-link { display: inline-flex; align-items: center; min-height: 34px; }
 .detail-browse {

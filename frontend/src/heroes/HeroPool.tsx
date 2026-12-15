@@ -20,6 +20,7 @@ export type PoolExtras = PoolPins & {
 };
 
 type DraftControls = {
+  guide: ReadonlyMap<string, Hero>;
   series: Series;
   turn: DraftTurn | null;
   picked: readonly Hero[];
@@ -240,7 +241,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
           showResults();
         }}/>}
     </div>
-    {detail && <HeroDialog detail={detail} entries={browse ? matches : undefined}
+    {detail && <HeroDialog detail={draft?.guide.get(detail.id) ?? detail} entries={browse ? matches : undefined}
       onBrowse={setDetail} onClose={() => setDetail(null)}/>}
   </section>;
 }

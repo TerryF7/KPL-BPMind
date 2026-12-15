@@ -2,11 +2,22 @@
 
 import sqlite3
 from contextlib import closing
+from datetime import date
 
 import pytest
 
-from kpl_core.dataset import VERSION
+from kpl_core.dataset import VERSION, connect
+from kpl_core.lanes import annual_lanes
 from analytics.web import read, web_snapshot
+
+
+def test_calendar_year_includes_january_games_from_the_previous_cup():
+    with closing(connect()) as db:
+        sample = annual_lanes(db, 2026, date(2027, 1, 1))
+    # 2025 挑战者杯跨年决赛、春季赛、挑战者杯、夏季赛、年度总决赛。
+    assert sample["name"] == "2026年全年赛事"
+    assert sample["games"] == 5 + 569 + 184 + 557 + 238
+    assert sample["counts"]["549"] == {"打野": 37, "对抗路": 1}
 
 
 def test_web_matches_static_export_and_separates_pick_populations(tournaments):

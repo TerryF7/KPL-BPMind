@@ -1,13 +1,13 @@
 import { useStaticData } from "./data/useStaticData";
 import { lazy, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookOpen, Check, Settings2, Flag,
+  BookOpen, Check, Eraser, Settings2, Flag,
   Grid2X2, LayoutDashboard, Monitor, RotateCcw, Swords, X,
 } from "lucide-react";
 import { phaseNames, turns } from "./draft/bpRules";
 import {
-  correctGameWinner, currentTurns, defaultTeamNames, finishGame, isPeak, newPeakSeries, newSeries, otherTeam, peakLineupSize,
-  recordHeroes, recordPeakLineup, restoreSeries, seriesFormats, seriesWinner,
+  clearCurrentDraft, correctGameWinner, currentTurns, defaultTeamNames, finishGame, isPeak, newPeakSeries, newSeries, otherTeam, peakLineupSize,
+  recordHeroes, recordPeakLineup, restoreSeries, seriesFormats, seriesGameNumber, seriesWinner,
   type BestOf, type Series, type Team,
 } from "./draft/series";
 import { extensionSeries } from "./draft/simulationSession";
@@ -51,10 +51,12 @@ function NoExtension({ children }: ExtensionProps) {
   return children({});
 }
 
-function BPSettings({ series, onConfigure, onPractice, onReturn, onRules, onRestart, canRestart }: {
+type ResetTarget = "game" | "series" | { bestOf: BestOf; globalBP: boolean };
+
+function BPSettings({ series, onConfigure, onPractice, onReturn, onRules, onReset, canClear }: {
   series: Series; onConfigure: (format: BestOf, globalBP: boolean) => void;
   onPractice?: () => void; onReturn?: () => void;
-  onRules: () => void; onRestart: () => void; canRestart: boolean;
+  onRules: () => void; onReset: (target: ResetTarget) => void; canClear: boolean;
 }) {
   return <SeriesMenu label="设置" icon={<Settings2 size={14} aria-hidden="true"/>}>{activate => <>
     <div className="series-settings" role="group" aria-label="系列赛设置">
@@ -72,7 +74,12 @@ function BPSettings({ series, onConfigure, onPractice, onReturn, onRules, onRest
       {onPractice && <button type="button" className="quiet" onClick={() => activate(onPractice)}><Swords size={16} aria-hidden="true"/>模拟巅峰对决</button>}
       {onReturn && <button type="button" className="quiet" onClick={() => activate(onReturn)}><LayoutDashboard size={16} aria-hidden="true"/>返回常规局</button>}
       <button type="button" className="quiet" onClick={() => activate(onRules)}><BookOpen size={16} aria-hidden="true"/>规则说明</button>
-      <button type="button" className="quiet settings-restart" disabled={!canRestart} onClick={() => activate(onRestart)}><RotateCcw size={16} aria-hidden="true"/>重新开始</button>
+      {!seriesWinner(series) && <button type="button" className="quiet" disabled={!canClear}
+        onClick={() => activate(() => onReset("game"))}><Eraser size={16} aria-hidden="true"/>清空本局 BP</button>}
+      {(!series.peakOnly || series.games.length > 0) && <button type="button" className="quiet settings-restart"
+        disabled={!canClear && !series.games.length} onClick={() => activate(() => onReset("series"))}>
+        <RotateCcw size={16} aria-hidden="true"/>{series.peakOnly ? "重新开始巅峰对决" : "重新开始系列赛"}
+      </button>}
     </div>
   </>}</SeriesMenu>;
 }
@@ -91,10 +98,12 @@ export function Simulator({ extension }: SimulatorProps) {
   const series = workspace.practice?.series ?? workspace.regular;
   const [historyOpen, setHistoryOpen] = useState(false);
   const [seriesSession, setSeriesSession] = useState(0);
-  const [restartWith, setRestartWith] = useState<{ bestOf: BestOf; globalBP: boolean } | null>(null);
+  const [resetTarget, setResetTarget] = useState<ResetTarget>("series");
+  const restartWith = typeof resetTarget === "object" ? resetTarget : null;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [peakRevealLocked, setPeakRevealLocked] = useState(false);
-  const [catalog, setCatalog] = useState<IndexedCatalog | null>(null);
+  const [catalogs, setCatalogs] = useState<{ draft: IndexedCatalog; guide: IndexedCatalog } | null>(null);
+  const catalog = catalogs?.draft ?? null;
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
@@ -121,7 +130,7 @@ export function Simulator({ extension }: SimulatorProps) {
   useEffect(() => {
     const controller = new AbortController();
     fetchCatalog(controller.signal).then(data => {
-      if (!controller.signal.aborted) setCatalog(indexCatalog(data));
+      if (!controller.signal.aborted) setCatalogs({ draft: indexCatalog(data.draft), guide: indexCatalog(data.guide) });
     }).catch(() => {
       if (!controller.signal.aborted) setCatalogFailed(true);
     });
@@ -133,6 +142,11 @@ export function Simulator({ extension }: SimulatorProps) {
     setError("");
   }
 
+  function requestReset(target: ResetTarget) {
+    setResetTarget(target);
+    reset.current?.showModal();
+  }
+
   function configure(bestOf: BestOf, globalBP: boolean) {
     if (bestOf === series.bestOf && globalBP === series.globalBP) return;
     if (workspace.practice) return;
@@ -142,8 +156,7 @@ export function Simulator({ extension }: SimulatorProps) {
       setPeakRevealLocked(false);
       clearSelection();
     } else {
-      setRestartWith({ bestOf, globalBP });
-      reset.current?.showModal();
+      requestReset({ bestOf, globalBP });
     }
   }
 
@@ -257,8 +270,7 @@ export function Simulator({ extension }: SimulatorProps) {
               onPractice={!peak && !workspace.practice ? startPeakSimulation : undefined}
               onReturn={workspace.practice ? returnToRegular : undefined}
               onRules={() => rules.current?.showModal()}
-              canRestart={Boolean(history.length || series.games.length || (peak && selected.length))}
-              onRestart={() => { setRestartWith(null); reset.current?.showModal(); }}/>}
+              canClear={Boolean(history.length || selected.length)} onReset={requestReset}/>}
             historyOpen={historyOpen} onToggleHistory={() => setHistoryOpen(open => !open)}
             onChooseSide={chooseSide} onFinish={settle} onCorrectWinner={correctResult}>
             {peak ? (
@@ -271,7 +283,7 @@ export function Simulator({ extension }: SimulatorProps) {
           </SeriesControls>
         )}
         <DeferredTab key={viewKeys.catalog} active={tab === "heroes"} name={pageName.heroes}>
-          {catalog ? <HeroPool catalog={catalog}/> : catalogStatus}
+          {catalogs ? <HeroPool catalog={catalogs.guide}/> : catalogStatus}
         </DeferredTab>
         <DeferredTab active={tab === "teams"} name={pageName.teams}>
           <TeamHistory active={tab === "teams"} directory={directory} heroes={heroes} initialTeam={clubs.A?.id ?? clubs.B?.id}/>
@@ -295,7 +307,8 @@ export function Simulator({ extension }: SimulatorProps) {
             {dock}
             {!winner && <DeferredTab key={viewKeys.pool} active={bpVisible && !historyOpen} name={pageName.bp}>
               <div className="bp-workspace">
-                {catalog ? <HeroPool catalog={catalog} draft={{
+                {catalogs ? <HeroPool catalog={catalogs.draft} draft={{
+                  guide: catalogs.guide.byId,
                   series, turn, picked: selected, searchBox: draftSearch,
                   onToggle: toggleHero, onClear: clearSelection, onConfirm: confirmSelection,
                   onUndo: canUndo ? undo : undefined,
@@ -318,11 +331,13 @@ export function Simulator({ extension }: SimulatorProps) {
       <p>BO7 开启全局 BP 且战成 3 比 3 时，第 7 局进入巅峰对决。BO9 采用九局五胜制，战成 4 比 4 时，第 9 局进入巅峰对决，无论全局 BP 是否开启。此前英雄全部解禁、无 Ban 位，双方各自直接盲选 5 名英雄并锁定，允许与对方镜像重复；默认盲选隐藏已锁阵容，也可开启「显示已锁阵容」方便单人复盘。在「设置」中选择「模拟巅峰对决」可进入独立练习，练习时可从同一菜单返回常规局。</p>
       <a className="source-link" href="https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782" target="_blank" rel="noreferrer">查看腾讯官方赛事规则 ↗</a></div></dialog>
     <dialog ref={reset} aria-labelledby="reset-title"><div className="dialog-body"><h2 id="reset-title">{
-      restartWith ? "按新设置开始系列赛？"
+      resetTarget === "game" ? `清空第 ${seriesGameNumber(series)} 局 BP？`
+        : restartWith ? "按新设置开始系列赛？"
         : series.peakOnly ? "重新开始巅峰对决？"
         : "重新开始系列赛？"
     }</h2>
-      {restartWith ? <>
+      {resetTarget === "game" ? <p>将清空本局禁选和预选，保留已结算的对局、比分和当前选边。</p>
+        : restartWith ? <>
             <p>已有禁选或赛果与新设置冲突。取消可继续当前系列赛。</p>
             <p>将清空当前记录，以 BO{restartWith.bestOf} 重新开始。</p>
           </>
@@ -330,13 +345,14 @@ export function Simulator({ extension }: SimulatorProps) {
         : <p>将清空本系列赛已结算的 {series.games.length} 局和当前局的 {history.length} 手记录，以 BO{series.bestOf} 重新开始。</p>}
       <div className="dialog-actions"><button type="button" className="quiet" autoFocus onClick={() => reset.current?.close()}>取消</button>
         <button type="button" className="primary" onClick={() => {
-          setSeries(workspace.practice ? newPeakSeries(series.blueTeam, series.bestOf)
+          setSeries(resetTarget === "game" ? clearCurrentDraft(series)
+            : workspace.practice ? newPeakSeries(series.blueTeam, series.bestOf)
             : newSeries(restartWith?.bestOf ?? series.bestOf, restartWith?.globalBP ?? series.globalBP));
           setPeakRevealLocked(false);
           setSeriesSession(n => n + 1);
           clearSelection();
           navigate("bp");
           reset.current?.close();
-        }}>清空并开始<Check size={16} aria-hidden="true" /></button></div></div></dialog>
+        }}>{resetTarget === "game" ? "清空本局 BP" : "清空并开始"}<Check size={16} aria-hidden="true" /></button></div></div></dialog>
   </SimulationTeams.Provider>;
 }

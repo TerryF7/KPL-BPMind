@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  canChooseNextSide, consecutiveTurnCount, correctGameWinner, currentTurns, finishGame, getScore, isPeak, newPeakSeries, newSeries,
+  canChooseNextSide, clearCurrentDraft, consecutiveTurnCount, correctGameWinner, currentTurns, finishGame, getScore, isPeak, newPeakSeries, newSeries,
   peakLineupConflict, recordHero, recordHeroes, recordPeakLineup, restoreSeries, seriesFormats, seriesGameNumber,
   seriesWinner, unavailableReason, type BestOf, type Series, type Team,
 } from "../src/draft/series.ts";
@@ -24,6 +24,30 @@ function splitGames(series: Series, count: number): Series {
   }
   return series;
 }
+
+test("clearing the current draft keeps previous results, global usage and the chosen sides after reload", () => {
+  const second = { ...splitGames(newSeries(5), 1), blueTeam: "B" as const, nextBlueTeam: "A" as const };
+  const full = fillGame(second);
+  for (const draft of [recordHero(second, hero(2001)), full]) {
+    const cleared = clearCurrentDraft(draft);
+    assert.deepEqual(cleared, second);
+    assert.deepEqual(restoreSeries(JSON.parse(JSON.stringify(cleared))), second);
+    assert.equal(unavailableReason(cleared, hero(1005)), "对手用过不用禁");
+    assert.equal(unavailableReason(cleared, hero(2001)), null);
+  }
+  assert.equal(full.history.length, 20);
+  const completed = finishGame(fillGame(newSeries(1)), "A");
+  assert.equal(clearCurrentDraft(completed), completed);
+});
+
+test("clearing a blind draft removes both lineups without resetting the decider score", () => {
+  for (const start of [splitGames(newSeries(7), 6), newPeakSeries("B", 9)]) {
+    const lineup = [11, 12, 13, 14, 15].map(hero);
+    const blue = recordPeakLineup(start, "blue", lineup);
+    assert.deepEqual(clearCurrentDraft(blue), start);
+    assert.deepEqual(clearCurrentDraft(recordPeakLineup(blue, "red", lineup)), start);
+  }
+});
 
 test("global picks follow team identity after a side change; bans last only for the current game", () => {
   // A picks form 581 on blue. B picks 1006. A's ban of 1001 expires after this game.

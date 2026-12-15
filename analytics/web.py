@@ -19,7 +19,7 @@ if __name__ == "__main__":
 
 from kpl_core.dataset import SHA256, VERSION, connect
 
-from kpl_core.lanes import current_lanes
+from kpl_core.lanes import annual_lanes, match_lanes
 
 from .catalog import REPORTS, source_row
 
@@ -121,7 +121,9 @@ def check_source(db):
 
 def read(key, path=None):
     if key == "lanes":
-        return current_lanes(datetime.now(ZoneInfo("Asia/Shanghai")).date())
+        before = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+        with closing(connect()) as db:
+            return {**match_lanes(db, before), "annual": annual_lanes(db, before.year, before)}
     with closing(connect(path if path is not None else web_snapshot())) as db:
         check_source(db)
         if key not in ("index", "all"):

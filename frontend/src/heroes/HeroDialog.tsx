@@ -21,6 +21,7 @@ export function HeroDialog({ detail, onClose, entries, onBrowse }: Props) {
   const titleId = useId();
   const detailSource = officialHeroSource(detail);
   const match = detail.match;
+  const lanes = detail.lanes ?? [];
   const index = entries?.findIndex(entry => entry.hero.id === detail.id) ?? -1;
   const canBrowse = entries && entries.length > 1 && index >= 0;
   const previous = entries?.[index - 1]?.hero;
@@ -59,8 +60,11 @@ export function HeroDialog({ detail, onClose, entries, onBrowse }: Props) {
         <dt>{detail.laneSource === "manual" ? "图鉴分路" : "官方分路"}</dt>
         <dd>{detail.catalogLanes?.join(" / ") || "官网未列明"}</dd>
         <dt>比赛分路</dt><dd>{match ? <>
-          {detail.lanes?.map(lane => `${lane} ${match.counts[lane]} 局`).join(" / ") || "本届暂无出场记录"}
-          <small className="lane-source">{match.name} · {match.games} 局普通局</small>
+          {lanes.length ? lanes.map(lane => <span className="match-lane" key={lane}>
+            {lanes.length > 1 && <small>{match.counts[lane] === match.counts[lanes[0]] ? "主分路" : "次分路"}</small>}
+            {lane} {match.counts[lane]} 局
+          </span>) : "全年暂无出场记录"}
+          <small className="lane-source">统计自{match.name}</small>
         </> : "比赛数据暂不可用"}</dd>
         {detail.releasedOn && <><dt>图鉴收录的上线日</dt><dd>{detail.releasedOn}</dd></>}
       </dl>

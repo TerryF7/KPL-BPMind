@@ -1,4 +1,4 @@
-"""实时局面只取已结束赛事的普通局，回放继续用冻结的参考样本。"""
+"""实时局面只取当年已结束系列赛的普通局，回放继续用冻结的参考样本。"""
 
 import asyncio
 import sqlite3
@@ -9,7 +9,7 @@ from bpmind.history.lanes import with_match_lanes
 from bpmind.model.prompts import model_snapshot
 from bpmind.schemas import BPReference, Context
 from bpmind.tools.legal_heroes import Citation, Lookup, lookup, verified_answer
-from kpl_core.lanes import LANES, match_lanes
+from kpl_core.lanes import LANES, annual_lanes, match_lanes
 from kpl_core.rules import TURNS
 
 
@@ -39,6 +39,9 @@ def test_whole_tournament_cutoff_and_invalid_lineups():
         assert summer["league"] == "20260003" and summer["games"] == 1
         assert set(summer["counts"]) == {str(i) for i in range(10, 20)}
         assert match_lanes(db, date(2026, 11, 17))["league"] == "20260004"
+        assert annual_lanes(db, 2026, date(2026, 11, 16))["counts"] == summer["counts"]
+        assert annual_lanes(db, 2026, date(2026, 11, 17))["games"] == 2
+        assert annual_lanes(db, 2025, date(2026, 11, 17))["games"] == 0
 
 
 def position():
@@ -92,7 +95,7 @@ def test_legal_list_separates_unseen_without_counting_them_as_lane_matches(monke
     for lane, example, count in [(None, "7", 3), ("打野", "7", 1), ("中路", None, 0)]:
         evidence = lookup(ctx, Lookup(lane=lane), "call")
         reply = verified_answer(ctx, evidence, Citation(callId="call", exampleHeroId=example)).reply
-        seen, unseen = reply.split("【合法但本届未出场")
+        seen, unseen = reply.split("【合法但参考期内未出场")
         assert f"共 {count} 名" in seen and "英雄6" not in seen
         assert "英雄6" in unseen and "英雄7" not in unseen and "英雄8" not in unseen
         assert ("英雄8" in seen) == (lane is None)

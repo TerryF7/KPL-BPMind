@@ -56,10 +56,7 @@ export function withMatchLanes(catalog: Catalog, sample?: MatchLanes): Catalog {
   };
 }
 
-async function fetchMatchLanes(base: string, signal: AbortSignal): Promise<MatchLanes | undefined> {
-  const response = await fetch(`${base}analytics-data/lanes.json`, { signal, cache: "no-cache" });
-  if (!response.ok) return;
-  const data: MatchLanes = await response.json();
+function validSample(data?: MatchLanes): MatchLanes | undefined {
   if (!data || typeof data.name !== "string" || !data.name.trim() || !Number.isSafeInteger(data.games)
       || data.games <= 0 || !data.counts || !Object.entries(data.counts).every(([id, row]) =>
         /^\d+$/.test(id) && row && Object.entries(row).every(([lane, n]) =>
@@ -67,11 +64,17 @@ async function fetchMatchLanes(base: string, signal: AbortSignal): Promise<Match
   return data;
 }
 
-export async function fetchCatalog(signal: AbortSignal): Promise<Catalog> {
+export function catalogViews(raw: Catalog, data?: MatchLanes & { annual?: MatchLanes }) {
+  const annual = withMatchLanes(raw, validSample(data?.annual));
+  return { draft: annual, guide: annual };
+}
+
+export async function fetchCatalog(signal: AbortSignal) {
   const base = import.meta.env.BASE_URL;
   const [response, sample] = await Promise.all([
     fetch(`${base}hero-data/catalog.json`, { signal, cache: "no-cache" }),
-    fetchMatchLanes(base, signal).catch(() => undefined),
+    fetch(`${base}analytics-data/lanes.json`, { signal, cache: "no-cache" })
+      .then(res => res.ok ? res.json() : undefined).catch(() => undefined),
   ]);
   if (!response.ok) throw new Error("英雄资料暂不可用。");
   const catalog: Catalog = await response.json();
@@ -81,7 +84,7 @@ export async function fetchCatalog(signal: AbortSignal): Promise<Catalog> {
     || !Number.isFinite(Date.parse(catalog.fetchedAt))
     || (catalog.sourceUpdatedAt && !Number.isFinite(Date.parse(catalog.sourceUpdatedAt)))
     || [catalog.season, catalog.gameVersion].some(v => v !== undefined && typeof v !== "string")) throw new Error("英雄资料格式有误。");
-  return withMatchLanes({
+  return catalogViews({
     ...catalog,
     heroes: catalog.heroes.map(hero => hero.avatar.startsWith(localPortraits)
       ? { ...hero, avatar: `${base}${hero.avatar.slice(1)}` }
