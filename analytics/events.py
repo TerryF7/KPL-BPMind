@@ -10,6 +10,8 @@ from kpl_core.rules import blocked_by_pick, checked_rounds
 
 from .teams.membership import divisions, memberships
 
+UNKNOWN_LANE = "分路未知"
+
 
 @dataclass(frozen=True, slots=True)
 class Appearance:
@@ -121,13 +123,20 @@ def _series(rows, year, actions, players, starts, groups):
         known = bool(turns) and (number == 1 or (league, stage, row["bo"]) not in UNCERTAIN_POOLS)
         sides = []
         for camp, team in enumerate(camps, 1):
-            people = tuple(Appearance(p["player_name"], p["hero_id"], p["position_name"])
+            people = tuple(Appearance(p["player_name"], p["hero_id"], p["position_name"] or UNKNOWN_LANE)
                            for p in players[gid] if p["camp"] == camp and p["team_id"] == team)
             joined = starts.get((year, team))
             group, published, _ = groups.get((league, stage, team), (None, "", None))
             if published >= row["start"][:10]:
                 raise ValueError(f"{match} 分组材料过晚")
-            side = Side(team, row["blue_team_name" if camp == 1 else "red_team_name"],
+            name = row["blue_team_name" if camp == 1 else "red_team_name"]
+            # 与战队历史的 seriesTeamKey 一致，缺 ID 的战队只在本场内跟随换边。
+            if team is None:
+                slot = ids.index(None) + 1
+                if not name or name != row[f"team{slot}_name"]:
+                    raise ValueError(f"{gid} 缺少战队 ID 且队名不符")
+            team_key = team or "series-" + row["match_key"].replace(":", "-", 1)
+            side = Side(team_key, name,
                         joined is not None, bool(joined and joined <= row["start"]),
                         group, people, frozenset(spent[team]))
             if (len(people) != 5 or len(set(side.roster)) != 5 or not all(side.roster)
@@ -149,12 +158,12 @@ def _series(rows, year, actions, players, starts, groups):
 
 
 def events(db: Connection, league: str | None = None):
-    """按开赛时间返回 2020 赛季起的赛事，含次年举行的冬冠、挑战者杯。"""
+    """按开赛时间返回发布库的完整赛事，跨年赛事沿用原赛季。"""
     starts, groups = memberships(db), divisions()
     rows = db.execute("""
         SELECT l.league_id, l.league_name, l.year, MIN(m.start_time) AS first
           FROM leagues l JOIN matches m USING(league_id)
-         WHERE l.year >= 2020 AND (? IS NULL OR l.league_id = ?)
+         WHERE ? IS NULL OR l.league_id = ?
          GROUP BY l.league_id ORDER BY first, l.league_id
     """, (league, league)).fetchall()
     if not rows:
@@ -178,7 +187,8 @@ def events(db: Connection, league: str | None = None):
         games = []
         series = db.execute("""
             SELECT g.*, m.league_id, m.stage_name, m.bo, m.start_time AS start, m.end_time AS end,
-                   m.team1_id, m.team2_id, m.team1_score, m.team2_score, m.winner_slot,
+                   m.team1_id, m.team2_id, m.team1_name, m.team2_name,
+                   m.team1_score, m.team2_score, m.winner_slot,
                    COALESCE(g.game_version, m.game_version, l.game_version) AS ver
               FROM matches m JOIN leagues l USING(league_id) LEFT JOIN games g USING(match_key)
              WHERE m.league_id=? ORDER BY m.start_time, m.match_key, g.game_number

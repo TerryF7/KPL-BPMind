@@ -29,6 +29,7 @@ export function entries({ catalog, clubs, event, report }: RankingProps, mode: n
   const term = query.trim().toLowerCase();
   const heroes = new Map(report.heroes.map(h => [h.hero, h.name]));
   const teams = new Map(report.teams.map(t => [t.team, t.name]));
+  const teamLabel = (id: string, name: string) => id.startsWith("series-") ? name + "（仅本场）" : name;
   const club = (team: string) => eventClub(clubs, team, teams.get(team));
   const matchTeam = (team: string) => {
     const profile = club(team);
@@ -53,7 +54,7 @@ export function entries({ catalog, clubs, event, report }: RankingProps, mode: n
     }));
   }
   if (mode === 1) return report.teams.map(t => ({
-    id: t.team, name: t.name, icon: <TeamLogo club={club(t.team)}/>, match: matchTeam(t.team),
+    id: t.team, name: teamLabel(t.team, t.name), icon: <TeamLogo club={club(t.team)}/>, match: matchTeam(t.team),
     values: [t.wins / t.games, t.games, t.series_wins / t.series, t.series],
     cells: [bar(t.wins, t.games), t.games, score(t.series_wins, t.series), t.series],
     facts: [["小局战绩", `${t.wins} 胜 ${t.games - t.wins} 负`], ["系列赛", `${t.series_wins} 胜 ${t.series - t.series_wins} 负`],
@@ -67,7 +68,7 @@ export function entries({ catalog, clubs, event, report }: RankingProps, mode: n
   }));
   const max = Math.max(...report.players.map(p => p.games));
   return report.players.map(p => ({
-    id: p.team + "/" + p.player, name: p.player, subtitle: teams.get(p.team),
+    id: p.team + "/" + p.player, name: p.player, subtitle: teamLabel(p.team, teams.get(p.team) ?? p.team),
     icon: <PlayerPortrait league={event.league} team={p.team} name={p.player}/>,
     match: matchTeam(p.team) || p.player.toLowerCase().includes(term) || p.main_lane.includes(term),
     values: [p.games, p.wins, p.wins / p.games, p.pool_size, p.effective_pool],

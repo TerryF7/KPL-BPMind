@@ -30,7 +30,7 @@ def _validate(db, kind):
     if kind == "web":
         web.check_source(db)
     else:
-        catalog.check_report(db, legacy=kind == "legacy")
+        catalog.check_report(db)
         required.update({"conditions", "turns", "stages", "lanes"})
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not required <= tables:
@@ -81,7 +81,7 @@ def _event(release, requested, relative=None, anchor=None):
     today = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
     events = release.execute("""
         SELECT league_id, league_name, end_time FROM leagues
-        WHERE year>=2020 AND status=2 AND date(end_time)<? ORDER BY end_time DESC, league_id DESC
+        WHERE status=2 AND date(end_time)<? ORDER BY end_time DESC, league_id DESC
     """, (today,)).fetchall()
     league, name, _ = _select_event(events, requested, relative, anchor)
     counts = release.execute("""
@@ -278,6 +278,9 @@ def query(call_id, league, topic, *, relative=None, anchor=None, **kwargs):
                     methods = {"event": report.overview, "hero": report.hero, "relations": report.relations,
                                "team": report.team, "player": report.player}
                     methods[topic](**kwargs)
+                    scope = report.result.scope
+                    if isinstance(scope, (TeamReview, PlayerReview)) and scope.team.startswith("series-"):
+                        report.result.notes.append("战队 ID 缺失，统计仅限本场。")
                     return report.result
             except LookupProblem:
                 raise

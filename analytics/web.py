@@ -89,14 +89,14 @@ def detail(db, league):
 def event_index(db, release):
     scores = {league: (series, games, blue) for league, series, games, blue in release.execute("""
         SELECT league_id, count(DISTINCT match_key), count(*), sum(win_camp=1)
-          FROM games JOIN matches USING(match_key) JOIN leagues USING(league_id)
-         WHERE year>=2020 AND win_camp IN (1,2) GROUP BY league_id
+          FROM games JOIN matches USING(match_key)
+         WHERE win_camp IN (1,2) GROUP BY league_id
     """)}
     events = []
     for row in db.execute("""
         SELECT league, name, start, end, series, games, regular, blind, entrants, pool_known,
                kpl_teams, kpl_players, hero_count, invalid_time_series
-          FROM events WHERE year>=2020 ORDER BY start DESC, league
+          FROM events ORDER BY start DESC, league
     """):
         code = row["league"]
         score = scores.pop(code, None)
@@ -119,7 +119,7 @@ def read(key, path=None):
     with closing(connect(path if path is not None else web_snapshot())) as db:
         check_source(db)
         if key not in ("index", "all"):
-            present = db.execute("SELECT 1 FROM events WHERE league=? AND year>=2020", (key,)).fetchone()
+            present = db.execute("SELECT 1 FROM events WHERE league=?", (key,)).fetchone()
             return detail(db, key) if present else None
         with closing(connect()) as release:
             events = event_index(db, release)

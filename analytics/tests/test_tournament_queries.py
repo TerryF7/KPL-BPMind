@@ -5,7 +5,7 @@ from contextlib import closing
 
 import pytest
 
-from analytics import catalog, web
+from analytics import web
 from analytics.report import build
 from bpmind.history import tournament
 from bpmind.history.tournament import LookupProblem, query
@@ -107,7 +107,7 @@ def test_invalid_full_falls_back_to_verified_web(report, tmp_path, monkeypatch, 
     assert counts(answer)[-1] == (104, 244)
 
 
-def test_legacy_compatibility_is_explicit(report, tmp_path, monkeypatch):
+def test_unversioned_report_cannot_supply_all_years(report, tmp_path, monkeypatch):
     old = tmp_path / "old.sqlite3"
     with closing(sqlite3.connect(report)) as src, closing(sqlite3.connect(old)) as db:
         src.backup(db)
@@ -115,9 +115,7 @@ def test_legacy_compatibility_is_explicit(report, tmp_path, monkeypatch):
         db.execute("DROP TABLE source")
         db.execute("ALTER TABLE old RENAME TO source")
         db.commit()
-    monkeypatch.setattr(tournament, "_snapshots", lambda: [(old, "legacy")])
-    assert counts(query("id", None, "event"))[-1] == (104, 244)
-    monkeypatch.setattr(catalog, "MODEL_VERSION", 2)
+    monkeypatch.setattr(tournament, "_snapshots", lambda: [(old, "full")])
     with pytest.raises(LookupProblem, match="不匹配"):
         query("id", None, "event")
 
@@ -129,6 +127,8 @@ def test_legacy_compatibility_is_explicit(report, tmp_path, monkeypatch):
     ("20260004", "previous", "20260004", "20250003"),
     ("20220001", "previous", "20220001", "202100201"),
     ("202100201", "previous", "202100201", "20200001"),
+    ("20200001", "previous", "20200001", "20190001"),
+    ("2019 年 KPL 秋季赛", None, None, "20190004"),
     ("夏季赛", "latest", None, "20260003"),
 ])
 def test_edition_by_family_and_end_time(monkeypatch, start, relative, anchor, expected):
@@ -141,6 +141,17 @@ def test_edition_by_family_and_end_time(monkeypatch, start, relative, anchor, ex
 def test_unknown_or_absent_prior_edition_does_not_default_to_latest(start):
     with pytest.raises(LookupProblem, match="参照|未找到"):
         query("id", start, "event", relative="previous")
+
+
+def test_match_only_team_in_web_review(monkeypatch):
+    monkeypatch.setattr(tournament, "_snapshots", lambda: [(web.web_snapshot(), "web")])
+    team = query("id", "20190002", "team", team="ESG")
+    assert team.scope.team == "series-report-411791"
+    assert counts(team)[:2] == [(0, 1), (0, 4)]
+    player = next(p for p in web.read("20190002")["players"] if p["team"] == team.scope.team)
+    result = query("id", "20190002", "player", team=team.scope.team, player=player["player"], hero=None)
+    assert result.scope.team == team.scope.team
+    assert any("仅限本场" in note for note in result.notes)
 
 
 def test_scopes_use_resolved_identifiers():

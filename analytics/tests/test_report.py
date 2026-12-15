@@ -29,8 +29,20 @@ def test_single_event_dashboard_and_source_are_separate(tmp_path):
     with pytest.raises(FileExistsError):
         build(output, "20260004", 0)
     with pytest.raises(ValueError):
-        build(tmp_path / "bad", "20190001", 0)
+        build(tmp_path / "bad", "20190000", 0)
     assert not (tmp_path / "bad").exists()
+
+
+def test_2019_qualifier_preserves_games_without_lane_estimates(tmp_path):
+    output = tmp_path / "qualifier"
+    build(output, "20190002", 0)
+    with closing(sqlite3.connect(output / "events.sqlite3")) as db:
+        assert db.execute("SELECT games, regular, blind, kpl_teams FROM events").fetchone() == (54, 53, 1, 8)
+        assert db.execute("SELECT count(*) FROM coverage").fetchone() == (54,)
+        assert db.execute("SELECT count(*) FROM teams").fetchone() == (8,)
+        assert db.execute("SELECT sum(picks),sum(blind_picks) FROM heroes").fetchone() == (530, 10)
+        assert db.execute("SELECT sum(games), count(usage), count(lane_usage_others), count(usage_smoothed) "
+                          "FROM mastery").fetchone() == (210, 0, 0, 0)
 
 
 @pytest.mark.parametrize("key", ["MODEL_VERSION", "ANALYTICS_VERSION", "SHA256", "VERSION"])

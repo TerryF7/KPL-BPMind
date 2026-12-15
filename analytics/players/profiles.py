@@ -8,6 +8,7 @@ from math import exp, log
 import numpy as np
 
 from ..decisions import replay
+from ..events import UNKNOWN_LANE
 from ..facts import Record, rate
 from ..models.outcome import interval
 
@@ -68,7 +69,8 @@ def profiles(event, review=None):
                 games[key].add(g, i)
                 if review is not None:
                     units[key].add(g.id)
-                lanes[key][p.lane] += 1
+                if p.lane != UNKNOWN_LANE:
+                    lanes[key][p.lane] += 1
                 if g.blind:
                     continue
                 entry = s.id, p.name, p.hero, p.lane
@@ -100,7 +102,8 @@ def profiles(event, review=None):
         histogram = pool[key]
         proportions = [n / regular.games for n in histogram.values()]
         players.append(dict(
-            team=team, player=player, **record.result(count_teams=False), main_lane=lanes[key].most_common(1)[0][0],
+            team=team, player=player, **record.result(count_teams=False),
+            main_lane=lanes[key].most_common(1)[0][0] if lanes[key] else UNKNOWN_LANE,
             regular=regular.games, pool_size=len(histogram),
             effective_pool=exp(-sum(p*log(p) for p in proportions)) if proportions else None,
         ))
@@ -128,10 +131,12 @@ def profiles(event, review=None):
         rec = uses[entry]
         hero, lane = entry[2:]
         total = player_lanes[entry[:2], lane]
-        other_rate = rate(lane_uses[lane, hero] - rec.games, lane_appearances[lane] - total)
+        other_rate = None if lane == UNKNOWN_LANE else rate(
+            lane_uses[lane, hero] - rec.games, lane_appearances[lane] - total
+        )
         expectation = hero_expected[entry] if identified else None
         row.update(
-            usage=rec.games/total, lane_usage_others=other_rate,
+            usage=rec.games/total if lane != UNKNOWN_LANE else None, lane_usage_others=other_rate,
             usage_smoothed=(rec.games + 10 * other_rate) / (total + 10) if other_rate is not None else None,
             available=eligible[entry], chosen=selections[entry],
             conditional_usage=rate(selections[entry], eligible[entry]),

@@ -166,14 +166,18 @@ class PairReview(ReviewBase):
     turn: int | None = Field(default=None, ge=1, le=17)
 
 
+# 复盘允许沿用战队历史中的单场标识，原始比赛 ID 仍须为数字。
+ReviewTeamId = Annotated[str, StringConstraints(pattern=r"^(?:series-(?:api|report)-)?[0-9]{1,32}$")]
+
+
 class TeamReview(ReviewBase):
     topic: Literal["team"]
-    team: MatchId
+    team: ReviewTeamId
 
 
 class PlayerReview(ReviewBase):
     topic: Literal["player"]
-    team: MatchId
+    team: ReviewTeamId
     player: Name
     hero: HeroId | None = None
 

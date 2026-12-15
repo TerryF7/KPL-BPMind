@@ -13,7 +13,7 @@ from . import ANALYTICS_VERSION
 REPORTS = Path(__file__).resolve().parents[1] / "data/analytics"
 # 模型特征、拟合、重抽方法或离线报告结构变化时递增。基础统计和网页格式各自独立。
 MODEL_VERSION = 1
-ALL_EVENTS = "2020-onward"
+ALL_EVENTS = "all"
 
 
 def _prefix():
@@ -36,16 +36,11 @@ def source_row(db):
     return source
 
 
-def check_report(db, *, legacy=False):
+def check_report(db):
     source = source_row(db)
     draws = source.get("draws")
     if type(draws) is not int or draws < 0 or "web_schema_version" in source:
         raise ValueError("缺少复盘模型重抽参数")
-    if legacy and set(source) in ({"version", "sha256", "draws"}, {"version", "sha256", "draws", "analytics_version"}):
-        # 旧目录确实存有第一版全量报告。新报告损坏时不得按旧版绕过模型校验。
-        if (ANALYTICS_VERSION, MODEL_VERSION, source.get("analytics_version", 1)) != (1, 1, 1):
-            raise ValueError("旧版复盘统计或模型版本不符")
-        return source
     if (source.get("analytics_version"), source.get("model_version")) != (ANALYTICS_VERSION, MODEL_VERSION):
         raise ValueError("复盘统计口径或模型版本不符")
     created = source.get("generated_at")
@@ -71,4 +66,3 @@ def full_candidates():
             continue
     for _, _, path in sorted(candidates, reverse=True):
         yield path, "full"
-    yield REPORTS / f"v{VERSION}-{ALL_EVENTS}/events.sqlite3", "legacy"

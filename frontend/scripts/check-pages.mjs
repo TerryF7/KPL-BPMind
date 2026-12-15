@@ -10,7 +10,7 @@ const heroes = JSON.parse(read(catalog)).heroes;
 assert(heroes.length && heroes.every(hero => hero.avatar.startsWith("https://game-1255653016.file.myqcloud.com/")),
   "The Pages catalog must use official portrait URLs");
 
-const teams = JSON.parse(read("team-data/index.json")).teams;
+const { teams, leagues } = JSON.parse(read("team-data/index.json"));
 assert(teams.length > 0, "Missing team directory");
 for (const team of teams) {
   const matches = JSON.parse(read(`team-data/${team.id}.json`));
@@ -35,6 +35,8 @@ const required = new Set(["index.html", mark, "game-icons/honor-of-kings.png", c
   "team-data/index.json", ...teams.map(team => "team-data/" + team.id + ".json")]);
 const events = JSON.parse(read("analytics-data/index.json"));
 assert(events.length && new Set(events.map(e => e.league)).size === events.length, "Invalid tournament index");
+assert.deepEqual(new Set(events.map(e => e.league)), new Set(leagues.map(l => l.id)),
+  "Tournament analytics must cover every league in team history");
 required.add("analytics-data/index.json");
 for (const event of events) {
   assert(/^\d+$/.test(event.league) && event.regular + event.blind === event.games &&

@@ -14,7 +14,14 @@ def test_web_matches_static_export_and_separates_pick_populations(tournaments):
     stamp = snapshot.stat().st_mtime_ns
     files = read("all")
     assert read("index") == files["index"]
-    assert read("20190001") is None
+    assert {e["league"] for e in files["index"]} == tournaments.keys()
+    assert read("20190001") == files["20190001"]
+    assert read("20190000") is None
+    qualifier = files["20190002"]
+    assert {p["main_lane"] for p in qualifier["players"]} == {"分路未知"}
+    assert {p["lane"] for p in qualifier["mastery"]} == {"分路未知"}
+    assert sum(p["games"] for p in qualifier["players"]) == 540
+    assert sum(p["games"] for p in qualifier["mastery"]) == 530
     for league, tournament in tournaments.items():
         sides = [side for game in tournament.games for side in game.teams]
         report = files[league]

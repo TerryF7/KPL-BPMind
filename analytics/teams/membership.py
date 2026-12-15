@@ -9,12 +9,13 @@ def memberships(db):
     for year, name, first, second, start in db.execute("""
         SELECT l.year, l.league_name, m.team1_id, m.team2_id, m.start_time
           FROM matches m JOIN leagues l USING (league_id)
-         WHERE l.year >= 2020 AND l.league_name LIKE '%KPL%'
+         WHERE l.league_name LIKE '%KPL%'
          ORDER BY m.start_time
     """):
         if any(season in name for season in ("春季赛", "夏季赛", "秋季赛")):
             for team in (first, second):
-                starts.setdefault((year, team), start)
+                if team is not None:
+                    starts.setdefault((year, team), start)
     return starts
 
 

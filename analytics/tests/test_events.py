@@ -12,8 +12,8 @@ from kpl_core.rules import blocked_by_pick
 
 
 def test_release_boundary(tournaments):
-    assert len(tournaments) == 28
-    assert min(e.year for e in tournaments.values()) == 2020
+    assert len(tournaments) == 33
+    assert min(e.year for e in tournaments.values()) == 2019
     winter = tournaments["20200005"]
     assert winter.year == 2020 and winter.games[0].day.startswith("2021-")
     totals = Counter()
@@ -22,11 +22,11 @@ def test_release_boundary(tournaments):
         assert a["slots18"] + a["slots20"] == a["regular"]
         assert a["blind"] + a["regular"] == a["games"]
         totals.update({k: v for k, v in a.items() if isinstance(v, int)})
-    assert (totals["series"], totals["games"], totals["regular"], totals["blind"]) == (2588, 10047, 9963, 84)
-    assert (totals["slots18"], totals["slots20"], totals["empty_bans"]) == (6420, 3543, 43)
-    assert (totals["pool_known"], totals["reused"], totals["invalid_time_series"]) == (9780, 45, 62)
+    assert (totals["series"], totals["games"], totals["regular"], totals["blind"]) == (2906, 11269, 11178, 91)
+    assert (totals["slots18"], totals["slots20"], totals["empty_bans"]) == (7635, 3543, 58)
+    assert (totals["pool_known"], totals["reused"], totals["invalid_time_series"]) == (10995, 45, 77)
     assert (totals["version_known"], totals["grouped"]) == (0, 741)
-    assert (totals["kpl_vs_kpl"], totals["kpl_vs_other"], totals["other_vs_other"]) == (9439, 460, 148)
+    assert (totals["kpl_vs_kpl"], totals["kpl_vs_other"], totals["other_vs_other"]) == (10506, 553, 210)
 
 
 def test_report_only_games_are_distinct_and_untimed(tournaments):
@@ -37,11 +37,28 @@ def test_report_only_games_are_distinct_and_untimed(tournaments):
     assert sum(g.blind for g in games) == 1
 
 
-def test_early_year_cannot_enter():
+def test_2019_tournaments_include_report_only_games_and_swapped_sides(tournaments):
+    season = [e for e in tournaments.values() if e.year == 2019]
+    assert {e.id: len(e.games) for e in season} == {
+        "20190001": 489, "20190002": 54, "20190003": 145, "20190004": 467, "20190006": 67,
+    }
+    games = [game for event in season for game in event.games]
+    assert len({g.match for g in games}) == 318
+    assert sum(g.blind for g in games) == 7
+    assert len({g.id for g in games if g.id.startswith("report:")}) == 23
+    series = [g for g in games if g.match == "report:411791"]
+    assert len(series) == 4
+    for i, game in enumerate(series):
+        esg = game.teams[1 - i % 2]
+        assert (esg.id, esg.name, esg.kpl, esg.known) == ("series-report-411791", "ESG", False, False)
+        assert len(esg.spent) == 5 * i
+
+
+def test_unknown_tournament_cannot_enter():
     db = connect()
     try:
         with pytest.raises(ValueError, match="没有范围内的赛事"):
-            list(events(db, "20190001"))
+            list(events(db, "20190000"))
     finally:
         db.close()
 
