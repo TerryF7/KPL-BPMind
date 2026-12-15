@@ -2,11 +2,11 @@
 
 面向《王者荣耀》职业赛事的 BP 咨询 Agent 与复盘工作台。教练可以在模拟禁选时查询历史数据、比较阵容，并核对每条建议的依据。
 
-[在线模拟器](https://terryf7.github.io/KPL-BPMind/) · [应用实录](demo/README.md) · [Agent 架构](docs/architecture.md#bp-agent-架构) · [评估](#评估) · [本地运行](#本地运行)
+[在线模拟器](https://terryf7.github.io/KPL-BPMind/) · [功能展示](demo/README.md) · [Agent 架构](docs/architecture.md#bp-agent-架构) · [评估](#评估) · [本地运行](#本地运行)
 
 在线版支持全局 BP、巅峰对决、英雄图鉴和赛事复盘。禁选按 [2026 年 KPL 赛事规则第 6 节](https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782) 校验。AI 辅助仅在本地开发模式下提供。
 
-[![应用实录预览，蓝方首选张飞后，助手建议红方连选沈梦溪与戈娅](demo/preview.png)](demo/README.md#章节)
+[![KPL-BPMind 功能展示：BP 模拟与胜率预测、AI 禁选推荐、赛事数据问答、Agent 执行轨迹和赛事分析](demo/features.webp)](demo/features.webp)
 
 ## Agent 如何辅助 BP
 
@@ -40,7 +40,7 @@ Agent 分别查询历史数据和当前局面。蓝方有 114 次机会一抢鲁
 
 | 目录 | 内容 |
 |---|---|
-| [demo/](demo/) | 应用实录、章节索引和 README 预览图 |
+| [demo/](demo/) | 功能展示图和操作示例 |
 | [docs/](docs/) | [系统架构](docs/architecture.md)、[六模型实测](docs/agent-models.md)和 [BP 实验记录](docs/bp-experiments.md) |
 | [frontend/](frontend/) | [模拟器与导航](frontend/src/app/)、[本地 AI 助手](frontend/src/assistant/)、图鉴和赛事页面 |
 | [backend/](backend/) | [FastAPI 服务与 Agent](backend/bpmind/)、[共用的赛事规则与数据读取](backend/kpl_core/) |
