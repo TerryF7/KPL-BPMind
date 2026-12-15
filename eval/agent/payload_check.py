@@ -12,7 +12,7 @@ from langsmith import tracing_context
 from bpmind.model.connection import ModelConnection
 from bpmind.schemas import ChatRequest, Message
 from bpmind.services.coach import consult
-from bpmind.services.routing import plan_turn
+from bpmind.services.routing import TOOL_REQUEST, plan_turn
 from bpmind.tools.legal_heroes import Citation, Lookup, lookup, verified_answer
 from kpl_core.dataset import VERSION
 
@@ -50,6 +50,10 @@ def compact_result(payload):
 
 
 async def measure(turn, compact):
+    # 显式要求工具，避免名单的本地快路径跳过对照请求。
+    if turn.route == "local":
+        turn = turn.model_copy(update={"question": TOOL_REQUEST + turn.question, "route": "agent",
+                                      "allowed": ["list_legal_heroes"], "required": True})
     request = ChatRequest(context=turn.context, messages=[Message(role="user", content=turn.question)])
     capture = Capture(turn, request, Observation(case_id="diagnostic", turn=1, status="interrupted"), Budget(2))
     simulator = Simulator(turn)

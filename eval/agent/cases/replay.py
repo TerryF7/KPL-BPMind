@@ -51,8 +51,8 @@ def _questions(db, batch):
         anchor = next(h.hero for h in position.history if h.kind == "pick")
         lane = LANES[(game.number - 1) % len(LANES)]
         yield Case(id=f"replay-{game.id}-pool", suite="replay", turns=[
-            Turn(question=f"本手能选哪些{lane}？", context=position, route="agent",
-                 allowed=["list_legal_heroes"], required=True, tool="list_legal_heroes", args={"lane": lane})])
+            Turn(question=f"本手能选哪些{lane}？", context=position, route="local",
+                 tool="list_legal_heroes", args={"lane": lane})])
         yield Case(id=f"replay-{game.id}-fit", suite="replay", turns=[
             Turn(question="本手谁能补位？", context=position, route="local", contains=_fit(position))])
         yield Case(id=f"replay-{game.id}-relations", suite="replay", turns=[

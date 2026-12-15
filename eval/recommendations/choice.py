@@ -81,7 +81,7 @@ class Frozen:
 
     def read(self, task, data):
         answer = Observation.model_validate(data)
-        if (answer.status == "ok" and not valid_list(answer.ids, task.case.frequency)
+        if (answer.status == "ok" and not valid_list(answer.ids, task.case.frequency, task.case.context)
                 or answer.status != "ok" and answer.ids
                 or answer.choice and self.arm != "C" or answer.relations and self.arm == "A"):
             raise ValueError("实验答卷超出候选池或证据范围")
@@ -93,7 +93,8 @@ class Frozen:
         start = time.monotonic()
         try:
             reply = await analyze(request, connection, include_choice=self.arm == "C", usage=usage)
-            status, ids = "ok", [r.hero_id for r in reply.recommendations]
+            ids = [r.hero_id for r in reply.recommendations]
+            status = "ok" if ids else "invalid"
         except CoachError as exc:
             status, ids = ("timeout" if exc.status == 504 else "invalid"), []
         return Observation(status=status, ids=ids, ms=round(1000 * (time.monotonic() - start)), **usage)
@@ -136,21 +137,21 @@ async def audit(scopes, historical, actual):
 
             ids = [r["heroId"] for r in evidence["rows"]]
             if (evidence["before"] != ref.before or evidence["start"] != ref.start
-                    or evidence["games"] != size or ids != ranking("context")[:8]
+                    or evidence["games"] != size or ids != ranking("role")[:8]
                     or any(abs(r[field] - scores[field][model.index[r["heroId"]]]) > 0.00000051
                            for r in evidence["rows"] for field in ("turn", "role", "context"))):
                 raise ValueError("偏好证据越界或与独立复算不一致")
             covered += 1
-            hits += actual[task.case.game.id] in ids[:3]
+            hits += actual[task.case.game.id] in ranking("context")[:3]
             role_hits += actual[task.case.game.id] in ranking("role")[:3]
     return {"historical": len(historical), "coverage": covered, "role_hit3": role_hits, "choice_only_hit3": hits,
             "actual_in_pool": sum(actual[t.case.game.id] in t.case.frequency for t in historical)}
 
 
-def summary(picks, doubles, edges, historical, actual, first, second):
+def summary(picks, doubles, edges, historical, actual, first):
     p = pick.grade(picks, first)
-    d = double.grade(doubles, edges, first, second)
-    replies = [*first.values(), *second.values()]
+    d = double.grade(doubles, edges, first)
+    replies = list(first.values())
     latency = [r.ms for r in replies if r.ms is not None]
     tokens = [r.tokens for r in replies if r.tokens is not None]
     return dict(valid=sum(r.status == "ok" for r in replies), calls=len(replies),
@@ -168,33 +169,27 @@ async def run(args):
         scopes, picks, doubles, edges, historical, actual = prepare(db, args.split)
     tasks = picks + doubles + historical
     if not args.run:
-        return dict(split=args.split, per_arm=len(tasks), max_followups=len(doubles),
+        return dict(split=args.split, per_arm=len(tasks), max_followups=0,
                     **await audit(scopes, historical, actual))
     model, remaining, results = None, args.limit, {}
     for arm in ("A", "B", "C"):
         protocol = Frozen(arm, scopes)
-        first, second = {}, {}
-        for stage in (1, 2):
-            group = tasks if stage == 1 else list(double.next_tasks(doubles, edges, first).values())
-            if not group:
-                continue
-            path = responses.journal_path(f"choice-{args.run}-{args.split}-{arm}-{stage}")
-            if args.live:
-                if remaining == 0:
-                    return results
-                info, answers = await responses.collect(group, path, live=True, limit=remaining,
-                                                       protocol=protocol, expected_model=model)
-                model = info["model"]
-                if remaining is not None:
-                    remaining -= info["new"]
-                if len(answers) < len(group):
-                    results[arm] = info
-                    return results
-            else:
-                model, answers = responses.read_batch(group, path, protocol, expected_model=model)
-            target = first if stage == 1 else second
-            target.update({responses.key(t): answers[protocol.digest(t)] for t in group})
-        results[arm] = summary(picks, doubles, edges, historical, actual, first, second)
+        path = responses.journal_path(f"choice-{args.run}-{args.split}-{arm}")
+        if args.live:
+            if remaining == 0:
+                return results
+            info, answers = await responses.collect(tasks, path, live=True, limit=remaining,
+                                                   protocol=protocol, expected_model=model)
+            model = info["model"]
+            if remaining is not None:
+                remaining -= info["new"]
+            if len(answers) < len(tasks):
+                results[arm] = info
+                return results
+        else:
+            model, answers = responses.read_batch(tasks, path, protocol, expected_model=model)
+        first = {responses.key(t): answers[protocol.digest(t)] for t in tasks}
+        results[arm] = summary(picks, doubles, edges, historical, actual, first)
     return results
 
 

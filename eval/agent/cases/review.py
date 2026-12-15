@@ -97,7 +97,7 @@ def cases() -> list[Case]:
             turn("mixed", "get_hero_relations", "relations",
                  {"trigger": "盾山", "candidate": "钟馗", "context": "enemy", "turn": None},
                  trigger="509", candidate="175", context="enemy"),
-            Turn(context=position, question=questions["reset"], route="agent",
+            Turn(context=position, question="请调用候选工具核对，" + questions["reset"], route="agent",
                  allowed=["list_legal_heroes"], required=True, tool="list_legal_heroes", args={"lane": "游走"}),
         ]),
     ]

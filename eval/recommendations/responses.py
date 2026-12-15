@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from bpmind.model import store as model_store, prompts
 from bpmind.model.connection import CoachError
 from bpmind.schemas import HeroId
+from bpmind.tools.preference import enabled
 from bpmind.services import analysis
 
 from eval.recommendations.scenarios import valid_list
@@ -32,7 +33,8 @@ class Reply(BaseModel):
 
 def key(task):
     payload = [task.label, task.case.game.id, task.case.context.model_dump(by_alias=True),
-               analysis.INSTRUCTIONS, prompts.RELATION_GUIDANCE, "analysis-v1"]
+               analysis.INSTRUCTIONS, prompts.RELATION_GUIDANCE, prompts.CHOICE_GUIDANCE, prompts.DETAIL_INSTRUCTIONS,
+               prompts.PROMPT_VERSION, enabled()]
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
@@ -50,7 +52,7 @@ async def answer(context, connection):
     try:
         output = await analysis.analyze(request, connection)
         ids = [r.hero_id for r in output.recommendations]
-        status = "ok"
+        status = "ok" if ids else "invalid"
     except CoachError as exc:
         # 不记录异常正文、服务地址、请求内容或自由文本。
         ids = []
@@ -81,7 +83,7 @@ class Workbench:
     @staticmethod
     def read(task, data):
         reply = Reply.model_validate(data)
-        if (reply.status == "ok" and not valid_list(reply.ids, task.case.frequency)
+        if (reply.status == "ok" and not valid_list(reply.ids, task.case.frequency, task.case.context)
                 or reply.status != "ok" and reply.ids):
             raise ValueError("缓存中的回答与候选或状态不符")
         return reply
@@ -114,7 +116,7 @@ def _prepare(tasks, path, protocol, expected_model):
 
 
 def read_batch(tasks, path, protocol=Workbench, *, expected_model=None):
-    """离线只接受与计划相符的完整批次。双选还要核对两手的模型名。"""
+    """离线只接受与计划相符的完整批次。"""
     plan, _, model, replies = _prepare(tasks, path, protocol, expected_model)
     missing = len(plan) - len(replies)
     if missing:

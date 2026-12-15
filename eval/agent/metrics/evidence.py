@@ -15,9 +15,11 @@ def evaluate(turn, obs):
                   obs.executions[0].call_id == obs.evidence_id == obs.citation)
     if turn.tool == "list_legal_heroes":
         ids = expected_heroes(turn)
+        citation = {} if turn.route == "local" else {
+            "citation": linked and (obs.example in ids if ids else obs.example is None)}
         return {
-            "citation": linked and (obs.example in ids if ids else obs.example is None),
-            "complete": (obs.heroes == ids and obs.lane == turn.args.get("lane")
+            **citation,
+            "complete": (bool(obs.evidence_id) and obs.heroes == ids and obs.lane == turn.args.get("lane")
                          and obs.unknown_lanes == sum(not h.lanes for h in turn.context.legal_heroes)),
         }
     if turn.facts:

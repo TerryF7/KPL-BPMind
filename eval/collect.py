@@ -31,15 +31,12 @@ def plan(db, split, name):
 
 async def collect(args):
     with closing(connect()) as db:
-        tasks, protocol, edges = plan(db, args.split, args.task)
+        tasks, protocol, _ = plan(db, args.split, args.task)
     result = {"split": args.split, "task": args.task, "planned": len(tasks)}
     if not args.live:
         return result
-    if edges is not None:
-        result["calls"] = await double.collect(tasks, edges, args.run, live=True, limit=args.limit, jobs=args.jobs)
-    else:
-        result["calls"], _ = await responses.collect(
-            tasks, responses.journal_path(args.run), live=True, limit=args.limit, jobs=args.jobs, protocol=protocol)
+    result["calls"], _ = await responses.collect(
+        tasks, responses.journal_path(args.run), live=True, limit=args.limit, jobs=args.jobs, protocol=protocol)
     return result
 
 
@@ -49,7 +46,7 @@ def main():
     parser.add_argument("--split", choices=TITLES, default="development")
     parser.add_argument("--run", help="新答卷或待补齐答卷的批次名")
     parser.add_argument("--live", action="store_true", help="调用模型。省略时只查看题数，不读写答卷")
-    parser.add_argument("--limit", type=int, help="本次最多新增多少次调用，双选两手合计")
+    parser.add_argument("--limit", type=int, help="本次最多新增多少次调用，每组双选调用一次")
     parser.add_argument("--jobs", type=int, default=4, choices=range(1, 9))
     args = parser.parse_args()
     if args.live and not args.run:

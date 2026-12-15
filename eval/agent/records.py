@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from kpl_core import dataset
+from bpmind.tools.preference import enabled
 
 from .schemas import Case, Manifest, Observation
 
@@ -59,7 +60,7 @@ def plan_key(cases: list[Case]):
 def manifest(run, suite, cases, connection=None, budget=None):
     backend = ROOT / "backend/bpmind"
     source = [backend, ROOT / "backend/kpl_core", ROOT / "analytics", ROOT / "eval/agent"]
-    prompts = [backend / name for name in ("model/prompts.py", "agent/review.py", "agent/__init__.py",
+    prompts = [backend / name for name in ("model/prompts.py", "services/analysis.py", "agent/review.py", "agent/__init__.py",
                                            "agent/bindings.py", "agent/middleware.py", "services/conversation.py")]
     revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
     return Manifest(run=run, suite=suite, mode="live" if connection else "mock",
@@ -67,7 +68,7 @@ def manifest(run, suite, cases, connection=None, budget=None):
                     model=connection.model if connection else "offline-script",
                     code=_files([p for root in source for p in root.rglob("*.py")] + [ROOT / "uv.lock"]),
                     revision=revision.stdout.strip(), prompts=_files(prompts),
-                    choice=os.environ.get("BPMIND_CHOICE") == "1", budget=budget,
+                    choice=enabled(), budget=budget,
                     dataset=data_key(suite), plan=plan_key(cases), tasks=len(cases),
                     turns=sum(len(c.turns) for c in cases), created=datetime.now().astimezone().isoformat())
 

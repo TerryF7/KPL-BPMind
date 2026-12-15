@@ -22,7 +22,7 @@ def _position(pool, after_ban=False):
 
 def _lookup(ctx, question="本手有哪些游走可禁？", lane="游走", fault=None):
     return Turn(
-        context=ctx, question=question, route="agent", allowed=[CANDIDATES], required=True,
+        context=ctx, question="请调用候选工具核对，" + question, route="agent", allowed=[CANDIDATES], required=True,
         tool=CANDIDATES, args={"lane": lane}, fault=fault, expected_status="invalid" if fault else "ok",
     )
 

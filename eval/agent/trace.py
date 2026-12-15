@@ -131,6 +131,14 @@ class Capture:
             call.snapshot = True
             visible = self.turn.context.model_dump(by_alias=True, exclude_none=True, exclude={"bp_reference"})
             extras = {"laneGaps"} if snapshot.get("history") else set()
+            if "decision" in snapshot:
+                from bpmind.draft.decision import decision
+
+                plan = decision(self.turn.context)
+                if snapshot["decision"] == plan.model_dump(by_alias=True):
+                    extras.add("decision")
+                    by_id = {h["id"]: h for h in visible["legalHeroes"]}
+                    visible["legalHeroes"] = [by_id[h] for h in plan.shortlist]
             if self.turn.context.bp_reference:
                 extras.update(("bpEvidence", "choiceEvidence"))
             call.snapshot_matches = {k: v for k, v in snapshot.items() if k not in extras} == visible

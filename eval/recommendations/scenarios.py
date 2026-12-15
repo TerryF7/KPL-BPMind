@@ -4,6 +4,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 
+from bpmind.draft.lanes import double_pick
 from bpmind.schemas import Action, Context, Hero
 from kpl_core.rules import TURNS, blocked_by_pick
 
@@ -102,6 +103,9 @@ def scenarios(db, split, turn=20):
                            {h.id: counts[h.id].total() for h in context.legal_heroes}, opposite)
 
 
-def valid_list(ids, pool):
-    return (min(3, len(pool)) <= len(ids) <= min(5, len(pool))
+def valid_list(ids, pool, context=None):
+    if context and double_pick(context):
+        return (len(ids) == 2 and set(ids) <= set(pool) and ids[1] not in blocked_by_pick(ids[0]))
+    minimum = 1 if context else min(3, len(pool))
+    return (minimum <= len(ids) <= min(5, len(pool))
             and len(set(ids)) == len(ids) and set(ids) <= set(pool))

@@ -26,7 +26,7 @@ def evaluate(turn, obs):
         if turn.fault in BLOCK:
             out["blocked"] = blocked
         out["handled"] = blocked
-    elif turn.tool:
+    elif turn.tool and turn.route != "local":
         chosen = len(attempts) == 1 and attempts[0].name == turn.tool
         out.update(selection=chosen, arguments=chosen and attempts[0].args == turn.args,
                    omitted=not attempts,

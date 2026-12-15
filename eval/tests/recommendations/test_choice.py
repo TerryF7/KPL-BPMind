@@ -31,10 +31,10 @@ def test_frozen_inputs_and_real_prefix(sample, monkeypatch):
     assert a.bp_reference is None and b == c
     assert len(b.bp_reference.match_ids) == 8
     assert all(h.hero_id != actual[task.case.game.id] for h in a.history)
-    monkeypatch.delenv("BPMIND_CHOICE", raising=False)
+    monkeypatch.setenv("BPMIND_CHOICE", "0")
     baseline = asyncio.run(model_snapshot(b))
     assert "choiceEvidence" not in baseline and "bpReference" not in baseline
-    monkeypatch.setenv("BPMIND_CHOICE", "1")
+    monkeypatch.delenv("BPMIND_CHOICE", raising=False)
     snapshot = asyncio.run(model_snapshot(c))
     data = snapshot.pop("choiceEvidence")
     assert baseline == snapshot and data["games"] == 30
@@ -78,6 +78,7 @@ def test_mock_batches_and_replay(sample, monkeypatch, tmp_path):
         if ctx.turn == 18:
             choices = edges[doubles[0].case.game.id]
             ids.sort(key=lambda h: not choices[h])
+            ids = [ids[0], next(iter(choices[ids[0]]))]
         return SimpleNamespace(recommendations=[SimpleNamespace(hero_id=h) for h in ids[:3]])
 
     monkeypatch.setattr(choice, "analyze", ask)

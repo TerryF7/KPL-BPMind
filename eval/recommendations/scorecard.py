@@ -92,7 +92,7 @@ def render(db, split, batches, runs, directory):
     pairs, edges, _ = double.plans(db, split)
     if "double" in runs:
         result = double.recorded(pairs, edges, runs["double"], directory=directory)
-        completed = [(r["frequency"], r["completed_if_both_valid"]) for r in result]
+        completed = [(r["frequency"], r["completed_if_valid"]) for r in result]
     else:
         completed = [(double.comparison(t.case, edges[t.case.game.id]), None) for t in pairs]
     rows.append(task_row("双选连续补齐", completed, total, "double" in runs, "热度"))
