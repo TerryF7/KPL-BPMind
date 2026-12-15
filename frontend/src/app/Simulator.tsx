@@ -1,35 +1,35 @@
-import { useStaticData } from "./data/useStaticData";
+import { useStaticData } from "../data/useStaticData";
 import { lazy, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen, Check, Eraser, Settings2, Flag,
   Grid2X2, LayoutDashboard, Monitor, RotateCcw, Swords, X,
 } from "lucide-react";
-import { phaseNames, turns } from "./draft/bpRules";
+import { phaseNames, turns } from "../draft/bpRules";
 import {
   clearCurrentDraft, correctGameWinner, currentTurns, defaultTeamNames, finishGame, isPeak, newPeakSeries, newSeries, otherTeam, peakLineupSize,
   recordHeroes, recordPeakLineup, restoreSeries, seriesFormats, seriesGameNumber, seriesWinner,
   type BestOf, type Series, type Team,
-} from "./draft/series";
-import { extensionSeries } from "./draft/simulationSession";
-import { draftTurn } from "./draft/turn";
-import { fetchCatalog, type Catalog, type Hero } from "./heroes/catalog";
-import { HeroPool, type PoolExtras } from "./heroes/HeroPool";
-import { heroViewKeys, indexCatalog, resolveSelection, type IndexedCatalog } from "./heroes/heroPoolModel";
-import { SimulationTeams, TeamFileStatus, TeamPicker } from "./teams/TeamPicker";
-import { DeferredTab } from "./ui/DeferredTab";
-import { simulationRoster, type TeamIndex } from "./teams/teamHistoryModel";
-import { BPBoard } from "./draft/BPBoard";
-import { brand, Navigation, pageName, useNavigation, type Tab } from "./app/Navigation";
-import { PeakBoard } from "./draft/PeakBoard";
-import { SeriesControls } from "./draft/SeriesControls";
-import { SeriesMenu } from "./draft/SeriesMenu";
-import { SettingsSwitch } from "./ui/SettingsSwitch";
-import { useSimulationSession } from "./draft/useSimulationSession";
-import { lightDismissHandlers, lightDismissProps } from "./ui/dialogDismiss";
-import "./style.css";
+} from "../draft/series";
+import { extensionSeries } from "../draft/simulationSession";
+import { draftTurn } from "../draft/turn";
+import { fetchCatalog, type Catalog, type Hero } from "../heroes/catalog";
+import { HeroPool, type PoolExtras } from "../heroes/HeroPool";
+import { heroViewKeys, indexCatalog, resolveSelection, type IndexedCatalog } from "../heroes/heroPoolModel";
+import { SimulationTeams, TeamFileStatus, TeamPicker } from "../teams/TeamPicker";
+import { DeferredTab } from "../ui/DeferredTab";
+import { simulationRoster, type TeamIndex } from "../teams/teamHistoryModel";
+import { BPBoard } from "../draft/BPBoard";
+import { brand, Navigation, pageName, useNavigation, type Tab } from "./Navigation";
+import { PeakBoard } from "../draft/PeakBoard";
+import { SeriesControls } from "../draft/SeriesControls";
+import { SeriesMenu } from "../draft/SeriesMenu";
+import { SettingsSwitch } from "../ui/SettingsSwitch";
+import { useSimulationSession } from "../draft/useSimulationSession";
+import { lightDismissHandlers, lightDismissProps } from "../ui/dialogDismiss";
+import "../styles/index.css";
 
-const Analytics = lazy(() => import("./analytics/TournamentAnalytics"));
-const TeamHistory = lazy(() => import("./teams/TeamHistory"));
+const Analytics = lazy(() => import("../analytics/TournamentAnalytics"));
+const TeamHistory = lazy(() => import("../teams/TeamHistory"));
 const emptyHeroes = new Map<string, Hero>();
 
 export type ExtensionProps = {

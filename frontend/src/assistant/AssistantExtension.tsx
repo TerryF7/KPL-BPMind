@@ -1,6 +1,6 @@
 import { lazy, useContext, useMemo, useState } from "react";
 import { MessagesSquare } from "lucide-react";
-import type { ExtensionProps } from "../Simulator";
+import type { ExtensionProps } from "../app/Simulator";
 import { SimulationTeams } from "../teams/TeamPicker";
 import { currentTurns } from "../draft/series.ts";
 import { adviceContext } from "./advice";

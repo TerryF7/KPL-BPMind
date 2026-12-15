@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ChartColumn, Grid2X2, LayoutDashboard, UsersRound } from "lucide-react";
 import { GameBadge } from "../ui/GameBadge";
 import { useSlidingIndicator } from "../ui/useSlidingIndicator";
-import markUrl from "../mark.svg?no-inline";
+import markUrl from "./mark.svg?no-inline";
 
 export const brand = "KPL-BPMind";
 export const pageName = { bp: "BP 模拟", heroes: "英雄图鉴", teams: "战队数据", analytics: "赛事分析" };
