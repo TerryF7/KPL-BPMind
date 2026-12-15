@@ -5,7 +5,7 @@ import { matchPositions, snapshotDate, type Hero } from "./catalog";
 import { HeroDialog } from "./HeroDialog";
 import type { DraftTurn } from "../draft/turn";
 import { byBPRate, filterPool, orderPool, poolEntries, searchTarget, type IndexedCatalog, type Pin, type PoolPins } from "./heroPoolModel";
-import type { Report, Tournament } from "../analytics/model";
+import type { BPCounts, Tournament } from "../analytics/model";
 import { useStaticData } from "../data/useStaticData";
 import { HeroName, HeroTile } from "./HeroTile";
 import { Pagination } from "../ui/Pagination";
@@ -20,7 +20,6 @@ export type PoolExtras = PoolPins & {
 };
 
 type DraftControls = {
-  guide: ReadonlyMap<string, Hero>;
   series: Series;
   turn: DraftTurn | null;
   picked: readonly Hero[];
@@ -47,10 +46,10 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
   const [byRate, setByRate] = useState(false);
   const events = useStaticData<Tournament[]>("analytics-data/index", byRate);
   const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-  const latest = events.data?.filter(e => e.end < today && e.regular > 0)
-    .sort((a, b) => b.end.localeCompare(a.end))[0];
-  const report = useStaticData<Report>("analytics-data/" + latest?.league, byRate && !!latest);
-  const stats = byRate && latest ? report.data?.heroes : undefined;
+  const latest = useMemo(() => events.data?.filter(e => e.end < today && e.regular > 0)
+    .sort((a, b) => b.end.localeCompare(a.end))[0], [events.data, today]);
+  const counts = useStaticData<BPCounts>("analytics-data/bp/" + latest?.league, byRate && !!latest);
+  const stats = useMemo(() => counts.data && Object.keys(counts.data).length ? counts.data : undefined, [counts.data]);
   const [detail, setDetail] = useState<Hero | null>(null);
 
   const browse = !draft;
@@ -61,7 +60,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
 
   const { names } = useContext(SimulationTeams);
   const entries = useMemo(() => series ? poolEntries(catalog, series, names) : catalog.entries, [catalog, series, names]);
-  const sorted = useMemo(() => stats?.length ? byBPRate(entries, stats) : entries, [entries, stats]);
+  const sorted = useMemo(() => byRate && stats ? byBPRate(entries, stats) : entries, [entries, byRate, stats]);
   const { ordered, pins } = useMemo(() => browse
     ? { ordered: sorted, pins: noPins }
     : orderPool(sorted, pending, extras), [browse, sorted, pending, extras]);
@@ -206,10 +205,10 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
     </div>
     {lane && <div className="pool-sort-note" role="status">{catalog.laneEvent} · 普通局有过{lane}记录的英雄</div>}
     {byRate && <div className="pool-sort-note" role="status">
-      {events.failed || report.failed ? <>赛事数据加载失败，暂用默认排序。
-        <button type="button" className="text-button" onClick={events.failed ? events.retry : report.retry}>重试</button></>
-        : events.data && !latest || report.data && !stats?.length ? "暂无 BP 率数据，暂用默认排序。"
-        : latest && stats?.length ? `使用${latest.name}数据`
+      {events.failed || counts.failed ? <>赛事数据加载失败，暂用默认排序。
+        <button type="button" className="text-button" onClick={events.failed ? events.retry : counts.retry}>重试</button></>
+        : events.data && !latest || counts.data && !stats ? "暂无 BP 率数据，暂用默认排序。"
+        : latest && stats ? `使用${latest.name}数据`
         : "正在加载 BP 率…"}
     </div>}
     <div className="pool-results" data-lookup={match ? "true" : undefined}>
@@ -241,7 +240,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
           showResults();
         }}/>}
     </div>
-    {detail && <HeroDialog detail={draft?.guide.get(detail.id) ?? detail} entries={browse ? matches : undefined}
+    {detail && <HeroDialog detail={detail} entries={browse ? matches : undefined}
       onBrowse={setDetail} onClose={() => setDetail(null)}/>}
   </section>;
 }

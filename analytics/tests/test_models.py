@@ -3,7 +3,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from analytics.models.outcome import JOINT, Draft, design, fit, freeze, labels_for, roster_mix
+from analytics.models.outcome import JOINT, Draft, design, fit, freeze, labels_for, resample, roster_mix
 from analytics.players.assignment import Assignment
 from analytics.players.history import historical_drafts
 
@@ -23,6 +23,21 @@ def test_sign_and_estimation(finals):
     assert len(model.index) == len(fit(x, labels_for(finals.drafts), JOINT).index)
     with pytest.raises(ValueError):
         fit(x, labels_for(finals.drafts), weights=[0]*len(x))
+
+
+def test_resample_matches_coefficients_by_key(finals):
+    games = finals.drafts
+    drafts = [freeze(g, retrospective=True) for g in games]
+    labels = labels_for(games)
+    model = fit(drafts, labels)
+    matches = [g.match for g in games]
+    keys = [key for key in model.index if key[0] == "team"]
+    full = resample(model, drafts, labels, matches, keys, draws=3, seed=42)
+    subset = [keys[-1], ("team", "unknown"), keys[0]]
+    selected = resample(model, drafts, labels, matches, subset, draws=3, seed=42)
+    assert list(selected) == [keys[-1], keys[0]]
+    for key in selected:
+        np.testing.assert_array_equal(selected[key], full[key])
 
 
 def test_no_target_allocation_or_outcome_leak(finals):

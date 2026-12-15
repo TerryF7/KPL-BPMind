@@ -2,6 +2,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
+import type { BPCounts, Report } from "./src/analytics/model.ts";
 import { teamDataPlugin } from "./vite/teamDataPlugin.ts";
 
 const asset = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -31,6 +32,10 @@ function simulatorAssets(): Plugin {
 
 const python = process.platform === "win32" ? "python" : "python3";
 
+function bpCounts(report: Report): BPCounts {
+  return Object.fromEntries(report.heroes.map(h => [h.hero, h.picks + h.bans]));
+}
+
 function tournamentData(): Plugin {
   const cwd = asset("../");
   const args = ["-X", "utf8", "-m", "analytics.web"];
@@ -38,7 +43,9 @@ function tournamentData(): Plugin {
     name: "kpl-tournament-data",
     configureServer(server) {
       server.middlewares.use(server.config.base + "analytics-data", (req, res) => {
-        const key = /^\/(index|lanes|[0-9]{1,12})\.json$/.exec(req.url ?? "")?.[1];
+        const path = req.url ?? "";
+        const league = /^\/bp\/([0-9]{1,12})\.json$/.exec(path)?.[1];
+        const key = league ?? /^\/(index|lanes|[0-9]{1,12})\.json$/.exec(path)?.[1];
         if (!key || req.method !== "GET") {
           res.writeHead(404).end();
           return;
@@ -46,10 +53,16 @@ function tournamentData(): Plugin {
         const child = execFile(python, [...args, key],
           { cwd, encoding: "utf8", maxBuffer: 2 ** 21 }, (error, json) => {
             if (res.destroyed) return;
-            if (error) server.config.logger.error(error.message);
-            res.writeHead(error ? 500 : json.trim() === "null" ? 404 : 200, {
-              "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
-            }).end(error ? "null" : json);
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.setHeader("Cache-Control", "no-store");
+            try {
+              if (error) throw error;
+              if (json.trim() === "null") return res.writeHead(404).end("null");
+              res.end(league ? JSON.stringify(bpCounts(JSON.parse(json))) : json);
+            } catch (cause) {
+              server.config.logger.error(String(cause));
+              res.writeHead(500).end("null");
+            }
           });
         res.on("close", () => { if (!res.writableEnded) child.kill(); });
       });
@@ -60,6 +73,9 @@ function tournamentData(): Plugin {
       });
       for (const [key, data] of Object.entries(JSON.parse(json))) {
         this.emitFile({ type: "asset", fileName: `analytics-data/${key}.json`, source: JSON.stringify(data) });
+        if (/^\d+$/.test(key)) {
+          this.emitFile({ type: "asset", fileName: `analytics-data/bp/${key}.json`, source: JSON.stringify(bpCounts(data as Report)) });
+        }
       }
     },
   };

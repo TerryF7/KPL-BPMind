@@ -62,6 +62,15 @@ def test_unverified_lanes_and_report_only_appearances():
     assert sum(row["appearances"] for row in rows) == 5410
 
 
+def test_lane_filters_match_normalized_league_names_and_require_both_criteria():
+    name = "2026 kpl 年度总决赛"
+    expected = query_hero_lanes(league_id="20260004")
+    assert expected and query_hero_lanes(league_name=name) == expected
+    assert query_hero_lanes(league_name=name, league_id="20260004") == expected
+    assert query_hero_lanes(league_name=name, league_id="20260003") == []
+    assert query_hero_lanes(league_name="' OR 1=1 --") == []
+
+
 def test_lanes_exclude_unknown_from_share_but_count_duplicate_labels(tmp_path):
     database = tmp_path / "lanes.sqlite3"
     db = sqlite3.connect(database)

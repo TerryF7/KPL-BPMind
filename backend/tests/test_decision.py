@@ -59,6 +59,46 @@ def test_ban_uses_enemy_gaps_and_not_own_gaps():
     assert decision(ctx).shortlist == ["102", "104", "582"]
 
 
+def test_manual_pair_uses_partner_order_on_ties_and_highest_joint_support_otherwise():
+    ctx = board()
+    ctx.legal_heroes = ctx.legal_heroes[:2]
+    for hero in ctx.legal_heroes:
+        hero.lanes = ["中路", "游走"]
+    counts = {"101": {"中路": 10, "游走": 10}, "102": {"中路": 10, "游走": 10}}
+    ctx._lane_sample = dict(league="2026", name="合成双选", games=30, counts=counts)
+    gaps = side_gaps(ctx, "red")
+
+    def assignment(anchor=None):
+        pair, = fitting_choices(ctx, gaps, anchor=anchor)
+        return [(hero.id, lane) for hero, lane in pair]
+
+    assert assignment() == [("101", "游走"), ("102", "中路")]
+    assert assignment(ctx.legal_heroes[1]) == [("102", "游走"), ("101", "中路")]
+    counts["101"]["游走"] = 1
+    assert assignment() == [("101", "中路"), ("102", "游走")]
+    assert not decision(ctx).options  # 自动推荐仍只看两人相同的主分路。
+
+
+def test_paired_ranking_combines_existing_allies_new_pair_and_directed_opponents(monkeypatch):
+    ctx = board(8)
+    ctx.history[6].lanes = ["发育路"]
+    ctx.legal_heroes[3].lanes = ["对抗路"]
+    ctx = Context.model_validate({**ctx.model_dump(by_alias=True), "phase": "合成双选关系",
+                                  "bpReference": {"decisionDate": "2026-10-02"}})
+    data = Season(games=100, mass=100)
+    monkeypatch.setattr("bpmind.draft.decision.season", lambda _: data)
+    data.allies["5", "581"] = data.together["5", "581"] = 10
+    data.allies["102", "581"] = data.together["102", "581"] = 20
+    data.versus["102", "7"] = data.wins["102", "7"] = 12
+    data.meetings["102", "7"] = data.victories["102", "7"] = 12
+    plan = decision(ctx, False)
+    assert [o.hero_ids for o in plan.options] == [["102", "581"], ["104", "581"], ["101", "102"]]
+    assert "102与581同队 20 局" in plan.options[0].reason
+    assert "102后选对阵已选7 12 局 12 胜" in plan.options[0].reason
+    assert "已选5与581同队 10 局" in plan.options[1].reason
+    assert "后选对阵" not in plan.options[1].reason
+
+
 def test_weighted_season_and_team_pool(monkeypatch):
     before = date(2026, 12, 15)
     assert [weight(before - timedelta(days=d), before) for d in (0, 90, 180)] == [1, .5, .25]

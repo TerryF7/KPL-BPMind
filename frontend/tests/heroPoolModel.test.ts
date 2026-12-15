@@ -19,10 +19,8 @@ const catalog = indexCatalog({
 
 test("BP rate preserves ties, keeps missing heroes last and respects pins and restrictions", () => {
   const entries = poolEntries(catalog, recordHero(newSeries(), catalog.heroes[0]));
-  const sorted = byBPRate(entries, [
-    { hero: "100", picks: 2, bans: 8 }, { hero: "102", picks: 3, bans: 0 },
-    { hero: "101", picks: 0, bans: 3 }, { hero: "582", picks: 1, bans: 5 },
-  ]);
+  const sorted = byBPRate(entries, { "100": 10, "102": 3, "101": 3, "582": 6 });
+  assert.deepEqual(byBPRate(entries, { "582": 0 }).map(e => e.hero.id), ["582", "100", "101", "102", "581"]);
   assert.deepEqual(sorted.map(e => e.hero.id), ["100", "582", "101", "102", "581"]);
   assert.deepEqual(entries.map(e => e.hero.id), ["100", "101", "102", "581", "582"]);
   const { ordered } = orderPool(sorted, undefined, { label: "置顶", pins: [{ heroId: "102", reason: "测试" }] });

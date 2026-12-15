@@ -5,6 +5,7 @@ import math
 import sqlite3
 from collections import Counter
 from functools import lru_cache
+from heapq import nsmallest
 from itertools import combinations, product
 
 from kpl_core.rules import TURNS, WINDOWS
@@ -99,35 +100,45 @@ def _ban_signals(data: Season, hero, lane, opponents, own, names):
     return lift(partner) if partner else 0, edge(target) if target else 0, info
 
 
-def _signals(data, ids, lanes, friendly, enemy, names, targeted_ban):
-    # 相对同队独立出场基线的共现和后选交手结果，按有效样本向中性收缩。
-    if not data or not data.mass:
-        return 0, 0, []
-    if targeted_ban:
-        # 禁用时，按对方的视角构造 friendly 和 enemy。
-        return _ban_signals(data, ids[0], lanes[0], friendly, enemy, names)
+def _lift(data, key):
+    expected = data.picks[key[0]] * data.picks[key[1]] / (2 * data.mass)
+    return (data.allies[key] - expected) / (data.allies[key] + expected + 8)
+
+
+def _pick_scorer(data, heroes, friendly, enemy):
+    # 同一局面中，候选与已选英雄的关系只算一次。双选另计两名候选间的共现。
+    def edge(key):
+        return (2 * data.wins[key] - data.versus[key]) / (data.versus[key] + 12)
+
+    allies = {h: tuple(_lift(data, tuple(sorted((h, p)))) for p in friendly) for h in heroes}
+    foes = {h: tuple(edge((h, p)) for p in enemy) for h in heroes}
+
+    def score(ids):
+        synergy, counter = allies[ids[0]], foes[ids[0]]
+        if len(ids) == 2:
+            synergy += allies[ids[1]] + (_lift(data, tuple(sorted(ids))),)
+            counter += foes[ids[1]]
+        ally = sum(synergy) / len(synergy) if synergy else 0
+        vs = sum(counter) / len(counter) if counter else 0
+        return .08 * ally + .06 * vs
+
+    return score
+
+
+def _pick_evidence(data, ids, friendly, enemy, names):
+    """只为入选方案查找展示用的同队和后选交手记录。"""
     allies = [tuple(sorted(p)) for p in [*product(ids, friendly), *combinations(ids, 2)]]
     foes = list(product(ids, enemy))
     info = []
-    synergy = counter = 0
     if allies:
-        def lift(key):
-            expected = data.picks[key[0]] * data.picks[key[1]] / (2 * data.mass)
-            return (data.allies[key] - expected) / (data.allies[key] + expected + 8)
-
-        synergy = sum(map(lift, allies)) / len(allies)
-        key = max(allies, key=lambda p: abs(lift(p)))
+        key = max(allies, key=lambda p: abs(_lift(data, p)))
         if data.together[key]:
             info.append(f"{names[key[0]]}与{names[key[1]]}同队 {data.together[key]} 局")
     if foes:
-        def edge(key):
-            return (2 * data.wins[key] - data.versus[key]) / (data.versus[key] + 12)
-
-        counter = sum(map(edge, foes)) / len(foes)
         key = max(foes, key=lambda p: data.versus[p])
         if data.meetings[key]:
             info.append(f"{names[key[0]]}后选对阵{names[key[1]]} {data.meetings[key]} 局 {data.victories[key]} 胜")
-    return synergy, counter, info
+    return info
 
 
 def _tradeoff(position, can_reserve, shared):
@@ -216,24 +227,33 @@ def _rank(position, use_choice):
             multiplier *= 1 + .1 * heat
         strengths[hero.id] = prior * multiplier
 
-    ranked = []
-    for assignment, fit in fitted_options(position, gaps):
-        ids = tuple(h.id for h, _ in assignment)
-        lanes = tuple(lane for _, lane in assignment)
-        ally, vs, info = _signals(data, ids, lanes, friendly, enemy, names, targeted_ban)
-        familiarity = sum(mastery[h, lane] / (mastery[h, lane] + 6)
-                          for h, lane in zip(ids, lanes)) / len(ids)
-        base = math.prod(strengths[h] for h in ids) ** (1 / len(ids))
-        relations = .2 * (ally + vs) if targeted_ban else .08 * ally + .06 * vs
-        score = base * fit * (1 + relations + .05 * familiarity)
-        ranked.append((score, ids, lanes, info))
+    pick_score = _pick_scorer(data, strengths, friendly, enemy) if picking and data and data.mass else None
+    familiarity = {key: value / (value + 6) for key, value in mastery.items()}
+
+    def scored_options():
+        for assignment, fit in fitted_options(position, gaps):
+            ids = tuple(h.id for h, _ in assignment)
+            lanes = tuple(lane for _, lane in assignment)
+            relations, info = 0, []
+            if pick_score:
+                relations = pick_score(ids)
+            elif targeted_ban and data and data.mass:
+                # 禁用时按对方的视角构造 friendly 和 enemy。
+                ally, vs, info = _ban_signals(data, ids[0], lanes[0], friendly, enemy, names)
+                relations = .2 * (ally + vs)
+            known = sum(familiarity.get(key, 0) for key in zip(ids, lanes)) / len(ids)
+            base = math.prod(strengths[h] for h in ids) ** (1 / len(ids))
+            yield base * fit * (1 + relations + .05 * known), ids, lanes, info
+
+    ranked = nsmallest(3 if pair else 5, scored_options(), key=lambda item: (-item[0], item[1]))
     if not ranked:
         reason = "无可同时分配到两个空位的组合" if pair else "没有可核对分路且适配空位的英雄"
         return Plan(shortlist=[], options=[], source=f"本轮暂无推荐。{reason}。{position.lane_source}")
 
-    ranked.sort(key=lambda x: (-x[0], x[1]))
     options, shortlist = [], []
-    for _, ids, lanes, info in ranked[:3 if pair else 5]:
+    for _, ids, lanes, info in ranked:
+        if pick_score:
+            info = _pick_evidence(data, ids, friendly, enemy, names)
         ids_and_lanes = sorted(zip(ids, lanes), key=lambda x: -strengths[x[0]])
         labels, basis = [], []
         if targeted_ban:

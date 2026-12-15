@@ -3,6 +3,7 @@ import {
   teamOnSide, unavailableReason, type Series,
 } from "../draft/series.ts";
 import { sideNames, type DraftTurn } from "../draft/turn.ts";
+import type { BPCounts } from "../analytics/model.ts";
 import type { Catalog, Hero } from "./catalog.ts";
 
 // Keep the two views independent. Neither may reveal the previous blind picker's searches.
@@ -91,9 +92,8 @@ export function poolEntries(catalog: IndexedCatalog, series: Series, names = def
 }
 
 // A single tournament has the same regular-game denominator for every hero.
-export function byBPRate(entries: readonly Entry[], heroes: readonly { hero: string; picks: number; bans: number }[]) {
-  const counts = new Map(heroes.map(h => [h.hero, h.picks + h.bans]));
-  return [...entries].sort((a, b) => (counts.get(b.hero.id) ?? -1) - (counts.get(a.hero.id) ?? -1));
+export function byBPRate(entries: readonly Entry[], counts: BPCounts) {
+  return [...entries].sort((a, b) => (counts[b.hero.id] ?? -1) - (counts[a.hero.id] ?? -1));
 }
 
 // Pin available heroes once, preserving the chosen order within the remaining groups.

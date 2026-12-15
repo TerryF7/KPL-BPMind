@@ -4,6 +4,8 @@ export type Tournament = {
   entrants: number; kpl_teams: number; kpl_players: number; hero_count: number; invalid_time_series: number;
 };
 
+export type BPCounts = Readonly<Record<string, number>>;
+
 export type HeroStats = {
   hero: string; name: string; picks: number; bans: number; wins: number; blue_picks: number;
   first_picks: number; eligible_first_picks: number; available_first: number; blind_picks: number; blind_wins: number;

@@ -102,8 +102,7 @@ export function Simulator({ extension }: SimulatorProps) {
   const restartWith = typeof resetTarget === "object" ? resetTarget : null;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [peakRevealLocked, setPeakRevealLocked] = useState(false);
-  const [catalogs, setCatalogs] = useState<{ draft: IndexedCatalog; guide: IndexedCatalog } | null>(null);
-  const catalog = catalogs?.draft ?? null;
+  const [catalog, setCatalog] = useState<IndexedCatalog | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
@@ -130,7 +129,7 @@ export function Simulator({ extension }: SimulatorProps) {
   useEffect(() => {
     const controller = new AbortController();
     fetchCatalog(controller.signal).then(data => {
-      if (!controller.signal.aborted) setCatalogs({ draft: indexCatalog(data.draft), guide: indexCatalog(data.guide) });
+      if (!controller.signal.aborted) setCatalog(indexCatalog(data));
     }).catch(() => {
       if (!controller.signal.aborted) setCatalogFailed(true);
     });
@@ -283,7 +282,7 @@ export function Simulator({ extension }: SimulatorProps) {
           </SeriesControls>
         )}
         <DeferredTab key={viewKeys.catalog} active={tab === "heroes"} name={pageName.heroes}>
-          {catalogs ? <HeroPool catalog={catalogs.guide}/> : catalogStatus}
+          {catalog ? <HeroPool catalog={catalog}/> : catalogStatus}
         </DeferredTab>
         <DeferredTab active={tab === "teams"} name={pageName.teams}>
           <TeamHistory active={tab === "teams"} directory={directory} heroes={heroes} initialTeam={clubs.A?.id ?? clubs.B?.id}/>
@@ -307,8 +306,7 @@ export function Simulator({ extension }: SimulatorProps) {
             {dock}
             {!winner && <DeferredTab key={viewKeys.pool} active={bpVisible && !historyOpen} name={pageName.bp}>
               <div className="bp-workspace">
-                {catalogs ? <HeroPool catalog={catalogs.draft} draft={{
-                  guide: catalogs.guide.byId,
+                {catalog ? <HeroPool catalog={catalog} draft={{
                   series, turn, picked: selected, searchBox: draftSearch,
                   onToggle: toggleHero, onClear: clearSelection, onConfirm: confirmSelection,
                   onUndo: canUndo ? undo : undefined,

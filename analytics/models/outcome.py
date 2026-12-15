@@ -116,10 +116,12 @@ class Model:
 
 
 def _solve(x, y, weights, initial=None):
+    xt = x.T
+
     def objective(theta):
         z = x @ theta
         loss = weights @ (np.logaddexp(0, z) - y * z) + .5 * (theta @ theta)
-        return loss, x.T @ (weights * (expit(z) - y)) + theta
+        return loss, xt @ (weights * (expit(z) - y)) + theta
 
     result = minimize(objective, np.zeros(x.shape[1]) if initial is None else initial,
                       jac=True, method="L-BFGS-B", options={"ftol": 1e-10, "gtol": 1e-5, "maxls": 60})
@@ -153,7 +155,7 @@ def resample(model, drafts, labels, matches, keys, draws, seed):
     if len(names) < 2:
         return {}
     rng = np.random.default_rng(seed)
-    columns = [model.index[k] for k in keys]
+    columns = np.asarray([model.index[k] for k in keys], dtype=np.intp)
     samples = np.empty((draws, len(keys)))
     for i in range(draws):
         counts = np.bincount(rng.integers(len(names), size=len(names)), minlength=len(names))

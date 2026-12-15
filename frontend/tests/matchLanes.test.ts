@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogViews, withMatchLanes } from "../src/heroes/catalog.ts";
+import { annualCatalog, withMatchLanes } from "../src/heroes/catalog.ts";
 import { indexCatalog, filterPool, poolEntries } from "../src/heroes/heroPoolModel.ts";
 import { newSeries } from "../src/draft/series.ts";
 import { adviceContext, readAssistantReply } from "../src/assistant/advice.ts";
@@ -41,11 +41,10 @@ test("an unavailable match sample never becomes an official lane fallback", () =
 test("draft and guide share primary and rare annual lanes", () => {
   const latest = { name: "合成赛事", games: 12, counts: { "100": { 打野: 8 } } };
   const annual = { name: "合成全年", games: 50, counts: { "100": { 对抗路: 1, 打野: 30, 游走: 2 } } };
-  const { draft, guide } = catalogViews(raw, { ...latest, annual });
-  assert.deepEqual(guide.heroes[0].lanes, ["打野", "游走", "对抗路"]);
-  assert.deepEqual(guide.heroes[0].match?.counts, annual.counts["100"]);
-  assert.deepEqual(guide.heroes[1].lanes, []);
-  assert.equal(filterPool(indexCatalog(guide).entries, "", "对抗路", "全部").length, 1);
-  assert.deepEqual(draft.heroes[0].lanes, guide.heroes[0].lanes);
-  assert.equal(catalogViews(raw, latest).guide.heroes[0].match, undefined);
+  const catalog = indexCatalog(annualCatalog(raw, { ...latest, annual }));
+  assert.deepEqual(catalog.heroes[0].lanes, ["打野", "游走", "对抗路"]);
+  assert.deepEqual(catalog.heroes[0].match?.counts, annual.counts["100"]);
+  assert.deepEqual(catalog.heroes[1].lanes, []);
+  assert.equal(filterPool(poolEntries(catalog, newSeries()), "", "对抗路", "全部").length, 1);
+  assert.equal(annualCatalog(raw, latest).heroes[0].match, undefined);
 });

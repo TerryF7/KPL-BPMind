@@ -100,22 +100,40 @@ def fitted_options(position: Context, gaps: Gaps, *, anchor: Hero | None = None,
     for gap, best in _gap_support(position, side, gaps):
         for lanes in permutations(gap, size):
             allowed[lanes] = max(best, allowed.get(lanes, 0))
-    heroes = [h for h in position.legal_heroes if h.lanes]
-    groups = combinations(heroes, size) if anchor is None or not pair else (
-        (anchor, hero) for hero in heroes if hero.id != anchor.id
-    )
-    for group in groups:
-        if pair and group[1].id in blocked_by_pick(group[0].id):
+    # 同一英雄与不同搭档组合时，分路及其支持度都不变。
+    open_lanes = {lane for lanes in allowed for lane in lanes}
+
+    def supports(hero):
+        lanes = _candidate_lanes(position, hero) if recommend else hero.lanes
+        return [(lane, lane_support(position, hero.id, lane)) for lane in lanes if lane in open_lanes]
+
+    candidates = [(h, options) for h in position.legal_heroes if (options := supports(h))]
+    if not pair:
+        for hero, options in candidates:
+            fits = ((lane, allowed[(lane,)] * weight) for lane, weight in options)
+            lane, fit = max(fits, key=lambda item: item[1])
+            yield ((hero, lane),), fit
+        return
+
+    if anchor is None:
+        groups = combinations(candidates, 2)
+        blocked = {hero.id: blocked_by_pick(hero.id) for hero, _ in candidates}
+    else:
+        first = (anchor, supports(anchor))
+        groups = ((first, item) for item in candidates)
+        blocked = {anchor.id: blocked_by_pick(anchor.id)}
+    for (a, left), (b, right) in groups:
+        if b.id in blocked[a.id]:
             continue
         best = None
         # 支持度相同时优先按搭档的分路顺序，与首人锁定后的单选保持一致。
-        for reverse in product(*(_candidate_lanes(position, h) if recommend else h.lanes for h in reversed(group))):
-            lanes = reverse[::-1]
-            if lanes not in allowed:
+        for (right_lane, right_weight), (left_lane, left_weight) in product(right, left):
+            support = allowed.get((left_lane, right_lane))
+            if support is None:
                 continue
-            fit = allowed[lanes] * prod(lane_support(position, h.id, lane) for h, lane in zip(group, lanes))
+            fit = support * (left_weight * right_weight)
             if best is None or fit > best[1]:
-                best = tuple(zip(group, lanes)), fit
+                best = ((a, left_lane), (b, right_lane)), fit
         if best:
             yield best
 

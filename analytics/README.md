@@ -38,6 +38,8 @@ uv run --locked --group analytics pytest -q analytics/tests
 
 本手职业偏好默认开启，`BPMIND_CHOICE=0` 可关闭偏好项做对照。实时推荐按当年逐局数据计算，半衰期 90 天。BP 率以全部普通局为分母，同轮选择频率只统计全局消耗已知且该英雄可用的机会。首轮同时看 BP 率、出场次数和首选偏好。二轮禁用在对手空位中比较搭档共现、候选后选交手和战队使用记录，关系证据按候选拟用分路筛选。受限回放只用冻结的参考期。网页分别请求推荐和[本地胜率预测](models/README.md#本地-web-预测)，偏好不改变胜率模型。
 
+[双选推荐](../backend/bpmind/draft/decision.py)在同一局面内复用各候选的分路支持度、战队使用记录及与已选英雄的关系。每对可行搭档仍单独计算两人之间的共现，按原有分数和英雄 ID 顺序保留前三组，再为入选组合生成说明。手动补位查询仍枚举全部可行组合。
+
 ## 网页数据
 
 工作台和 Pages 共用[网页导出模块](web.py)。网页独立汇总战绩、禁选、英雄池和组合，不拟合模型，不计算换人效应、条件选择矩阵或重抽区间。离线命令的 `--draws 0` 仍会拟合模型并保留点估计，适合复核完整报告。
@@ -47,8 +49,9 @@ uv run --locked --group analytics pytest -q analytics/tests
 - `uv run --locked python -m analytics.web build` 主动重建网页快照。
 - `python3 -m analytics.web index` 输出赛事目录和概览，对应 `analytics-data/index.json`。
 - `python3 -m analytics.web 20260004` 输出单届榜单与详情，对应 `analytics-data/20260004.json`。搭配和对位各按两名英雄、局数、首名英雄胜局存一次，查看第二名英雄的对位时反转胜负。
+- 模拟器和图鉴开启「BP 率排序」时，从目录选取截至上海前一日已完赛且有普通局的最近一届，再读取 `analytics-data/bp/<赛事 ID>.json`。[Vite](../frontend/vite.config.ts) 从单届报告提取英雄 ID 对应的普通局选用与禁用次数之和。同届英雄的分母相同，按总次数降序即可。同分保留原顺序，缺记录的英雄排在最后。
 - `npm --prefix frontend run build` 调用 `python3 -m analytics.web all`，按届写入 `frontend/dist/analytics-data/`。浏览器按需加载，免去整库下载和浏览器端 SQL 依赖。网页只保留展示所需的汇总字段，逐轮条件选择和模型区间仍查离线库。
-- `npm --prefix frontend run check:pages` 核对文件清单、各届队伍和选手数量、普通局与巅峰对决出场总数、同边组合数及对边遭遇数。SQLite、JSONL 和本地助手不进入静态产物。
+- `npm --prefix frontend run check:pages` 核对文件清单、各届队伍和选手数量、普通局与巅峰对决出场总数、同边组合数及对边遭遇数，并逐届比对排序文件和完整报告的英雄禁选次数。SQLite、JSONL 和本地助手不进入静态产物。
 
 ### 选手头像
 

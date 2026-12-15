@@ -70,6 +70,11 @@ for (const event of events) {
     assert.equal(roster.reduce((n, p) => n + p.wins, 0), team.wins * 5);
   }
   assert.equal(data.heroes.length, event.hero_count);
+  const countsFile = "analytics-data/bp/" + event.league + ".json";
+  required.add(countsFile);
+  const counts = JSON.parse(read(countsFile));
+  assert.equal(Object.keys(counts).length, event.hero_count);
+  for (const h of data.heroes) assert.equal(counts[h.hero], h.picks + h.bans, countsFile + " hero " + h.hero);
   assert.equal(data.heroes.reduce((sum, h) => sum + h.picks, 0), event.regular * 10);
   assert.equal(data.heroes.reduce((sum, h) => sum + h.blind_picks, 0), event.blind * 10);
   assert.equal(data.allies.reduce((sum, pair) => sum + pair[2], 0), event.regular * 20);

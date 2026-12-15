@@ -2,11 +2,11 @@
 WITH appearances AS (
     SELECT l.game_key, l.camp, l.hero_id,
            NULLIF(NULLIF(trim(l.position_name), ''), '未知') AS lane
-    FROM lineups AS l JOIN games USING (game_key)
-    JOIN matches AS m USING (match_key) JOIN leagues AS e USING (league_id)
+    FROM leagues AS e {join} matches AS m USING (league_id)
+    {join} games USING (match_key) {join} lineups AS l USING (game_key)
     WHERE (:hero_id IS NULL OR l.hero_id = :hero_id)
       AND (:hero_name IS NULL OR l.hero_name = :hero_name)
-      AND (:league_id IS NULL OR m.league_id = :league_id)
+      AND (:league_id IS NULL OR e.league_id = :league_id)
       AND (:league_name IS NULL
            OR replace(replace(e.league_name, ' ', ''), '年', '') = :league_name COLLATE NOCASE)
       AND (:start IS NULL OR date(m.start_time) >= :start)

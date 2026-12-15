@@ -64,9 +64,8 @@ function validSample(data?: MatchLanes): MatchLanes | undefined {
   return data;
 }
 
-export function catalogViews(raw: Catalog, data?: MatchLanes & { annual?: MatchLanes }) {
-  const annual = withMatchLanes(raw, validSample(data?.annual));
-  return { draft: annual, guide: annual };
+export function annualCatalog(raw: Catalog, data?: MatchLanes & { annual?: MatchLanes }) {
+  return withMatchLanes(raw, validSample(data?.annual));
 }
 
 export async function fetchCatalog(signal: AbortSignal) {
@@ -84,7 +83,7 @@ export async function fetchCatalog(signal: AbortSignal) {
     || !Number.isFinite(Date.parse(catalog.fetchedAt))
     || (catalog.sourceUpdatedAt && !Number.isFinite(Date.parse(catalog.sourceUpdatedAt)))
     || [catalog.season, catalog.gameVersion].some(v => v !== undefined && typeof v !== "string")) throw new Error("英雄资料格式有误。");
-  return catalogViews({
+  return annualCatalog({
     ...catalog,
     heroes: catalog.heroes.map(hero => hero.avatar.startsWith(localPortraits)
       ? { ...hero, avatar: `${base}${hero.avatar.slice(1)}` }
