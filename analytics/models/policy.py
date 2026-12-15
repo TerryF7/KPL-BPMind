@@ -199,14 +199,14 @@ class Distribution:
         return [tuple(map(int, np.unravel_index(i, p.shape))) for i in top]
 
 
-def choices(policy, board, context=True):
+def choices(policy, board, context=True, *, single=False):
     """双选概率精确合并两种次序，不把第二人当作一个独立的单选。"""
     paths = policy.table(board, context)
     r = board.rounds
     p = paths.weights(r)[0].astype(float)
     if p.sum():
         p /= p.sum()
-    if policy.moves[r].slots == 2:
+    if policy.moves[r].slots == 2 and not single:
         valid = np.flatnonzero(p)
         paths.expand(len(valid))
         paths.play(policy.moves[r], valid)
