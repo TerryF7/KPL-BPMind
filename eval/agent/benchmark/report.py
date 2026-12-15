@@ -1,8 +1,6 @@
 """对照独立事实逐项评分，按任务核算尾延迟与完整度，保留改写和故障的单独分母。"""
 
-import json
 from math import ceil
-from pathlib import Path
 from statistics import mean
 
 from .run import fingerprint
@@ -72,14 +70,12 @@ def evaluate(data, plan, expected):
     output = []
     for task, turns in zip(plan, data["rows"], strict=True):
         failures = [check(step, row, expected, task.fault) for step, row in zip(task.steps, turns, strict=True)]
-        first = next((f"第{i}轮 · {reason}" for i, errors in enumerate(failures, 1) for reason in errors), "")
         route_hits = sum(step.intent == row["trace"]["route"] for step, row in zip(task.steps, turns))
         steps = [step for row in turns for step in row["trace"]["steps"]]
         bad = next((s["step"] for s in steps if s["status"] in ("timeout", "failed", "retry", "blocked")), None)
-        output.append(dict(ok=not first, reason=first, error=bad, routes=route_hits, failures=failures,
+        output.append(dict(ok=not any(failures), error=bad, routes=route_hits, turns=len(turns),
                            ms=round(sum(r["ms"] for r in turns), 2), calls=sum(r["requests"] for r in turns),
-                           tokens=None if any(r["tokens"] is None for r in turns) else sum(r["tokens"] for r in turns),
-                           traces=[r["trace"] for r in turns]))
+                           tokens=None if any(r["tokens"] is None for r in turns) else sum(r["tokens"] for r in turns)))
     return output
 
 
@@ -97,7 +93,7 @@ def summary(rows):
     n = len(rows)
     latency = sorted(r["ms"] for r in rows)
     tokens = [r["tokens"] for r in rows if r["tokens"] is not None]
-    total = sum(len(r["traces"]) for r in rows)
+    total = sum(r["turns"] for r in rows)
     return (f"{sum(r['routes'] for r in rows)}/{total} | {sum(r['ok'] for r in rows)}/{n} | "
             f"{latency[ceil(.95*n)-1]:.2f} | {mean(r['calls'] for r in rows):.2f} | "
             f"{mean(tokens) if tokens else '—'} | {len(tokens)}/{n}")
@@ -117,7 +113,7 @@ def report(output, data):
     lines = ["# BP 咨询 · 同题配对实验", "",
              "**39 个独立任务，42 轮**。另测 4 个同题改写与 2 个故障场景，每组共 48 轮。"
              "合成第 2 手局面只作验收，赛后统计来自真实发布库，不计入年总受限回放。", "",
-             "[打开离线轨迹对照](panel.html) · [基础授权](A.json) · [冻结单步](B.json) · [多步](C.json)", "",
+             "[基础授权](A.json) · [冻结单步](B.json) · [多步](C.json)", "",
              "A 由固定模拟模型先选数据域，域内展示全部可用只读工具。B 使用原单次查询路由。"
              "C 先确定可核验的子任务，其余走已有模型路径。A、B 均使用冻结的单步实现。"
              "三组都调用实际咨询服务与本地工具，模型传输使用相同脚本。"
@@ -151,17 +147,12 @@ def report(output, data):
               "关羽 12 局、曹操 10 局。狂铁也是 10 局，按英雄数字 ID 升序取前三。", "",
               "## 版本", "", f"题库与标准答案摘要 `{data[0]['plan']}`。", ""]
     lines.extend(f"- {x['arm']} 后端 `{x['code']}`，提示 `{x['prompts']}`。" for x in data)
-    payload = [dict(id=t.name, tag=t.variant or t.fault, group=groups[i],
-                    goals=[s.intent for s in t.steps], target=t.steps[0].hero or t.steps[0].lane,
-                    **{arm: values[i] for arm, values in scores.items()}) for i,t in enumerate(plan)]
-    template = Path(__file__).with_name("panel.html").read_text()
-    files = {"report.md":"\n".join(lines)+"\n",
-             "panel.html":template.replace("__DATA__",json.dumps(payload,ensure_ascii=False).replace("<",r"\u003c"))}
-    for name, content in files.items():
-        path = output / name
-        if path.exists() and path.read_text()!=content:
+    path = output / "report.md"
+    content = "\n".join(lines) + "\n"
+    if path.exists():
+        if path.read_text(encoding="utf-8") != content:
             raise ValueError("已有报告与复算结果不同，请复核数据")
-        if not path.exists():
-            with path.open("x", encoding="utf-8") as stream:
-                stream.write(content)
-    print(output / "report.md")
+    else:
+        with path.open("x", encoding="utf-8") as stream:
+            stream.write(content)
+    print(path)
