@@ -50,3 +50,10 @@ dist/
 # Local hero snapshots and portrait cache
 /frontend/data/heroes/
 /frontend/public/hero-data/
+
+# Keep demo recordings and raw footage local.
+**/demo/**/*.mp4
+**/demo/**/*.mov
+**/demo/**/*.mkv
+**/demo/**/*.webm
+**/demo/raw/

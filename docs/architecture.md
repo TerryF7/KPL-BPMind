@@ -18,24 +18,42 @@ flowchart TB
 
 ## BP Agent 架构
 
+[离线回放](../eval/agent/demo/replay.html)中的「工具调用」走下图的模型路径，「混合提问」和三个跨届场景走可核验的固定路径。入口按本轮请求决定是否读取模型连接。
+
 ```mermaid
 flowchart TB
-    chat["咨询入口"] -->|分路核对| local["枚举可行分路"]
-    chat --> planner["拆分可核验子任务"]
-    planner -->|一抢与本手名单| rules["分开查复盘与合法池"]
-    planner -->|跨届比较| pool["汇总选手普通局英雄池"]
-    pool --> rates["前三英雄 × 两届一抢率"]
-    rates --> check
-    rules --> check
-    planner -->|自由问答| policy["TurnPolicy · 限定工具与数据范围"]
+    chat["咨询请求 · 已确认局面与问题"] --> scope["限制历史 · 受限回放只留当前问题"]
+    scope --> local{"本地分路核对？"}
+    local -->|是| lanes["枚举可行分路"]
+    local -->|否| plan{"能拆成已知任务？"}
+    plan -->|事实与名单| mixed["分别查赛事与当前合法池"]
+    plan -->|跨届比较| compare["LangGraph · 依赖图"]
+    plan -->|范围不完整| ask["请求澄清"]
+    plan -->|开放问题| policy["TurnPolicy · 按本轮授权"]
     policy -->|无工具| direct["模型直答"]
-    policy -->|开放工具| graphRun["LangGraph"]
-    graphRun <-->|最多一次查询| tools["候选、分路、BP 关系或赛事统计"]
-    graphRun --> check["校验响应与引用"]
-    direct --> check
-    check --> reply["ChatAnswer"]
-    local --> reply
+    policy -->|有工具| model["LangChain · 模型选择查询"]
+    model --> gate["校验工具名、参数和次数"]
+    gate --> tool["执行一次只读查询"]
+    tool --> cite["撤下工具 · 回填结果与引用约束"]
+    cite --> verify["按调用编号核对引用和事实行"]
+    lanes & mixed & compare & ask & direct & verify --> reply["回答、证据与请求级轨迹"]
 ```
+
+### 跨届查询如何处理超时
+
+```mermaid
+flowchart LR
+    pool["普通局英雄池<br/>合并分路后取前三"] --> rates["三名英雄 × 两届赛事<br/>最多同时查询三项"]
+    rates -->|成功| facts["保留计数与可选机会"]
+    rates -->|临时读取故障| retry["剩余时间内重试一次"]
+    retry -->|成功| facts
+    retry -->|仍失败| missing["记录缺失项"]
+    facts --> join["按英雄与届次汇总"]
+    missing --> join
+    join --> out["仅当两届都有有效分母时计算差值"]
+```
+
+如果曹操上一届的数据始终超时，系统仍可返回当届的 1/468。上一届的次数未知，不能记作 0。回放中的「首次超时」和「持续超时」对同一项注入故障，可直接比较恢复结果。权限不符会中止越权查询，不进入重试分支。
 
 [规划器](../backend/bpmind/services/planning.py)先识别可直接核验的查询。例如问某届英雄一抢率和本手有哪些游走可禁，前者只读[赛事统计](../backend/bpmind/history/tournament.py)，后者由当前合法池生成。需要模型的子任务再由[路由](../backend/bpmind/services/routing.py)分配权限。混合提问中的本手建议独立发送，不接收整届统计，也不开放工具。候选、复盘事实行、分路与近期关系均在服务端校验，战术推断仍需教练判断。
 
