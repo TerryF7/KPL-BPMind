@@ -6,8 +6,8 @@ import "./assistant-settings.css";
 
 const features = [
   { key: "winEstimate", icon: ChartColumn, description: "使用本地 KPL 历史模型，首选后随禁选更新。实验性预测，无需 API Key。" },
-  { key: "recommendations", icon: ListChecks, description: "每手置顶并高亮 3–5 名可用英雄，点选查看理由。" },
-  { key: "chat", icon: MessagesSquare, description: "本地核对双方分路和本手补位。连接模型后还可自由提问。" },
+  { key: "recommendations", icon: ListChecks, description: "单选和禁用最多置顶 5 名英雄，连选一次推荐 2 名，点选查看理由。" },
+  { key: "chat", icon: MessagesSquare, description: "核对分路、查询赛事和选手数据。连接模型后还可询问 BP 建议。" },
 ] satisfies { key: Feature; icon: LucideIcon; description: string }[];
 
 export default function AiAssistant({ settings, active, analysisError, chatError, onRetry }: {

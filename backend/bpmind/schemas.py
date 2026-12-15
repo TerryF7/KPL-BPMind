@@ -96,6 +96,8 @@ class Context(WireModel):
     global_bp: bool = Field(alias="globalBP")
     game_version: Name
     bp_reference: BPReference | None = None
+    blue_team_id: HeroId | None = None
+    red_team_id: HeroId | None = None
     # 只由服务端生成，不接受客户端传入的样本数。
     _lane_sample: LaneSample | None = PrivateAttr(default=None)
 
@@ -109,11 +111,13 @@ class Context(WireModel):
         if sample is None:
             return ""
         if not sample["games"]:
-            return "暂无可核对的 KPL 普通局分路样本。"
+            return "暂无可核对的职业普通局分路样本。"
         return f"分路取自{sample['name']} {sample['games']} 局普通局的战报。"
 
     @model_validator(mode="after")
     def check_position(self) -> Self:
+        if self.blue_team_id and self.blue_team_id == self.red_team_id:
+            raise ValueError("双方不能选择同一战队。")
         if self.turn != len(self.history) + 1:
             raise ValueError("手数与已确认局面不符。")
         _check_public_pool(self)

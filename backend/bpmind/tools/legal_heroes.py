@@ -38,13 +38,13 @@ def verified_answer(context: Context, evidence: CandidateEvidence, citation: Cit
         if lane and not context.lane_sample["games"]:
             lines.append(f"无法核对{lane}人选。")
         elif lane:
-            lines.append(f"{side} {context.team} 队本手{action}且本届打过{lane}的英雄共 {len(seen)} 名。")
+            lines.append(f"{side} {context.team} 队本手{action}且参考期内打过{lane}的英雄共 {len(seen)} 名。")
         else:
             lines.append(f"{side} {context.team} 队本手{action}的英雄共 {len(ids)} 名。")
         if seen:
-            lines.append(f"【本届有出场记录 · {len(seen)} 名】\n" + "、".join(seen))
+            lines.append(f"【参考期内有出场记录 · {len(seen)} 名】\n" + "、".join(seen))
         if unseen:
-            label = "本届未出场" if context.lane_sample["games"] else "缺少比赛数据"
+            label = "参考期内未出场" if context.lane_sample["games"] else "缺少比赛数据"
             lines.append(f"【合法但{label} · {len(unseen)} 名】\n" + "、".join(unseen))
             if lane:
                 lines.append(f"这组英雄的比赛分路待确认，未计入{lane}人数。")

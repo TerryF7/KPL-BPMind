@@ -10,9 +10,12 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, StringConstraints, model_validator
 
 from kpl_core.rules import blocked_by_pick
+from ..draft.decision import Plan, decision
+from ..draft.lanes import double_pick
+from ..model.round import RoundChoice, round_model, selected_plan
 from ..history.lanes import with_match_lanes
 from ..model.connection import CoachError, ModelConnection, model_session, prepare_model
-from ..model.prompts import CHOICE_GUIDANCE, DRAFT_GUIDANCE, RELATION_GUIDANCE, model_snapshot
+from ..model.prompts import CHOICE_GUIDANCE, DETAIL_INSTRUCTIONS, INSTRUCTIONS, RELATION_GUIDANCE, model_snapshot
 from ..schemas import Context, FinishedPosition, HeroId, WireModel
 
 
@@ -83,15 +86,7 @@ class WinEstimate(WireModel):
 class BPAnalysis(WireModel):
     recommendations: list[Recommendation]
     win_estimate: WinEstimate | None
-
-
-INSTRUCTIONS = (
-    "你是王者荣耀职业 BP 助手。context 是本局已确认的局面，用简洁中文作答。\n"
-    f"{DRAFT_GUIDANCE}\n"
-    "按优先级给出 3 至 5 个不同的合法英雄 ID，不足 3 名则全部给出。"
-    "各项是本手的独立备选，不能互当队友。每项用一句话说明补位、配合或反制的具体收益或风险。"
-    "不要估计或输出胜率。"
-)
+    decision: Plan | None = None
 
 
 def _forecast(request: AnalysisRequest) -> WinEstimate:
@@ -121,6 +116,10 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
     win = await asyncio.to_thread(_forecast, request) if request.needs_forecast else None
     if not recommend:
         return BPAnalysis(recommendations=[], winEstimate=win)
+    position = await with_match_lanes(position)
+    plan = await asyncio.to_thread(decision, position, include_choice)
+    if not plan.shortlist:
+        return BPAnalysis(recommendations=[], winEstimate=win, decision=plan)
     if connection is None:
         raise CoachError(409, "请先配置本手推荐的模型连接。")
 
@@ -128,10 +127,10 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
     from langchain_core.messages import HumanMessage, SystemMessage
     from openai import APIError, APITimeoutError
 
-    position = await with_match_lanes(position)
-    snapshot = await model_snapshot(position, include_candidates=True, include_choice=include_choice)
+    snapshot = await model_snapshot(position, plan=plan, include_choice=include_choice)
     payload = {"context": snapshot, "recommendations": True}
-    instructions = INSTRUCTIONS
+    pair = double_pick(position)
+    instructions = DETAIL_INSTRUCTIONS if pair else INSTRUCTIONS
     if "bpEvidence" in snapshot:
         instructions += "\n" + RELATION_GUIDANCE
     if "choiceEvidence" in snapshot:
@@ -140,18 +139,25 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
         usage["choice"] = "choiceEvidence" in snapshot
         usage["relations"] = "bpEvidence" in snapshot and "error" not in snapshot["bpEvidence"]
     try:
-        async with model_session(connection, max_tokens=1200) as model:
-            structured = model.with_structured_output(
+        async with model_session(connection, max_tokens=2000 if pair else 1200) as model:
+            structured = round_model(model) if pair else model.with_structured_output(
                 ModelAnalysis, method="json_schema", strict=True, include_raw=True,
             )
             response = await structured.ainvoke([
                 SystemMessage(content=instructions),
                 HumanMessage(content=json.dumps(payload, ensure_ascii=False)),
             ])
+        raw = response if pair else response["raw"]
         if usage is not None:
-            usage["tokens"] = (response["raw"].usage_metadata or {}).get("total_tokens")
-        if response["raw"].response_metadata.get("status") != "completed":
+            usage["tokens"] = (raw.usage_metadata or {}).get("total_tokens")
+        if raw.response_metadata.get("status") != "completed" or raw.tool_calls or raw.invalid_tool_calls:
             raise CoachError(502, "模型未完成本手分析，请重试或切换模型。")
+        if pair:
+            result = RoundChoice.model_validate_json(raw.text)
+            selected = selected_plan(plan, result)
+            rows = [Recommendation(heroId=h, reason=f"{lane} · {result.reason}")
+                    for h, lane in zip(result.hero_ids, result.lanes)]
+            return BPAnalysis(recommendations=rows, winEstimate=win, decision=selected)
         result = response["parsed"]
         if not isinstance(result, ModelAnalysis):
             raise CoachError(502, "模型返回的分析格式无效，请重试。")
@@ -163,17 +169,7 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
         raise CoachError(502, "模型返回的分析格式无效，请重试。") from error
 
     choices = [entry.hero_id for entry in result.recommendations]
-    count = len(candidates)
-    if (not min(3, count) <= len(choices) <= min(5, count) or len(set(choices)) != len(choices)
-            or not candidates.issuperset(choices)):
-        raise CoachError(502, "推荐名单与本手合法英雄不一致，请重试。")
-    ranked = result.recommendations
-    if isinstance(position, Context) and position.lane_sample is not None:
-        # 稳定分组，保留模型在每组内的战术排序，不能用出场数代替强度。
-        observed = {h.id for h in position.legal_heroes if h.lanes}
-        ranked = sorted(ranked, key=lambda r: r.hero_id not in observed)
-        label = "本届未出场" if position.lane_sample["games"] else "缺少比赛数据"
-        for item in ranked:
-            if item.hero_id not in observed:
-                item.reason = f"备选 · {label}，分路待确认。{item.reason}"[:240]
-    return BPAnalysis(recommendations=ranked, winEstimate=win)
+    if len(choices) != len(plan.shortlist) or set(choices) != set(plan.shortlist):
+        raise CoachError(502, "推荐名单与本手分路方案不一致，请重试。")
+    indexed = {item.hero_id: item for item in result.recommendations}
+    return BPAnalysis(recommendations=[indexed[h] for h in plan.shortlist], winEstimate=win, decision=plan)

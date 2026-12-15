@@ -2,7 +2,7 @@ import { streamReply, type ChatEvents } from "./chatStream.ts";
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import { snapshotDate, type Catalog } from "../heroes/catalog.ts";
 import { consecutiveTurnsAt, phaseNames, turns } from "../draft/bpRules.ts";
-import { currentTurns, isPeak, teamOnSide, unavailableReason, type Series } from "../draft/series.ts";
+import { currentTurns, isPeak, otherTeam, teamOnSide, unavailableReason, type Series, type Team } from "../draft/series.ts";
 
 export function confirmedHistory(series: Series, catalog: Catalog) {
   return series.history.map(({ side, kind, heroId, hero }) => {
@@ -13,7 +13,7 @@ export function confirmedHistory(series: Series, catalog: Catalog) {
   });
 }
 
-export function adviceContext(series: Series, catalog: Catalog | null) {
+export function adviceContext(series: Series, catalog: Catalog | null, teamIds: Partial<Record<Team, string>> = {}) {
   const turn = currentTurns(series)[series.history.length];
   if (!turn || !catalog || isPeak(series)) return null;
   return {
@@ -21,6 +21,8 @@ export function adviceContext(series: Series, catalog: Catalog | null) {
     turn: series.history.length + 1,
     side: turn.side,
     team: teamOnSide(series.blueTeam, turn.side),
+    ...(teamIds[series.blueTeam] && { blueTeamId: teamIds[series.blueTeam] }),
+    ...(teamIds[otherTeam(series.blueTeam)] && { redTeamId: teamIds[otherTeam(series.blueTeam)] }),
     kind: turn.kind,
     phase: phaseNames[turn.phase],
     bestOf: series.bestOf,

@@ -35,7 +35,7 @@ def question():
             ],
             "bestOf": 3, "globalBP": True, "gameVersion": "合成版本",
         },
-        "messages": [{"role": "user", "content": "当前可以禁谁？"}],
+        "messages": [{"role": "user", "content": "请调用候选工具核对，当前可以禁谁？"}],
     }
 
 
@@ -69,7 +69,9 @@ def provider_response(payload, output, round_number=1, *, status="completed"):
 
 def assert_conversation(payload, question):
     snapshot, *conversation = [item for item in payload["input"] if item.get("role") in ("user", "assistant")]
-    assert snapshot["role"] == "user" and json.loads(snapshot["content"]) == question["context"]
+    data = json.loads(snapshot["content"])
+    data.pop("decision", None)
+    assert snapshot["role"] == "user" and data == question["context"]
     for item, original in zip(conversation, question["messages"], strict=True):
         content = item["content"]
         value = content if isinstance(content, str) else "".join(block["text"] for block in content)
@@ -143,7 +145,7 @@ def test_tool_returns_the_entire_lookup_with_catalogue_fields(client, question, 
         {"id": "103", "name": "分路未知", "roles": ["辅助"], "lanes": []},
         {"id": "104", "name": "双分路", "roles": ["坦克"], "lanes": ["打野", "游走"]},
     ]
-    question["messages"][0]["content"] = f"对手已选大乔，本手可禁用的{lane or ''}英雄有哪些？"
+    question["messages"][0]["content"] = f"请调用候选工具核对，对手已选大乔，本手可禁用的{lane or ''}英雄有哪些？"
 
     def model_answer(round_number, payload):
         assert payload["store"] is False
@@ -191,7 +193,7 @@ def test_tool_returns_the_entire_lookup_with_catalogue_fields(client, question, 
     {"callId": "call_synthetic", "exampleHeroId": None},
 ])
 def test_invalid_tool_or_citation_never_becomes_a_verified_answer(client, question, monkeypatch, bad_result):
-    question["messages"][0]["content"] = "本手有哪些游走可禁？"
+    question["messages"][0]["content"] = "请调用候选工具核对，本手有哪些游走可禁？"
 
     def responder(round_number, payload):
         if isinstance(bad_result, list):
@@ -259,10 +261,8 @@ def test_unrequested_tool_call_is_rejected_before_execution(client, question, mo
     assert not captured[0].get("tools")
 
 
-@pytest.mark.parametrize(("turn", "instruction"), [
-    (1, "禁用一名"), (5, "选用一名"), (6, "同时选用的两名"), (7, "选用一名"), (8, "同时选用的两名"),
-])
-def test_round_advice_uses_current_window_not_previous_lane_list(client, question, monkeypatch, turn, instruction):
+@pytest.mark.parametrize("turn", [1, 5, 6, 7, 8, 18])
+def test_round_advice_uses_current_window_not_previous_lane_list(client, question, monkeypatch, turn):
     from kpl_core.rules import TURNS
 
     ctx = question["context"]
@@ -277,13 +277,23 @@ def test_round_advice_uses_current_window_not_previous_lane_list(client, questio
         {"role": "assistant", "content": "旧的游走名单"},
         {"role": "user", "content": "这一轮的 BP 推荐"},
     ]
-    captured = sdk_scenario(monkeypatch, lambda *_: [assistant_message("合成建议")])
+    for side in ("blue", "red"):
+        positions = iter(["对抗路", "发育路", "打野", "中路"])
+        for action in ctx["history"]:
+            if action["kind"] == "pick" and action["side"] == side:
+                action["lanes"] = [next(positions)]
+    choice = dict(heroIds=["101", "102"], lanes=["游走", "中路"], reason="合成建议", risk="风险", response="应对")
+    captured = sdk_scenario(monkeypatch, lambda *_: [assistant_message(json.dumps(choice))])
     result = client.post("/api/ai/chat", json=question)
-    assert result.json() == {"reply": "合成建议"}
+    reply = result.json()["reply"]
+    if turn not in (6, 8, 18):
+        assert not captured and "合成英雄" in reply and " + " not in reply
+        return
+    assert "合成英雄（游走） + 合成中单（中路）" in reply and "合成建议" in reply
     body, = captured
     assert not body.get("tools") and body["max_output_tokens"] == 2000
     instructions, snapshot, message = body["input"]
-    assert instruction in instructions["content"] and "当前用户明确偏好：保护" in instructions["content"]
+    assert "同时推荐两名" in instructions["content"] and "当前用户明确偏好：保护" in instructions["content"]
     assert json.loads(snapshot["content"])["legalHeroes"] == ctx["legalHeroes"]
     assert message["content"] == "这一轮的 BP 推荐"
 
@@ -444,6 +454,9 @@ def test_open_questions_and_current_side_scope(client, question, monkeypatch, te
     question["messages"][0]["content"] = text
     captured = sdk_scenario(monkeypatch, lambda _, payload: [assistant_message("战术讨论")])
     response = client.post("/api/ai/chat", json=question)
+    if policy == "required":
+        assert not captured and response.json()["evidence"]["lane"] == "游走"
+        return
     assert len(captured) == 1
     if policy == "none":
         assert not captured[0].get("tools")
@@ -453,10 +466,7 @@ def test_open_questions_and_current_side_scope(client, question, monkeypatch, te
             expected.append("get_hero_lane_stats")
         assert [tool["name"] for tool in captured[0]["tools"]] == expected
         assert captured[0].get("tool_choice", "auto") == policy
-    if policy == "required":
-        assert response.status_code == 502
-    else:
-        assert response.json() == {"reply": "战术讨论"}
+    assert response.json() == {"reply": "战术讨论"}
 
 
 @pytest.mark.parametrize(("provider", "address"), [

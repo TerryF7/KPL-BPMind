@@ -99,7 +99,7 @@ def saved_connection(request: Request) -> ModelConnection:
     return model_store.current(request.headers.get("x-bpmind-connection")).connection
 
 
-@app.post("/api/ai/analysis", summary="BP Analysis")
+@app.post("/api/ai/analysis", summary="BP Analysis", response_model_exclude_unset=True)
 async def bp_analysis(request: Request, payload: AnalysisRequest) -> BPAnalysis:
     reject_connection_overrides(request)
     connection = None

@@ -1,4 +1,4 @@
-"""实验性职业偏好。只投影参考局的禁选、全局消耗和分路，不读复盘报告。"""
+"""默认使用全年加权偏好。受限回放只投影参考局的禁选、全局消耗和分路。"""
 
 import json
 import os
@@ -16,7 +16,7 @@ from ..schemas import Context
 
 
 def enabled():
-    return os.environ.get("BPMIND_CHOICE") == "1"
+    return os.environ.get("BPMIND_CHOICE", "1") != "0"
 
 
 @dataclass(frozen=True)
@@ -70,7 +70,7 @@ def _fit(start, before, league_id, match_ids):
     return history, Choice(samples)
 
 
-def preference(position: Context):
+def preference(position: Context, *, limit: int | None = 8):
     ref = position.bp_reference
     if not ref or not position.legal_heroes:
         return None
@@ -78,6 +78,10 @@ def preference(position: Context):
         if action.kind != kind or action.side != ("blue" if camp == 1 else "red"):
             return None
     try:
+        if not (ref.start or ref.before or ref.league_id or ref.match_ids):
+            from ..history.advice import annual_choice, season
+
+            return annual_choice(position, season(ref.cutoff), limit)
         fitted = _fit(ref.since, ref.cutoff, ref.league_id,
                       tuple(sorted(set(ref.match_ids))) if ref.match_ids else None)
         if fitted is None:
@@ -97,7 +101,7 @@ def preference(position: Context):
                        tuple(a.hero_id for a in picks if a.side != position.side),
                        frozenset(model.index.keys() - legal))
         scores = model.predict(now)
-        top = sorted(legal, key=lambda h: (-scores["context"][model.index[h]], h))[:8]
+        top = sorted(legal, key=lambda h: (-scores["role"][model.index[h]], h))[:limit]
         return dict(league=history.league_name, start=ref.since.isoformat(), before=ref.cutoff.isoformat(),
                     games=len(history.drafts), round=number, turns=list(window),
                     rows=[dict(heroId=h, **{key: round(float(scores[key][model.index[h]]), 6)

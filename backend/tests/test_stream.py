@@ -21,7 +21,7 @@ LOCAL = {"X-BPMind-Local-Only": "1", "X-BPMind-Connection": "synthetic"}
 SOURCE = ModelConnection("openai", "private-model", "private-key", "https://private-host.invalid/v1")
 
 
-def payload(question="本手能禁哪些游走？", hero="101"):
+def payload(question="请调用候选工具核对，本手能禁哪些游走？", hero="101"):
     return {
         "context": {
             "game": 1, "turn": 1, "team": "A", "side": "blue", "kind": "ban", "phase": "第一轮禁用",
@@ -196,7 +196,7 @@ def test_round_advice_fallback_discards_drafts_and_never_retries(client, monkeyp
     assert [s["reason"] for s in trace["steps"] if s["reason"]] == [expected]
     assert any(s["step"] == "local_check" and s["status"] == "ok" for s in trace["steps"])
     reply = last["answer"]["reply"]
-    assert "本轮推荐未完成" in reply and "合成甲（中路） + 合成乙（打野）" in reply
+    assert "以下为本地方案" in reply and "合成甲（中路） + 合成乙（打野）" in reply
 
 
 def test_concurrent_streams_with_same_call_id(monkeypatch):

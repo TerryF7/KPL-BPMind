@@ -6,6 +6,8 @@ from contextlib import nullcontext
 from time import perf_counter
 
 from ..draft.checks import LaneCheck, local_report
+from ..draft.decision import decision
+from ..draft.lanes import double_pick
 from ..history.lanes import with_match_lanes
 from ..model.connection import (
     PROVIDER_URLS, CoachError, ModelConnection, model_session, normalize_base_url, prepare_model, probe_connection,
@@ -13,8 +15,9 @@ from ..model.connection import (
 from ..schemas import Action, BPReference, ChatAnswer, ChatRequest, Context, Hero, HeroId, WireModel
 from . import telemetry
 from .conversation import bounded_request
-from .planning import execute, plan_tasks
-from .routing import draft_question, local_query, plan_turn, round_advice
+from .planning import Task, candidate_answer, execute, plan_tasks
+from .team_pool import team_pool
+from .routing import TOOL_REQUEST, detailed_advice, draft_question, local_query, plan_turn, round_advice
 
 # 保留原有局面和模型连接导出，兼容已有脚本。
 __all__ = [
@@ -44,12 +47,26 @@ async def _consult(request, connect):
         start = perf_counter()
         request = bounded_request(request)
         telemetry.record("context", "ok", kind="context", ms=telemetry.elapsed(start))
-        query = local_query(request.messages[-1].content)
+        question = request.messages[-1].content
+        if round_advice(question) and not double_pick(position):
+            telemetry.route("local")
+            plan = await asyncio.to_thread(decision, position)
+            telemetry.record("decision", "ok", kind="plan")
+            return ChatAnswer(reply=plan.render())
+        if reply := await asyncio.to_thread(team_pool, position, question):
+            telemetry.route("local")
+            telemetry.record("player_pool", "ok")
+            return ChatAnswer(reply=reply)
+        query = local_query(question)
         if query is None:
             if tasks := plan_tasks(request):
                 return await execute(request, tasks, lambda subtask, **kw: answer(subtask, connect(), **kw))
             previous = request.messages[-2].review if len(request.messages) > 1 else None
             policy = plan_turn(request.context, request.messages[-1].content, previous)
+            if policy.candidates == "required" and not question.startswith(TOOL_REQUEST):
+                telemetry.route("local")
+                lane = policy.requested_lanes[0] if policy.requested_lanes else None
+                return candidate_answer(request, Task("candidates", lane=lane))
             if policy.history == "analytics":
                 telemetry.route("mixed" if draft_question(request.messages[-1].content) else "review")
             else:
@@ -72,7 +89,8 @@ async def answer(request: ChatRequest, connection: ModelConnection, *, draft_onl
 
     try:
         # 本轮推荐的推理和可见正文共享输出额度，仍只发一次请求。
-        limit = 2000 if not draft_only and round_advice(request.messages[-1].content) else 1000
+        question = request.messages[-1].content
+        limit = 2000 if double_pick(request.context) or round_advice(question) or detailed_advice(question) else 1000
         async with model_session(connection, max_tokens=limit) as model:
             return await run_bp_agent(request, model, draft_only=draft_only)
     except APITimeoutError as error:

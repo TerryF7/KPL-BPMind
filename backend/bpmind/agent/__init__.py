@@ -7,11 +7,13 @@ from time import perf_counter
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import SystemMessage
 
-from ..draft.checks import LaneCheck, local_report
-from ..model.prompts import CHOICE_GUIDANCE, chat_instructions, model_snapshot, round_instructions
-from ..schemas import ChatAnswer, ChatRequest, Context
+from ..draft.decision import decision
+from ..draft.lanes import double_pick
+from ..model.round import RoundChoice, round_model, selected_plan
+from ..model.prompts import CHOICE_GUIDANCE, DETAIL_INSTRUCTIONS, RELATION_GUIDANCE, chat_instructions, model_snapshot
+from ..schemas import ChatAnswer, ChatRequest
 from ..services.conversation import preference_note
-from ..services.routing import TurnPolicy, draft_question, plan_turn, round_advice
+from ..services.routing import TurnPolicy, detailed_advice, draft_question, plan_turn, round_advice
 from ..services.telemetry import elapsed, model_request, record
 from .replies import missing_advice, text_answer, validate_response
 
@@ -24,7 +26,11 @@ def _load_tool_runner():
 
 async def _snapshot(request, policy, *, isolated=False):
     start = perf_counter()
-    data = await model_snapshot(request.context, include_relations=policy.candidates != "required")
+    position = request.context
+    plan = None
+    if policy.candidates == "none" and policy.history == "none":
+        plan = await asyncio.to_thread(decision, position)
+    data = await model_snapshot(position, include_relations=policy.candidates != "required", plan=plan)
     instructions = chat_instructions(policy, has_evidence="bpEvidence" in data)
     if "choiceEvidence" in data:
         instructions += "\n" + CHOICE_GUIDANCE
@@ -34,24 +40,53 @@ async def _snapshot(request, policy, *, isolated=False):
     return instructions, ("user", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
-async def _direct(model, instructions, messages, *, round_position: Context | None = None):
+async def _direct(model, instructions, messages):
     reply = await model_request(lambda: model.ainvoke([SystemMessage(instructions), *messages]))
     try:
         return text_answer(validate_response(reply))
     except ValueError:
         if getattr(reply, "tool_calls", None) or getattr(reply, "invalid_tool_calls", None):
             record("validate", "blocked", kind="plan", reason="invalid_call")
-        elif round_position is not None and (reason := missing_advice(reply)):
-            record("answer", "partial", kind="answer", reason=reason)
-            start = perf_counter()
-            check = LaneCheck(context=round_position, check="fit" if round_position.kind == "pick" else "lineups")
-            report = await asyncio.to_thread(local_report, check)
-            record("local_check", "ok", ms=elapsed(start))
-            return ChatAnswer(reply="【本轮推荐未完成】模型未给出完整建议，以下仅为本地分路核对。\n" + report)
         raise
 
 
+async def _strategy(model, request, question, *, isolated=False):
+    plan = await asyncio.to_thread(decision, request.context)
+    record("decision", "ok", kind="plan")
+    if not plan.options:
+        return ChatAnswer(reply=plan.source)
+    snapshot = await model_snapshot(request.context, plan=plan)
+    instructions = DETAIL_INSTRUCTIONS
+    if "choiceEvidence" in snapshot:
+        instructions += "\n" + CHOICE_GUIDANCE
+    if "bpEvidence" in snapshot:
+        instructions += "\n" + RELATION_GUIDANCE
+    if not isolated:
+        instructions += "\n" + preference_note(request)
+    messages = [SystemMessage(instructions), ("user", json.dumps(snapshot, ensure_ascii=False)), ("user", question)]
+    structured = round_model(model)
+    raw = await model_request(lambda: structured.ainvoke(messages))
+    reason = missing_advice(raw)
+    if not reason:
+        validate_response(raw)
+        if raw.response_metadata.get("normalized_finish_reason") == "refusal" or any(
+            isinstance(b, dict) and b.get("type") == "refusal" for b in raw.content
+        ):
+            raise ValueError("模型拒绝回答")
+        try:
+            selected = selected_plan(plan, RoundChoice.model_validate_json(raw.text))
+        except ValueError:
+            reason = "invalid_answer"
+        else:
+            return ChatAnswer(reply=selected.render())
+    record("answer", "partial", kind="answer", reason=reason)
+    record("local_check", "ok")
+    return ChatAnswer(reply="【模型建议未通过核对，以下为本地方案】\n" + plan.render())
+
+
 async def _draft_only(model, request, clause):
+    if double_pick(request.context) or detailed_advice(clause) or request.context.lane_sample is not None:
+        return await _strategy(model, request, clause, isolated=True)
     # 不再对本手子句重新路由，即使含有“搭配”或另一届赛事，也没有查询权限。
     instructions, snapshot = await _snapshot(request, TurnPolicy("none", (), "none"), isolated=True)
     return await _direct(model, instructions, [snapshot, ("user", "仅按当前局面给出本手建议。" + clause)])
@@ -79,12 +114,12 @@ async def run_bp_agent(request: ChatRequest, model: BaseChatModel, *, draft_only
             answer = await _draft_only(model, request, current)
             review.reply += "\n\n【本手建议】\n" + answer.reply
         return review
+    if (round_advice(question) or detailed_advice(question)
+            or ((double_pick(request.context) or request.context.lane_sample is not None)
+                and any(word in question for word in ("推荐", "建议", "怎么选", "怎么禁", "拿谁", "选谁", "禁谁"))
+                and policy.candidates != "required")):
+        return await _strategy(model, request, question)
     instructions, snapshot = await _snapshot(request, policy)
-    if not policy.queries and round_advice(question):
-        # 快捷问题不依赖先前问答，避免把上一条分路名单当成本轮候选限制。
-        # _snapshot 已保留显式偏好。
-        return await _direct(model, instructions + "\n" + round_instructions(request.context),
-                             [snapshot, ("user", question)], round_position=request.context)
     # 本手和时间受限的回放都排除整个复盘问答对。兼容旧客户端只做过滤，不解析标题。
     omitted = {j for i, item in enumerate(request.messages)
                if item.role == "assistant" and (item.review or item.content.startswith("【赛事复盘 · "))

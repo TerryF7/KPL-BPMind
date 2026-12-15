@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Catalog } from "../heroes/catalog.ts";
-import { analysisContext, eligibleFeatures, forecastMatchup, requestBPAnalysis,
+import { analysisContext, eligibleFeatures, forecastMatchup, remainingPartner, requestBPAnalysis,
   type AnalysisContext, type AnalysisFeatures, type BPAnalysis, type Matchup } from "./bpAnalysis.ts";
 import type { ModelConnection } from "./modelConnection.ts";
 import type { Series, Team } from "../draft/series.ts";
@@ -12,12 +12,14 @@ type Options = AnalysisFeatures & {
 
 // Each feature owns its request, cancellation, error and cache. A provider outage cannot block the forecast.
 function useFeature(active: boolean, session: number, context: AnalysisContext | null,
-    connection: ModelConnection | null, matchup?: Matchup) {
+    connection: ModelConnection | null, matchup?: Matchup, pairStart?: AnalysisContext | null) {
   const [cache, setCache] = useState(() => new Map<string, BPAnalysis>());
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const key = useMemo(() => context ? JSON.stringify([session, connection?.id, matchup, context]) : "",
     [session, context, connection, matchup]);
-  const result = cache.get(key);
+  const previous = pairStart && cache.get(JSON.stringify([session, connection?.id, undefined, pairStart]));
+  const result = useMemo(() => cache.get(key) ?? (previous && context ? remainingPartner(previous, context) : undefined),
+    [cache, key, previous, context]);
   const error = failure?.key === key ? failure.message : "";
 
   useEffect(() => {
@@ -48,15 +50,23 @@ function useFeature(active: boolean, session: number, context: AnalysisContext |
 
 export function useBPAnalysis({ series, catalog, connection, active, session, recommendations, winEstimate, teamIds, connectionReady }: Options) {
   const enabled = recommendations || winEstimate;
-  const context = useMemo(() => enabled && series ? analysisContext(series, catalog) : null, [enabled, series, catalog]);
-  const eligible = eligibleFeatures(context, { recommendations, winEstimate });
   const { A, B } = teamIds;
+  const context = useMemo(() => enabled && series ? analysisContext(series, catalog, { A, B }) : null,
+    [enabled, series, catalog, A, B]);
+  const eligible = eligibleFeatures(context, { recommendations, winEstimate });
+  const pairStart = useMemo(() => {
+    const last = series?.history.at(-1);
+    if (!series || !context || !("side" in context) || context.kind !== "pick" ||
+        last?.side !== context.side || last.kind !== "pick") return null;
+    return analysisContext({ ...series, history: series.history.slice(0, -1) }, catalog, { A, B });
+  }, [series, context, catalog, A, B]);
   const matchup = useMemo(() => series && eligible.winEstimate ? forecastMatchup(series, { A, B }) : undefined,
     [series, A, B, eligible.winEstimate]);
-  const advice = useFeature(active && connectionReady, session, eligible.recommendations && connection ? context : null, connection);
+  const advice = useFeature(active && connectionReady, session, eligible.recommendations && connection ? context : null, connection, undefined, pairStart);
   const forecast = useFeature(active, session, matchup ? context : null, null, matchup);
   return {
     recommendations: advice.result?.recommendations ?? [],
+    decision: advice.result?.decision,
     recommendationsPending: advice.pending,
     estimatePending: forecast.pending,
     winEstimate: forecast.result?.winEstimate ?? null,

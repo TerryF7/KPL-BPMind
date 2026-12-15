@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from itertools import combinations, permutations, product
+from math import prod, sqrt
 from typing import get_args
 
 from kpl_core.rules import TURNS, blocked_by_pick
@@ -39,28 +40,52 @@ def double_pick(position: Context) -> bool:
     return position.kind == "pick" and TURNS[position.turn - 1:position.turn + 1] == (current, current)
 
 
-def fitting_choices(position: Context, gaps: Gaps, *, anchor: Hero | None = None) -> Iterator[Assignment]:
-    """每名候选或无序组合只返回一种可行分配，防止摇摆英雄重复计数。"""
-    if position.kind != "pick":
-        return
-    if not double_pick(position):
-        open_lanes = {lane for gap in gaps for lane in gap}
-        for hero in position.legal_heroes:
-            lane = next((lane for lane in hero.lanes if lane in open_lanes), None)
-            if lane:
-                yield ((hero, lane),)
-        return
+def lane_support(position: Context, hero_id: str, lane: str) -> float:
+    counts = (position.lane_sample or {}).get("counts", {}).get(hero_id)
+    return sqrt(counts[lane] / max(counts.values())) if counts else 1.0
 
-    # 同一组空位中必须能同时安排两人。不能跨两个摇摆方案拼出一对。
-    allowed = {pair for gap in gaps for pair in permutations(gap, 2)}
-    pairs = combinations(position.legal_heroes, 2) if anchor is None else (
-        (anchor, hero) for hero in position.legal_heroes if hero.id != anchor.id
+
+def _open_support(position: Context, gaps: Gaps, size: int):
+    # 同样可行时，优先保留已选英雄的主分路。最多只枚举五个位置的排列。
+    own = position.kind == "pick"
+    picks = [a for a in position.history if a.kind == "pick" and (a.side == position.side) == own]
+    weights = {}
+    for gap in gaps:
+        filled = [lane for lane in LANES if lane not in gap]
+        best = max(prod(lane_support(position, a.hero_id, lane) for a, lane in zip(picks, lanes))
+                   for lanes in permutations(filled)
+                   if all(lane in a.lanes for a, lane in zip(picks, lanes)))
+        for lanes in permutations(gap, size):
+            weights[lanes] = max(best, weights.get(lanes, 0))
+    return weights
+
+
+def fitted_options(position: Context, gaps: Gaps, *, anchor: Hero | None = None):
+    """选择看己方，禁用看对方。每组只返回同一可行分配中支持度最高的排法。"""
+    pair = double_pick(position)
+    size = 2 if pair else 1
+    allowed = _open_support(position, gaps, size)
+    heroes = [h for h in position.legal_heroes if h.lanes]
+    groups = combinations(heroes, size) if anchor is None or not pair else (
+        (anchor, hero) for hero in heroes if hero.id != anchor.id
     )
-    for first, second in pairs:
-        if second.id in blocked_by_pick(first.id):
+    for group in groups:
+        if pair and group[1].id in blocked_by_pick(group[0].id):
             continue
-        # 先按搭档自己的分路顺序分组，与确认第一名后单选补位的显示一致。
-        for other_lane, first_lane in product(second.lanes, first.lanes):
-            if (first_lane, other_lane) in allowed:
-                yield ((first, first_lane), (second, other_lane))
-                break
+        best = None
+        # 支持度相同时优先按搭档的分路顺序，与首人锁定后的单选保持一致。
+        for reverse in product(*(h.lanes for h in reversed(group))):
+            lanes = reverse[::-1]
+            if lanes not in allowed:
+                continue
+            fit = allowed[lanes] * prod(lane_support(position, h.id, lane) for h, lane in zip(group, lanes))
+            if best is None or fit > best[1]:
+                best = tuple(zip(group, lanes)), fit
+        if best:
+            yield best
+
+
+def fitting_choices(position: Context, gaps: Gaps, *, anchor: Hero | None = None) -> Iterator[Assignment]:
+    if position.kind == "pick":
+        for choice, _ in fitted_options(position, gaps, anchor=anchor):
+            yield choice

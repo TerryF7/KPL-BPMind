@@ -1,4 +1,5 @@
-import { adviceContext, confirmedHistory, type AdviceContext } from "./advice.ts";
+import { actionUsesHero, turns } from "../draft/bpRules.ts";
+import { adviceContext, canPair, confirmedHistory, type AdviceContext } from "./advice.ts";
 import type { Catalog } from "../heroes/catalog.ts";
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import { currentTurns, isPeak, otherTeam, seriesWinner, teamOnSide, type Series, type Team } from "../draft/series.ts";
@@ -8,7 +9,9 @@ export type AnalysisContext = AdviceContext | CompletedContext;
 export type AnalysisFeatures = { recommendations: boolean; winEstimate: boolean };
 export type Recommendation = { heroId: string; reason: string };
 export type WinEstimate = { blue: number; red: number; reason: string };
-export type BPAnalysis = { recommendations: Recommendation[]; winEstimate: WinEstimate | null };
+type Option = { heroIds: string[]; lanes: string[]; title: string; reason: string; risk: string; response: string };
+export type Decision = { shortlist: string[]; options: Option[]; source: string };
+export type BPAnalysis = { recommendations: Recommendation[]; winEstimate: WinEstimate | null; decision?: Decision };
 
 export type Matchup = {
   blueTeamId?: string; redTeamId?: string; blueSpent: string[]; redSpent: string[];
@@ -28,9 +31,9 @@ export function forecastMatchup(series: Series, teamIds: Partial<Record<Team, st
   return { blueTeamId: teamIds[blue], redTeamId: teamIds[red], blueSpent: spent[blue], redSpent: spent[red] };
 }
 
-export function analysisContext(series: Series, catalog: Catalog | null): AnalysisContext | null {
+export function analysisContext(series: Series, catalog: Catalog | null, teamIds: Partial<Record<Team, string>> = {}): AnalysisContext | null {
   if (!catalog || isPeak(series) || seriesWinner(series)) return null;
-  const turn = adviceContext(series, catalog);
+  const turn = adviceContext(series, catalog, teamIds);
   if (turn) return turn;
   if (series.history.length !== currentTurns(series).length) return null;
   return {
@@ -51,12 +54,47 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function readDecision(value: unknown, context: AnalysisContext, ids: string[]): Decision {
+  const error = new Error("推荐组合与本轮分路不符。");
+  if (!isRecord(value) || !Array.isArray(value.options) || !Array.isArray(value.shortlist) ||
+      typeof value.source !== "string" || JSON.stringify(value.shortlist) !== JSON.stringify(ids)) throw error;
+  const pair = context.turn !== 21 && "side" in context && canPair(context);
+  if ((!ids.length !== !value.options.length) || (pair && ids.length && ids.length !== 2)) throw error;
+  for (const opt of value.options) {
+    if (!isRecord(opt) || !Array.isArray(opt.heroIds) || !Array.isArray(opt.lanes) ||
+        opt.heroIds.length !== (pair ? 2 : 1) || new Set(opt.heroIds).size !== opt.heroIds.length ||
+        opt.lanes.length !== opt.heroIds.length || new Set(opt.lanes).size !== opt.lanes.length ||
+        ![opt.title, opt.reason, opt.risk, opt.response].every(v => typeof v === "string" && v.trim())) throw error;
+    const heroes = opt.heroIds.map(id => context.legalHeroes.find(h => h.id === id));
+    const lanes = opt.lanes;
+    if (heroes.some((h, i) => !h?.lanes?.includes(lanes[i])) || (pair && heroes[0] && heroes[1] &&
+        actionUsesHero({ ...turns[context.turn - 1], heroId: heroes[0].id, hero: heroes[0].name }, heroes[1]))) throw error;
+  }
+  if (pair && ids.length && JSON.stringify(value.options[0].heroIds) !== JSON.stringify(ids)) throw error;
+  return value as Decision;
+}
+
+export function remainingPartner(previous: BPAnalysis | undefined, context: AnalysisContext): BPAnalysis | undefined {
+  const first = previous?.decision?.options[0];
+  const locked = context.history.at(-1);
+  if (!first || first.heroIds.length !== 2 || !locked || !("side" in context) || locked.side !== context.side ||
+      locked.kind !== "pick" || context.kind !== "pick" || !first.heroIds.includes(locked.heroId)) return;
+  const partner = previous?.recommendations.find(r => r.heroId !== locked.heroId);
+  if (!partner || !context.legalHeroes.some(h => h.id === partner.heroId)) return;
+  const option = { ...first, title: "补齐组合 · " + first.title };
+  return { recommendations: [partner], winEstimate: null,
+    decision: { shortlist: [partner.heroId], options: [option], source: previous?.decision?.source ?? "" } };
+}
+
 export function readBPAnalysis(body: unknown, context: AnalysisContext, requested: AnalysisFeatures): BPAnalysis {
   if (!isRecord(body) || !Array.isArray(body.recommendations)) throw new Error("模型未返回有效的 BP 分析。");
   const enabled = eligibleFeatures(context, requested);
+  if (enabled.recommendations && "side" in context && canPair(context) && !body.decision) {
+    throw new Error("连选需要完整的双选方案。");
+  }
   const legal = new Set(context.legalHeroes.map(hero => hero.id));
   const count = body.recommendations.length;
-  const min = enabled.recommendations ? Math.min(3, legal.size) : 0;
+  const min = enabled.recommendations && !body.decision ? Math.min(3, legal.size) : 0;
   const max = enabled.recommendations ? Math.min(5, legal.size) : 0;
   if (count < min || count > max) throw new Error("推荐数量与本手合法候选不符。");
   const recommendations = body.recommendations.map((item: unknown) => {
@@ -64,15 +102,17 @@ export function readBPAnalysis(body: unknown, context: AnalysisContext, requeste
         typeof item.reason !== "string" || !item.reason.trim()) throw new Error("英雄推荐与本手合法候选不符。");
     return { heroId: item.heroId, reason: item.reason.trim() };
   });
+  const result = body.decision == null ? { recommendations } :
+    { recommendations, decision: readDecision(body.decision, context, recommendations.map(r => r.heroId)) };
   const estimate = body.winEstimate;
-  if (!enabled.winEstimate && estimate === null) return { recommendations, winEstimate: null };
+  if (!enabled.winEstimate && estimate === null) return { ...result, winEstimate: null };
   if (!enabled.winEstimate || !isRecord(estimate)) throw new Error("胜率估计与当前局面不符。");
   const { blue, red, reason } = estimate;
   if (typeof blue !== "number" || typeof red !== "number" || !Number.isInteger(blue) || !Number.isInteger(red) ||
       blue < 0 || red < 0 || blue + red !== 100 || typeof reason !== "string" || !reason.trim()) {
     throw new Error("胜率估计缺少有效的双方百分比或依据。");
   }
-  return { recommendations, winEstimate: { blue, red, reason: reason.trim() } };
+  return { ...result, winEstimate: { blue, red, reason: reason.trim() } };
 }
 
 export async function requestBPAnalysis(context: AnalysisContext, requested: AnalysisFeatures,

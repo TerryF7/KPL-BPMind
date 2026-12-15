@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Catalog } from "../src/heroes/catalog.ts";
-import { analysisContext, eligibleFeatures, forecastMatchup, readBPAnalysis, requestBPAnalysis } from "../src/assistant/bpAnalysis.ts";
+import { analysisContext, eligibleFeatures, forecastMatchup, readBPAnalysis, remainingPartner, requestBPAnalysis } from "../src/assistant/bpAnalysis.ts";
 import { finishGame, newPeakSeries, newSeries, recordHero } from "../src/draft/series.ts";
 
 const heroes = Array.from({ length: 24 }, (_, i) => ({ id: String(100 + i), name: `样例${i}`, roles: ["测试职业"], lanes: ["测试分路"], avatar: "" }));
@@ -58,7 +58,7 @@ test("blind decider data stays local even after both hidden lineups are filled",
 });
 
 test("a shortlist must match this turn's legal ids, required size and unique ordered choices", () => {
-  const context = analysisContext(afterMoves(5), catalog)!;
+  const context = analysisContext(afterMoves(6), catalog)!;
   const picks = context.legalHeroes.slice(0, 3).map(h => ({ heroId: h.id, reason: " 入选原因 " }));
   const result = readBPAnalysis({ recommendations: picks, winEstimate: estimate }, context, all);
   assert.deepEqual(result.recommendations.map(x => x.heroId), picks.map(x => x.heroId));
@@ -100,4 +100,26 @@ test("forecasts follow side swaps and spend only picks from prior global games",
   assert.deepEqual(forecastMatchup({ ...next, globalBP: false }, ids), {
     blueTeamId: ids.B, redTeamId: ids.A, blueSpent: [], redSpent: [],
   });
+});
+
+test("one joint choice survives locking either pick, but not an unrelated hero", () => {
+  const pool = { ...catalog, heroes: heroes.map((h, i) => ({ ...h, lanes: [i % 2 ? "中路" : "打野"] })) };
+  const clubs = { A: "10003", B: "10020" };
+  const start = analysisContext(afterMoves(5), pool, clubs)!;
+  assert.ok("blueTeamId" in start && start.blueTeamId === clubs.A && start.redTeamId === clubs.B);
+  const heroIds = ["105", "106"];
+  const option = { heroIds, lanes: ["中路", "打野"], title: "组合", reason: "联动", risk: "保护", response: "应对" };
+  const body = { recommendations: heroIds.map(heroId => ({ heroId, reason: "推荐" })), winEstimate: estimate,
+    decision: { shortlist: heroIds, options: [option], source: "合成" } };
+  const result = readBPAnalysis(body, start, all);
+  for (const index of [5, 6, 7]) {
+    const next = analysisContext(recordHero(afterMoves(5), heroes[index]), pool, clubs)!;
+    const partner = remainingPartner(result, next);
+    assert.equal(partner?.recommendations[0].heroId, index === 7 ? undefined : index === 5 ? "106" : "105");
+  }
+  assert.throws(() => readBPAnalysis({ ...body, decision: undefined }, start, all));
+  for (const bad of [{ ...option, lanes: ["中路", "中路"] }, { ...option, heroIds: ["105", "107"] },
+    { ...option, lanes: ["打野", "中路"] }]) {
+    assert.throws(() => readBPAnalysis({ ...body, decision: { ...body.decision, options: [bad] } }, start, all));
+  }
 });

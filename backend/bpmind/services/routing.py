@@ -9,9 +9,16 @@ from ..schemas import Context, Lane, ReviewScope
 CandidatePolicy = Literal["required", "auto", "none"]
 
 
+TOOL_REQUEST = "请调用候选工具核对，"
+
+
+def detailed_advice(question: str) -> bool:
+    return bool(re.search(r"详细|深入|展开", question) and re.search(r"推荐|建议|怎么[选禁拿]", question))
+
+
 def round_advice(question: str) -> bool:
     """只识别独立的快捷问题，保留用户追加的战术条件和追问。"""
-    return bool(re.fullmatch(r"(?:这(?:一)?|本)轮的?BP推荐[。?？]?", re.sub(r"\s+", "", question), re.I))
+    return bool(re.fullmatch(r"(?:这(?:一)?|本)轮的?(?:BP)?推荐[。?？]?", re.sub(r"\s+", "", question), re.I))
 
 
 @dataclass(frozen=True)
@@ -122,7 +129,7 @@ def _only_period(question: str) -> bool:
 
 
 def plan_turn(position: Context, question: str, previous: ReviewScope | None = None) -> TurnPolicy:
-    text = question_focus(question)
+    text = question_focus(question.removeprefix(TOOL_REQUEST))
     lanes = tuple(lane for lane in get_args(Lane) if lane in text)
     candidates = _candidate_policy(position, text, lanes)
     if candidates == "required":

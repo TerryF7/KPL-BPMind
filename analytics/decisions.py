@@ -1,10 +1,14 @@
 """历史局面重放。释放一轮的全部选择后才更新下一轮的已知信息。"""
 
+from __future__ import annotations
+
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Iterator
+from typing import TYPE_CHECKING, Iterator
 
-import numpy as np
+if TYPE_CHECKING:
+    import numpy as np
+
 from kpl_core.rules import blocked_by_pick
 
 from .events import Game
@@ -59,6 +63,8 @@ class Exposures:
 
 def exposures(games, heroes, *, include_context=True):
     """每个候选在每轮最多一次机会。矩阵的行是小局，列是候选英雄。"""
+    import numpy as np
+
     heroes = tuple(heroes)
     index = {hero: i for i, hero in enumerate(heroes)}
     by_turn = defaultdict(list)

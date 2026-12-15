@@ -1,6 +1,7 @@
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { CornerDownLeft, MessagesSquare } from "lucide-react";
-import { askAssistant, localCheck, type AdviceContext, type AnalyticsEvidence, type AssistantReply, type LookupEvidence, type Question } from "./advice";
+import { askAssistant, canPair, localCheck, type AdviceContext, type AnalyticsEvidence, type AssistantReply, type LookupEvidence, type Question } from "./advice";
+import type { Decision } from "./bpAnalysis";
 import type { ModelConnection } from "./modelConnection";
 import { featureNames } from "./useAssistantSettings";
 import { SimulationTeams } from "../teams/TeamPicker";
@@ -30,8 +31,8 @@ function EvidenceDetails({ evidence }: { evidence: LookupEvidence }) {
   const seen = evidence.heroes.filter(h => h.lanes.length);
   return <details className="ai-evidence">
     <summary>查看依据 · {evidence.heroes.length} 名{evidence.lane || ""}英雄</summary>
-    <p>本手禁选规则 · KPL 普通局比赛分路</p>
-    {seen.length > 0 && <ul aria-label="本届有出场记录的候选" tabIndex={seen.length > 5 ? 0 : undefined}>
+    <p>本手禁选规则 · 全年普通局比赛分路</p>
+    {seen.length > 0 && <ul aria-label="参考期内有出场记录的候选" tabIndex={seen.length > 5 ? 0 : undefined}>
       {seen.map(hero => <li key={hero.id}>
         <span><strong>{hero.name}</strong> <small>ID {hero.id}</small></span>
         <span>{hero.lanes.join(" / ")}</span>
@@ -48,6 +49,7 @@ function EvidenceDetails({ evidence }: { evidence: LookupEvidence }) {
 }
 
 type ChatProps = {
+  decision?: Decision;
   active: boolean; connection: ModelConnection | null; context: AdviceContext | null; onError: (message: string) => void;
 };
 
@@ -57,7 +59,7 @@ export function BPChat(props: ChatProps) {
   return <ChatSession {...props} key={key}/>;
 }
 
-function ChatSession({ active, connection, context, onError }: ChatProps) {
+function ChatSession({ active, connection, context, onError, decision }: ChatProps) {
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [question, setQuestion] = useState("");
@@ -80,7 +82,7 @@ function ChatSession({ active, connection, context, onError }: ChatProps) {
     }
   }, [exchanges, active]);
 
-  const label = context ? `第 ${context.game} 局 · 第 ${context.turn} 手 · ${context.side === "blue" ? "蓝方" : "红方"}${context.kind === "ban" ? "禁用" : "选人"}` : "";
+  const label = context ? `第 ${context.game} 局 · 第 ${context.turn}${canPair(context) ? `–${context.turn + 1}` : ""} 手 · ${context.side === "blue" ? "蓝方" : "红方"}${context.kind === "ban" ? "禁用" : "选人"}` : "";
   const waiting = exchanges.some(item => !item.answer && !item.error);
   function showInputError(message: string) {
     input.current?.setCustomValidity(message);
@@ -96,6 +98,14 @@ function ChatSession({ active, connection, context, onError }: ChatProps) {
     const prefix = confirmedPrefix(context);
     const query: Question = local ?? { messages: chatMessages(exchanges, prefix, text), connection };
     setQuestion("");
+    const cached = decision && /^(?:这(?:一)?|本)轮的?(?:BP)?推荐[。?？]?$/i.test(text.replace(/\s+/g, ""));
+    if (cached && decision) {
+      const first = decision.options[0];
+      const reply = first ? [first.title, first.reason, "风险 · " + first.risk, "应对 · " + first.response,
+        ...decision.options.slice(1, 3).map(o => "备选 · " + o.title), decision.source].join("\n") : decision.source;
+      setExchanges(items => [...items, { id: ++sequence.current, prefix, label, question: text, local: true, answer: { reply } }]);
+      return;
+    }
     const exchange = { id: ++sequence.current, prefix, label, question: text, local: Boolean(local) };
     const controller = new AbortController();
     request.current = controller;
@@ -124,13 +134,11 @@ function ChatSession({ active, connection, context, onError }: ChatProps) {
 
   return <section className="bp-chat panel" aria-labelledby="bp-chat-title">
     <header className="panel-heading"><h2 id="bp-chat-title"><MessagesSquare size={16} aria-hidden="true"/>{featureNames.chat}</h2>
-      {connection && canAsk && <button type="button" className="text-button" disabled={waiting || !!question.trim()}
-        onClick={() => { setQuestion("这一轮的 BP 推荐"); input.current?.focus(); }}>这一轮的 BP 推荐</button>}
       {label && <small className="meta-pill">{label}</small>}
     </header>
     <div className="ai-panel-body">
       <div ref={transcript} className="ai-transcript" role="log" aria-label="本局对话" tabIndex={exchanges.length > 0 ? 0 : undefined}>
-        {!connection && !exchanges.length && <p className="ai-notice">可直接核对分路、补位或比较选手跨届数据。其他问题可能需要在「AI 辅助」连接模型。</p>}
+        {!connection && !exchanges.length && <p className="ai-notice">可直接核对分路、补位、合法名单，或查询我方英雄池。其他问题可能需要在「AI 辅助」连接模型。</p>}
         {exchanges.map(item => <div className="ai-exchange" key={item.id}>
           <small>{item.label}{item.local && " · 本地核对"}</small><p className="ai-question">{item.question}</p>
           {item.answer?.reply || item.error
@@ -148,9 +156,9 @@ function ChatSession({ active, connection, context, onError }: ChatProps) {
         event.preventDefault();
         void send();
       }}>
-        <label htmlFor={inputId} className="visually-hidden">询问 BP 建议</label>
+        <label htmlFor={inputId} className="visually-hidden">询问 BP、战队、选手或赛事数据</label>
         <input ref={input} id={inputId} name="question" type="text" autoComplete="off" maxLength={1500} value={question}
-          placeholder={connection ? "询问当前局面的 BP 建议…" : "核对分路或比较选手跨届数据…"} onChange={event => setQuestion(event.target.value)}
+          placeholder={connection ? "询问 BP 建议、战队或选手数据…" : "核对分路或比较选手跨届数据…"} onChange={event => setQuestion(event.target.value)}
           onKeyDown={event => {
             if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
               event.preventDefault();

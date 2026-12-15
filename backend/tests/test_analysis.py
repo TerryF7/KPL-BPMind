@@ -24,13 +24,16 @@ def position(hand=6, candidates=6):
     order = [(kind, "blue" if team == "b" else "red") for kind, sides in rounds for team in sides]
     history = [{"heroId": str(i + 100), "hero": f"合成英雄{i}", "side": side, "kind": kind}
                for i, (kind, side) in enumerate(order[:hand - 1])]
+    for action in history:
+        if action["kind"] == "pick":
+            action["lanes"] = ["对抗路", "游走", "发育路"]
     context = {"game": 1, "turn": hand, "history": history, "bestOf": 3, "globalBP": True,
                "gameVersion": "合成版本", "legalHeroes": []}
     if hand <= len(order):
         kind, side = order[hand - 1]
         context.update(kind=kind, side=side, team="A" if side == "blue" else "B", phase="合成阶段",
                        legalHeroes=[{"id": str(200 + i), "name": f"合成候选{i}", "roles": ["法师"],
-                                     "lanes": ["中路"]} for i in range(candidates)])
+                                     "lanes": ["中路" if i % 2 == 0 else "打野"]} for i in range(candidates)])
     return context
 
 
@@ -94,18 +97,22 @@ def test_chat_and_analysis_release_separate_clients_on_failure(client, monkeypat
     })
     assert response.status_code == 502
     assert post(client, context).status_code == 502
-    assert budgets == [1000, 1200]
+    assert budgets == [2000, 2000]
     assert len(sessions) == 2 and all(session.is_closed for session in sessions)
 
 
 @pytest.mark.parametrize(("hand", "pool", "recommend", "estimate", "count", "forecast"), [
-    (1, 6, True, True, 5, False), (5, 2, True, True, 2, False), (6, 5, True, True, 3, True),
-    (6, 4, True, False, 4, False), (6, 0, False, True, 0, True), (21, 0, True, True, 0, True),
+    (1, 6, True, True, 5, False), (5, 2, True, True, 2, False), (6, 5, True, True, 2, True),
+    (6, 4, True, False, 2, False), (6, 0, False, True, 0, True), (21, 0, True, True, 0, True),
 ])
 def test_outputs_are_legal_and_relative_to_confirmed_lineups(
         client, monkeypatch, hand, pool, recommend, estimate, count, forecast):
     choices = suggest(count)
-    captured = mock_provider(monkeypatch, {"recommendations": choices})
+    reply = {"recommendations": choices}
+    if hand == 6 and count:
+        reply = dict(heroIds=["200", "201"], lanes=["中路", "打野"], reason="中野联动", risk="可能被拆", response="补保护")
+        choices = [dict(heroId=h, reason=lane + " · 中野联动") for h, lane in zip(reply["heroIds"], reply["lanes"])]
+    captured = mock_provider(monkeypatch, reply)
     context = position(hand, pool)
     result = post(client, context, recommend, estimate)
     assert result.status_code == 200 and len(captured) == int(bool(count))
@@ -138,12 +145,13 @@ def test_last_pick_keeps_alternative_lanes_and_detects_conflicts_without_changin
     for action in context["history"]:
         if action["kind"] == "pick":
             action["lanes"] = next(lanes[action["side"]])
-    captured = mock_provider(monkeypatch, {"recommendations": suggest(3)})
+    candidates = suggest(6)[::2]
+    captured = mock_provider(monkeypatch, {"recommendations": candidates})
     assert post(client, context, estimate=False).status_code == 200
     snapshot = json.loads(captured[0]["input"][1]["content"])["context"]
     assert snapshot["laneGaps"]["blue"] == "分路冲突"
     assert sorted(snapshot["laneGaps"]["red"]) == [["中路"], ["游走"]]
-    assert snapshot["legalHeroes"] == context["legalHeroes"]
+    assert snapshot["legalHeroes"] == context["legalHeroes"][::2]
 
 
 @pytest.mark.parametrize("hand", [6, 7, 9, 19, 20, 21])
@@ -175,7 +183,7 @@ def test_relation_scope_stays_local_and_a_ban_is_never_a_double_pick(client, mon
         return {"rows": [], "heroes": {}, "games": 3}
 
     monkeypatch.setattr(bp_relations, "query_turn_relations", query)
-    captured = mock_provider(monkeypatch, {"recommendations": suggest(3)})
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(5)})
     assert post(client, context, estimate=False).status_code == 200
     request, = queries
     assert request["locked"] == locked and request["match_ids"] == ("98765",)
@@ -209,7 +217,7 @@ def test_invalid_reference_never_reaches_provider(client, monkeypatch, scope):
 ])
 def test_reject_invalid_choices_or_unrequested_estimate(client, monkeypatch, bad):
     mock_provider(monkeypatch, bad)
-    assert post(client, position(), estimate=False).status_code == 502
+    assert post(client, position(5), estimate=False).status_code == 502
 
 
 def test_local_failure_does_not_fall_back_to_provider(client, monkeypatch):
@@ -259,16 +267,16 @@ def test_bo9_allows_public_games_and_protects_the_blind_decider(client, monkeypa
 def test_experimental_preferences_do_not_enter_forecast(client, monkeypatch):
     from bpmind.model import prompts
 
-    context = position(6)
+    context = position(7)
     context["bpReference"] = {"decisionDate": "2026-10-10", "leagueId": "20260004"}
     monkeypatch.setenv("BPMIND_CHOICE", "1")
     monkeypatch.setattr(prompts, "preference", lambda _: {"rows": [{"heroId": "200"}]})
     monkeypatch.setattr(prompts, "current_relations", lambda _: None)
-    captured = mock_provider(monkeypatch, {"recommendations": suggest(3)})
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(5)})
     assert post(client, context, estimate=False).status_code == 200
     assert "choiceEvidence" in captured[0]["input"][1]["content"]
     context.pop("bpReference")
-    captured = mock_provider(monkeypatch, {"recommendations": suggest(3)})
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(5)})
     response = client.post("/api/ai/analysis", json={
         "context": context, "recommendations": True, "winEstimate": True,
         "matchup": {"blueTeamId": "10020", "redTeamId": "10027"},
@@ -295,18 +303,53 @@ def test_forecast_rejects_conflicting_teams_and_spent_heroes(client, matchup):
     assert response.status_code == 422
 
 
-def test_live_recommendations_keep_unseen_as_secondary_choices(client, monkeypatch):
+def test_live_recommendations_exclude_unseen_from_pins(client, monkeypatch):
     sample = dict(league="20260004", name="合成赛事", games=10, counts={"201": {"发育路": 4}, "203": {"中路": 1}})
     monkeypatch.setattr("bpmind.history.lanes.current_lanes", lambda _: sample)
-    choices = suggest(4)
+    choices = suggest(4)[1::2]
     captured = mock_provider(monkeypatch, {"recommendations": choices})
     context = position(1, 4)
     context["bpReference"] = {"decisionDate": "2026-12-15"}
     response = post(client, context, estimate=False)
     assert response.status_code == 200
     rows = response.json()["recommendations"]
-    assert [h["heroId"] for h in rows] == ["201", "203", "200", "202"]
-    assert rows[:2] == [choices[1], choices[3]]
-    assert all("本届未出场" in row["reason"] for row in rows[2:])
+    assert [h["heroId"] for h in rows] == ["201", "203"]
+    assert rows == choices
     prompt = json.loads(captured[0]["input"][1]["content"])["context"]
-    assert [h["id"] for h in prompt["legalHeroes"]] == ["201", "203", "200", "202"]
+    assert [h["id"] for h in prompt["legalHeroes"]] == ["201", "203"]
+
+
+@pytest.mark.parametrize("hand", [6, 8, 18])
+def test_pair_returns_one_complete_option_in_one_request(client, monkeypatch, hand):
+    context = position(hand)
+    result = dict(heroIds=["200", "203"], lanes=["中路", "打野"], reason="中野联动", risk="有被反打风险", response="注意保护")
+    captured = mock_provider(monkeypatch, result)
+    response = post(client, context, estimate=False)
+    assert response.status_code == 200
+    body = response.json()
+    assert len(captured) == 1 and captured[0]["text"]["format"]["strict"]
+    assert [r["heroId"] for r in body["recommendations"]] == result["heroIds"]
+    assert body["decision"]["options"][0]["heroIds"] == result["heroIds"]
+    assert body["decision"]["options"][0]["risk"] == result["risk"]
+    assert len(body["decision"]["options"]) == 3
+
+
+@pytest.mark.parametrize("ids,lanes", [
+    (["200"], ["中路"]), (["200", "202"], ["中路", "中路"]),
+    (["200", "201"], ["打野", "中路"]), (["200", "999"], ["中路", "打野"]),
+    (["200", "200"], ["中路", "中路"]),
+])
+def test_bad_pair_is_never_pinned(client, monkeypatch, ids, lanes):
+    captured = mock_provider(monkeypatch, dict(heroIds=ids, lanes=lanes, reason="理由", risk="风险", response="应对"))
+    assert post(client, position(), estimate=False).status_code == 502
+    assert len(captured) == 1
+
+
+def test_no_viable_pair_does_not_call_model(client, monkeypatch):
+    captured = mock_provider(monkeypatch, None)
+    ctx = position()
+    for h in ctx["legalHeroes"]:
+        h["lanes"] = ["中路"]
+    response = post(client, ctx, estimate=False)
+    assert not captured and not response.json()["recommendations"]
+    assert "无可同时分配" in response.json()["decision"]["source"]

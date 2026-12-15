@@ -158,7 +158,7 @@ def plan_tasks(request: ChatRequest) -> tuple[Task, ...]:
     return (primary, pool) if pool else (primary,)
 
 
-def _candidates(request, task):
+def candidate_answer(request, task):
     call = uuid4().hex
     start = perf_counter()
     result = lookup(request.context, Lookup(lane=task.lane), call)
@@ -226,7 +226,7 @@ async def execute(request, tasks, ask):
             else:
                 answer.reply += "\n\n【本手建议】\n" + draft.reply
         else:
-            pool = _candidates(request, second)
+            pool = candidate_answer(request, second)
             answer.evidence = pool.evidence
             answer.reply += "\n\n【本手候选】\n" + pool.reply
         if not answer.analyticsEvidence and primary.kind != "review":
