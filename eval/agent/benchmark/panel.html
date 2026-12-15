@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>BP 咨询 · 同题轨迹回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,sans-serif;background:#f4f5f7;color:#222932}main{max-width:1280px;margin:auto;padding:32px 4vw}header,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}h1{font-size:26px;margin:0}h2{font-size:19px}small,p{color:#536171}select,button{font:inherit;color:inherit;background:white;padding:7px 10px;border:1px solid #bcc5ce;border-radius:7px;max-width:100%}button{cursor:pointer}button:hover{background:#e8eff8}section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}article{padding:18px;background:white;border-radius:12px;border:1px solid #dce0e6;overflow-wrap:anywhere}article h2{margin-top:0}.yes{color:#14624a}.no{color:#a13620}li{margin-bottom:10px}ol{padding-left:22px}code{font:13px ui-monospace,monospace}details{margin:10px 0}summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#f3f5f7;padding:10px}@media(max-width:840px){section{grid-template-columns:1fr}main{padding:16px}}
+</style>
+<main>
+<header><h1>BP 咨询 · 同题轨迹回放</h1><small>离线模拟 / KPL v0.3.0</small></header>
+<p>39 个独立任务，另有 4 个改写和 2 个故障场景。耗时包含本地查询，模型传输使用脚本。展开步骤查看依赖、引用与调用编号。</p>
+<nav><select id="filter" aria-label="筛选"><option>全部</option><option>B 未通过</option><option>C 未通过</option><option>多轮</option><option>混合</option><option>跨届</option><option>改写</option><option>注入故障</option></select>
+<select id="task" aria-label="任务"></select>
+<div><button id="prev">上一题</button> <button id="next">下一题</button></div></nav>
+<h2 id="title" aria-live="polite"></h2><section id="cards"></section></main>
+<script>
+const rows=__DATA__, q=id=>document.getElementById(id);
+const node=(p,t,v,c="")=>{const n=document.createElement(t);n.textContent=v;n.className=c;p.append(n);return n};
+const select=q("task");
+function show(){
+ const item=rows[select.value];q("cards").replaceChildren();
+ q("title").textContent=item?item.group+" · "+item.goals.join(" → "):"没有匹配的任务";
+ if(!item)return;
+ for(const [arm,label] of [["A","基础授权"],["B","单次查询"],["C","多步执行"]]){
+  const r=item[arm],card=node(q("cards"),"article","");
+  node(card,"h2",arm+" · "+label);
+  const skip=item.tag&&item.group==="注入故障"&&arm!=="C";
+  node(card,"strong",skip?"无对应步骤":r.reason|| (item.tag==="partial"?"按预期保留部分结果":"通过"),skip?"":r.ok?"yes":"no");
+  node(card,"p",r.ms+" ms · "+r.calls+" 次请求 · Token "+(r.tokens??"未知"));
+  if(r.error)node(card,"b","首个异常步骤 · "+r.error,"no");
+  r.traces.forEach((t,i)=>{
+   node(card,"b","第 "+(i+1)+" 轮 · "+t.route);
+   node(card,"p","Trace ID "+t.traceId);
+   if(!skip&&r.failures[i].length)node(card,"p",r.failures[i].join("、"),"no");
+   const list=node(card,"ol","");
+   for(const step of t.steps){
+    const d=node(node(list,"li",""),"details","");
+    node(d,"summary",step.step+" · "+step.status+(step.ms!=null?" · "+step.ms+" ms":""),["retry","failed","timeout","partial","blocked"].includes(step.status)?"no":"");
+    node(d,"pre",JSON.stringify(step,null,2));
+   }
+  });
+ }
+}
+q("filter").onchange=()=>{
+ select.replaceChildren();const group=q("filter").value;
+ rows.forEach((r,i)=>{if(group==="全部"||group===r.group||(group==="B 未通过"&&!r.B.ok)||(group==="C 未通过"&&!r.C.ok))
+ node(select,"option",[r.id,r.target,r.tag].filter(Boolean).join(" · ")).value=i});
+ show()
+};
+select.onchange=show;
+for(const [id,inc] of [["prev",-1],["next",1]])q(id).onclick=()=>{if(select.length)select.selectedIndex=(select.selectedIndex+inc+select.length)%select.length;show()};
+q("filter").onchange()
+</script></html>

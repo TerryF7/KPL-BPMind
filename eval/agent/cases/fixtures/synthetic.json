@@ -1,0 +1,16 @@
+{
+  "pool": [
+    {"id":"101", "name":"合成甲", "roles":["辅助"], "lanes":["游走"]},
+    {"id":"102", "name":"合成乙", "roles":["辅助"], "lanes":["中路"]},
+    {"id":"103", "name":"合成丙", "roles":["辅助"], "lanes":[]},
+    {"id":"104", "name":"合成丁", "roles":["坦克"], "lanes":["打野","游走"]}
+  ],
+  "conversation": [
+    {"question":"本手有哪些游走可禁？", "lane":"游走"},
+    {"question":"本手能禁哪些中路？", "lane":"中路"},
+    {"question":"双方分路", "local":true, "contains":["蓝方尚未选人", "红方尚未选人"]},
+    {"question":"本手哪些打野可禁？", "lane":"打野"},
+    {"question":"本手能禁哪些发育路英雄？", "lane":"发育路"},
+    {"question":"已经确认上一手了，本手可禁哪些游走？", "lane":"游走", "afterBan":true}
+  ]
+}
