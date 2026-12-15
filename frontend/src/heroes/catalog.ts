@@ -5,7 +5,10 @@ export type Hero = {
   avatar: string;
   title?: string;
   pinyin?: string;
-  lanes?: string[];
+  lanes?: string[]; // 载入后仅包含比赛分路，按出场次数降序。
+  catalogLanes?: string[];
+  laneSource?: "manual";
+  match?: { name: string; games: number; counts: Record<string, number> };
   releasedOn?: string;
   detailUrl?: string;
   scopeNote?: string;
@@ -19,6 +22,7 @@ export type Catalog = {
   season?: string;
   gameVersion?: string;
   heroes: Hero[];
+  laneEvent?: string;
 };
 
 const localPortraits = "/hero-data/avatars/";
@@ -31,13 +35,44 @@ function isHero(value: unknown): value is Hero {
     && typeof h.name === "string" && h.name.trim().length > 0
     && typeof h.avatar === "string" && (h.avatar.startsWith(localPortraits) || h.avatar.startsWith(officialPortraits))
     && Array.isArray(h.roles) && h.roles.every(r => typeof r === "string")
+    && (h.laneSource === undefined || h.laneSource === "manual")
     && (h.lanes === undefined || (Array.isArray(h.lanes) && h.lanes.every(l => typeof l === "string")))
     && [h.title, h.pinyin, h.scopeNote, h.note, h.releasedOn, h.detailUrl].every(v => v === undefined || typeof v === "string");
 }
 
+export const matchPositions = ["对抗路", "打野", "中路", "发育路", "游走"];
+type MatchLanes = { name: string; games: number; counts: Record<string, Record<string, number>> };
+
+// 原始 catalog.json 的 lanes 仅用于图鉴展示，不能直接给筛选器或助手使用。
+export function withMatchLanes(catalog: Catalog, sample?: MatchLanes): Catalog {
+  return {
+    ...catalog, laneEvent: sample?.name,
+    heroes: catalog.heroes.map(hero => {
+      const counts = sample?.counts[hero.id] ?? {};
+      const lanes = matchPositions.filter(l => counts[l]).sort((a, b) => counts[b] - counts[a]);
+      return { ...hero, catalogLanes: hero.lanes ?? [], lanes,
+        match: sample && { name: sample.name, games: sample.games, counts } };
+    }),
+  };
+}
+
+async function fetchMatchLanes(base: string, signal: AbortSignal): Promise<MatchLanes | undefined> {
+  const response = await fetch(`${base}analytics-data/lanes.json`, { signal, cache: "no-cache" });
+  if (!response.ok) return;
+  const data: MatchLanes = await response.json();
+  if (!data || typeof data.name !== "string" || !data.name.trim() || !Number.isSafeInteger(data.games)
+      || data.games <= 0 || !data.counts || !Object.entries(data.counts).every(([id, row]) =>
+        /^\d+$/.test(id) && row && Object.entries(row).every(([lane, n]) =>
+          matchPositions.includes(lane) && Number.isSafeInteger(n) && n > 0 && n <= data.games))) return;
+  return data;
+}
+
 export async function fetchCatalog(signal: AbortSignal): Promise<Catalog> {
   const base = import.meta.env.BASE_URL;
-  const response = await fetch(`${base}hero-data/catalog.json`, { signal, cache: "no-cache" });
+  const [response, sample] = await Promise.all([
+    fetch(`${base}hero-data/catalog.json`, { signal, cache: "no-cache" }),
+    fetchMatchLanes(base, signal).catch(() => undefined),
+  ]);
   if (!response.ok) throw new Error("英雄资料暂不可用。");
   const catalog: Catalog = await response.json();
   if (!catalog || !Array.isArray(catalog.heroes) || !catalog.heroes.length
@@ -46,12 +81,12 @@ export async function fetchCatalog(signal: AbortSignal): Promise<Catalog> {
     || !Number.isFinite(Date.parse(catalog.fetchedAt))
     || (catalog.sourceUpdatedAt && !Number.isFinite(Date.parse(catalog.sourceUpdatedAt)))
     || [catalog.season, catalog.gameVersion].some(v => v !== undefined && typeof v !== "string")) throw new Error("英雄资料格式有误。");
-  return {
+  return withMatchLanes({
     ...catalog,
     heroes: catalog.heroes.map(hero => hero.avatar.startsWith(localPortraits)
       ? { ...hero, avatar: `${base}${hero.avatar.slice(1)}` }
       : hero),
-  };
+  }, sample);
 }
 
 export function officialHeroSource(hero: Hero): string | undefined {

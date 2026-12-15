@@ -38,7 +38,7 @@ function tournamentData(): Plugin {
     name: "kpl-tournament-data",
     configureServer(server) {
       server.middlewares.use(server.config.base + "analytics-data", (req, res) => {
-        const key = /^\/(index|[0-9]{1,12})\.json$/.exec(req.url ?? "")?.[1];
+        const key = /^\/(index|lanes|[0-9]{1,12})\.json$/.exec(req.url ?? "")?.[1];
         if (!key || req.method !== "GET") {
           res.writeHead(404).end();
           return;

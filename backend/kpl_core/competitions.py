@@ -1,5 +1,7 @@
 """KPL-Dataset v0.3.0 的赛事适用范围。比赛服补丁未知，不按年份推断赛制。"""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Literal
 

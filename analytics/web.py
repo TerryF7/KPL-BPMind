@@ -6,6 +6,8 @@ import sqlite3
 import subprocess
 import sys
 from contextlib import closing
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -16,6 +18,8 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "backend"))
 
 from kpl_core.dataset import SHA256, VERSION, connect
+
+from kpl_core.lanes import current_lanes
 
 from .catalog import REPORTS, source_row
 
@@ -116,6 +120,8 @@ def check_source(db):
 
 
 def read(key, path=None):
+    if key == "lanes":
+        return current_lanes(datetime.now(ZoneInfo("Asia/Shanghai")).date())
     with closing(connect(path if path is not None else web_snapshot())) as db:
         check_source(db)
         if key not in ("index", "all"):
@@ -125,7 +131,7 @@ def read(key, path=None):
             events = event_index(db, release)
         if key == "index":
             return events
-        return {"index": events, **{e["league"]: detail(db, e["league"]) for e in events}}
+        return {"index": events, "lanes": read("lanes"), **{e["league"]: detail(db, e["league"]) for e in events}}
 
 
 if __name__ == "__main__":

@@ -38,6 +38,13 @@ assert(events.length && new Set(events.map(e => e.league)).size === events.lengt
 assert.deepEqual(new Set(events.map(e => e.league)), new Set(leagues.map(l => l.id)),
   "Tournament analytics must cover every league in team history");
 required.add("analytics-data/index.json");
+required.add("analytics-data/lanes.json");
+const lanes = JSON.parse(read("analytics-data/lanes.json"));
+const tournament = events.find(e => e.league === lanes.league);
+assert(tournament && lanes.games > 0 && lanes.games <= tournament.regular, "Invalid lane sample");
+for (const lane of ["对抗路", "打野", "中路", "发育路", "游走"]) {
+  assert.equal(Object.values(lanes.counts).reduce((sum, counts) => sum + (counts[lane] ?? 0), 0), lanes.games * 2);
+}
 for (const event of events) {
   assert(/^\d+$/.test(event.league) && event.regular + event.blind === event.games &&
     event.blue >= 0 && event.blue <= event.games, "Invalid event: " + event.league);

@@ -1,7 +1,7 @@
 import { useContext, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { SimulationTeams } from "../teams/TeamPicker";
 import { ArrowRight, BookOpen, CalendarDays, Grid2X2, RotateCcw, Route, Search, Shapes, Undo2, X } from "lucide-react";
-import { snapshotDate, type Hero } from "./catalog";
+import { matchPositions, snapshotDate, type Hero } from "./catalog";
 import { HeroDialog } from "./HeroDialog";
 import type { DraftTurn } from "../draft/turn";
 import { byBPRate, filterPool, orderPool, poolEntries, searchTarget, type IndexedCatalog, type Pin, type PoolPins } from "./heroPoolModel";
@@ -32,7 +32,6 @@ type DraftControls = {
 };
 
 const roles = ["坦克", "战士", "刺客", "法师", "射手", "辅助"];
-const lanes = ["对抗路", "打野", "中路", "发育路", "游走"];
 const noPins: ReadonlyMap<string, Pin> = new Map();
 
 export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: DraftControls }) {
@@ -178,11 +177,12 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
         {compact && reset}
       </div>
       <div className="pool-filter-field">
-        <select className="branded-select pool-filter" aria-label="分路筛选" value={lane}
+        <select className="branded-select pool-filter" aria-label="比赛分路筛选" value={lane}
+          disabled={!catalog.laneEvent} title={catalog.laneEvent || "比赛分路数据暂不可用"}
           data-filtered={lane !== "" || undefined}
           onChange={event => { setLane(event.target.value); showResults(); }}>
-          <option value="">全部分路</option>
-          {lanes.map(name => <option key={name} value={name}>{name}</option>)}
+          <option value="">{catalog.laneEvent ? "比赛分路" : "暂无分路"}</option>
+          {matchPositions.map(name => <option key={name} value={name}>{name}</option>)}
         </select>
         <Route size={15} aria-hidden="true"/>
       </div>
@@ -203,6 +203,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
       {!compact && reset}
       {compact && pageActions}
     </div>
+    {lane && <div className="pool-sort-note" role="status">{catalog.laneEvent} · 普通局有过{lane}记录的英雄</div>}
     {byRate && <div className="pool-sort-note" role="status">
       {events.failed || report.failed ? <>赛事数据加载失败，暂用默认排序。
         <button type="button" className="text-button" onClick={events.failed ? events.retry : report.retry}>重试</button></>
@@ -225,7 +226,8 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
       {match && <div className="match-info">
         <div>
           <h3><HeroName name={match.hero.name}/>{match.hero.title && <span className="match-title">{match.hero.title}</span>}</h3>
-          <p>{[match.hero.roles.join(" / "), match.hero.lanes?.join(" / ")].filter(Boolean).join(" · ") || "官网未列明职业与分路"}</p>
+          <p>{[match.hero.roles.join(" / "), match.hero.lanes?.join(" / ") ||
+            (match.hero.match ? "本届暂无出场记录" : "比赛数据暂不可用")].filter(Boolean).join(" · ")}</p>
           {match.reason && <p className="match-restriction">{match.usage?.detail ?? match.reason}</p>}
         </div>
         <button type="button" className="quiet" aria-haspopup="dialog" aria-label={`查看${match.hero.name}资料`}
