@@ -1,0 +1,105 @@
+# KPL-BPMind · BP Agent 与算法架构
+
+## 技术框架总览
+
+```mermaid
+flowchart TB
+    state["已确认的普通局局面"] --> chat["BP 咨询 · LangChain / LangGraph"]
+    state --> rank["本手推荐 · 结构化输出"]
+    state --> win["胜率预测 · 统计模型"]
+    hist[("历史赛事 · SQLite")] -->|按决策时间截断| ref["参考比赛"]
+    ref --> rank
+    ref --> win
+    hist -->|复盘查询| chat
+    hist -->|按时间窗回放| evals["离线评估"]
+```
+
+[规则引擎](../frontend/src/draft/series.ts)决定哪些英雄可选。[Agent](../backend/bpmind/agent/__init__.py)处理问答，[自动分析](../backend/bpmind/services/analysis.py)独立于聊天记录。
+
+## BP Agent 架构
+
+```mermaid
+flowchart TB
+    chat["咨询入口"] -->|分路核对| local["枚举可行分路"]
+    chat -->|自由问答| policy["TurnPolicy · 限定工具与数据范围"]
+    policy -->|无工具| direct["模型直答"]
+    policy -->|开放工具| graphRun["LangGraph"]
+    graphRun <-->|最多一次查询| tools["候选、分路、BP 关系或赛事统计"]
+    graphRun --> check["校验响应与引用"]
+    direct --> check
+    check --> reply["ChatAnswer"]
+    local --> reply
+```
+
+[路由](../backend/bpmind/services/routing.py)将整届复盘与本手建议分开。混合提问时，本手请求不接收复盘结果，也不开放工具。
+
+### 一次候选查询如何得到证据
+
+```mermaid
+flowchart LR
+    pool["合法池"] --> tool["按分路过滤"]
+    tool --> model["模型引用候选"]
+    model --> verify["核对调用编号与英雄 ID"]
+    verify --> result["从工具结果生成名单"]
+```
+
+[候选工具](../backend/bpmind/tools/legal_heroes.py) · [调用约束](../backend/bpmind/agent/middleware.py) · [引用校验](../backend/bpmind/agent/graph.py)
+
+## 本手推荐
+
+```mermaid
+flowchart TB
+    context["已确认禁选与合法池"] --> gaps["可行分路与空位"]
+    ref["决策日前最近一届适用赛事"] --> relations["搭配与应对频率"]
+    ref -.->|可选实验| choice["职业偏好 · Choice"]
+    context --> prompt["模型快照"]
+    gaps --> prompt
+    relations --> prompt
+    choice -.-> prompt
+    prompt --> rank["模型排序与理由"]
+    rank --> check["校验数量、唯一性与合法性"]
+```
+
+[近期关系](../backend/bpmind/history/relations.py)只参考决策日前 60 天内已完赛的系列赛。[职业偏好模型](../analytics/models/choice.py)按轮次可选机会、分路和双方英雄共现估计选择倾向。[偏好分数](../backend/bpmind/tools/preference.py)只补充推荐依据，不缩小合法池。
+
+## 胜率预测
+
+```mermaid
+flowchart TB
+    history["阵营、战队与历史赛果"] --> bt["时间衰减 Bradley–Terry"]
+    bt --> pre["校准赛前概率"]
+    draft["已确认禁选与跨局消耗"] -->|未锁阵| policy["历史策略模拟后续禁选"]
+    draft -->|已锁阵| features["长期英雄表现与近期 BP 热度"]
+    policy -->|每条完整轨迹| features
+    pre --> score["赛前对数胜算 + 阵容增量"]
+    features --> score
+    score -->|转为概率后取期望| win["蓝方胜率"]
+```
+
+[战队实力](../analytics/models/strength.py)提供赛前基准，[阵容模型](../analytics/models/draft_signal.py)估计英雄信息的增量。[后续模拟](../analytics/models/rollout.py)按[历史策略](../analytics/models/policy.py)补全阵容，末手精确枚举。[校准模型](../analytics/models/calibration.py)使用开发期的时间外预测拟合权重。
+
+## 离线评估框架
+
+### 历史赛事数据流转
+
+```mermaid
+flowchart TB
+    db[("历史普通局")] --> split["按完整系列赛划分时间窗"]
+    split --> ref["冻结参考比赛与基线"]
+    split --> target["目标局按任务隐藏待预测信息"]
+    ref --> predict["仅用当时可见信息预测"]
+    target --> predict
+    predict --> compare["对照真实选择或赛果"]
+    compare --> interval["按系列赛配对重抽，估计 95% 区间"]
+```
+
+[2026 年 KPL 年度总决赛](../backend/kpl_core/competitions.py)为正式留出赛事。推荐短窗覆盖 8 场 35 局，胜率主检验按周滚动，覆盖 36 场 169 局。两组样本有重叠。
+
+| 评估对象 | 对照与指标 |
+| --- | --- |
+| 推荐可执行性 | 用合成局面检查分路补齐、双选衔接和换位响应，与规则基线比较。 |
+| 历史选择一致性 | 依次加入近期关系、职业偏好，比较真实末选的 Hit@3。 |
+| 胜率预测 | 同局比较近 21 天 Bradley–Terry 基线、校准赛前与锁阵预测，报告 Log Loss、Brier 和分箱校准误差。 |
+| 逐轮模拟 | 自然策略与候选分支共用随机数。前半样本选择候选，后半样本估计模型内胜率差。 |
+
+[胜率回测](../analytics/models/README.md#预测边界)假定双方首发已知。赛前与锁阵模型均未通过全部验收条件。Hit@3 只衡量历史一致性，模拟胜率差不能证明换选收益。

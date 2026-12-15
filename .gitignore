@@ -11,7 +11,8 @@ Thumbs.db
 AGENTS.md
 CLAUDE.md
 DESIGN.md
-docs/
+**/docs/*
+!/docs/architecture.md
 research/
 /eval/
 
