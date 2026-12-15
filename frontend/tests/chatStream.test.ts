@@ -55,6 +55,19 @@ test("split UTF-8 frames expose only progress labels and verified mixed answers"
   assert.throws(() => readAssistantReply({ ...answer, analyticsEvidence: { ...analyticsEvidence, facts: [null] } }, context));
 });
 
+test("round advice distinguishes a local check from a completed model recommendation", async () => {
+  const events = receive();
+  const partial = { ...trace, status: "partial", route: "direct", steps: [
+    { ...step, step: "answer", kind: "answer", status: "partial", reason: "output_limit" },
+    { ...step, step: "local_check" },
+  ] };
+  await streamReply(stream({ ...terminal, trace: partial }), signal, events);
+  const [view] = events.traces;
+  assert.equal(view.status, "部分完成");
+  assert.equal(view.steps[0].reason, "模型达到输出上限");
+  assert.equal(view.steps[1].step, "分路核对");
+});
+
 test("failed, incomplete and mismatched traces never emit answers", async () => {
   const events = receive();
   await assert.rejects(streamReply(stream(progress), signal, events), /提前结束/);

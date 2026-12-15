@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from ..draft.lanes import lane_gaps
+from ..draft.lanes import double_pick, lane_gaps
 from ..schemas import Context, FinishedPosition
 from ..services.routing import TurnPolicy
 from ..tools.bp_relations import current_relations
@@ -61,7 +61,6 @@ CHAT_GUIDANCE = (
     "由模拟器的规则引擎提供。旧对话仅用于理解追问，本手以当前 JSON 为准，禁选由用户确认。\n"
     f"{DRAFT_GUIDANCE}\n"
     "问战术或推荐时直接给结论和依据，缺少资料时说明限制。禁止编造胜率、选手偏好和版本数值。"
-    "问这一轮的 BP 推荐时，先给本手首选及理由，再按当前阶段说明备选和对手可能的应对。"
     "后续手次只给条件方案，等对方实际操作后再核对合法池。"
     "仅查询本手某一分路或全部合法名单时调用 list_legal_heroes。lanes 为空表示样本中没有分路记录。"
     "未开放查询工具时如实说明，不能假装已经查询。不要为本手建议查历史分路。"
@@ -86,6 +85,20 @@ LANE_REPLY = (
     "rows 为空时说明该范围无匹配记录，不能断言英雄从未走过该路。"
     "工具返回 error 时只说明数据暂不可用。"
 )
+
+
+def round_instructions(position: Context) -> str:
+    side = "蓝方" if position.side == "blue" else "红方"
+    if position.kind == "ban":
+        action = "只推荐禁用一名英雄，说明要限制的对方选择"
+    elif double_pick(position):
+        action = "只推荐一组能同时选用的两名不同英雄，说明分路安排，元流之子不同形态不能同选"
+    else:
+        action = "只推荐选用一名英雄，说明分路安排"
+    return (
+        f"本次为{side}第 {position.turn} 手。{action}。只从 legalHeroes 中选择，若不足则说明限制。"
+        "首句给出英雄名和简短理由，次句只提示一项应对风险。不要展开后续手次或罗列名单，全文不超过 100 字。"
+    )
 
 
 def chat_instructions(policy: TurnPolicy, *, has_evidence: bool) -> str:

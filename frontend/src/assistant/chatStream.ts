@@ -27,6 +27,7 @@ const steps = new Map(Object.entries({
 }));
 const reasons = new Map(Object.entries({
   invalid_answer: "回答或引用未通过校验", budget: "已达预算", invalid_call: "工具请求未通过校验",
+  output_limit: "模型达到输出上限", incomplete_reply: "模型未完成回答", empty_reply: "模型未返回正文",
   missing: "证据不完整", missing_data: "缺少数据", tool_error: "工具执行失败",
   model_error: "模型未正常返回", lookup: "数据无法匹配", scope: "超出查询范围", deadline: "已达时限",
   storage: "查询数据失败", timeout: "请求超时", entity: "需补充查询对象", unavailable: "暂无数据",

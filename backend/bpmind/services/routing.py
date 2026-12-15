@@ -9,6 +9,11 @@ from ..schemas import Context, Lane, ReviewScope
 CandidatePolicy = Literal["required", "auto", "none"]
 
 
+def round_advice(question: str) -> bool:
+    """只识别独立的快捷问题，保留用户追加的战术条件和追问。"""
+    return bool(re.fullmatch(r"(?:这(?:一)?|本)轮的?BP推荐[。?？]?", re.sub(r"\s+", "", question), re.I))
+
+
 @dataclass(frozen=True)
 class TurnPolicy:
     candidates: CandidatePolicy

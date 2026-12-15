@@ -259,6 +259,48 @@ def test_unrequested_tool_call_is_rejected_before_execution(client, question, mo
     assert not captured[0].get("tools")
 
 
+@pytest.mark.parametrize(("turn", "instruction"), [
+    (1, "禁用一名"), (5, "选用一名"), (6, "同时选用的两名"), (7, "选用一名"), (8, "同时选用的两名"),
+])
+def test_round_advice_uses_current_window_not_previous_lane_list(client, question, monkeypatch, turn, instruction):
+    from kpl_core.rules import TURNS
+
+    ctx = question["context"]
+    ctx["legalHeroes"].append(dict(id="102", name="合成中单", roles=[], lanes=["中路"]))
+    camp, kind = TURNS[turn - 1]
+    ctx.update(turn=turn, side="blue" if camp == 1 else "red", team="A" if camp == 1 else "B", kind=kind,
+               phase="第一轮禁用" if kind == "ban" else "第一轮选择",
+               history=[dict(side="blue" if c == 1 else "red", kind=k, heroId=str(i), hero=f"已操作{i}")
+                        for i, (c, k) in enumerate(TURNS[:turn-1], 1)])
+    question["messages"] = [
+        {"role": "user", "content": "我偏好保护。本手有哪些游走？"},
+        {"role": "assistant", "content": "旧的游走名单"},
+        {"role": "user", "content": "这一轮的 BP 推荐"},
+    ]
+    captured = sdk_scenario(monkeypatch, lambda *_: [assistant_message("合成建议")])
+    result = client.post("/api/ai/chat", json=question)
+    assert result.json() == {"reply": "合成建议"}
+    body, = captured
+    assert not body.get("tools") and body["max_output_tokens"] == 2000
+    instructions, snapshot, message = body["input"]
+    assert instruction in instructions["content"] and "当前用户明确偏好：保护" in instructions["content"]
+    assert json.loads(snapshot["content"])["legalHeroes"] == ctx["legalHeroes"]
+    assert message["content"] == "这一轮的 BP 推荐"
+
+
+def test_edited_round_advice_preserves_followup(client, question, monkeypatch):
+    question["messages"] += [
+        {"role": "assistant", "content": "上次建议"},
+        {"role": "user", "content": "这一轮的 BP 推荐，请解释刚才的选择。"},
+    ]
+    captured = sdk_scenario(monkeypatch, lambda *_: [assistant_message("   ")])
+    result = client.post("/api/ai/chat", json=question)
+    assert result.status_code == 502
+    body, = captured
+    assert body["max_output_tokens"] == 1000
+    assert_conversation(body, question)
+
+
 def test_open_question_can_use_the_confirmed_pool(client, question, monkeypatch):
     question["messages"][0]["content"] = "如果优先看游走呢？"
 

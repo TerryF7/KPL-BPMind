@@ -148,6 +148,57 @@ def test_invalid_citation_has_no_partial_answer(client, monkeypatch):
     assert len(clients) == 1 and clients[0].is_closed
 
 
+@pytest.mark.parametrize(("status", "detail", "expected"), [
+    ("incomplete", "max_output_tokens", "output_limit"),
+    ("incomplete", None, "incomplete_reply"),
+    ("completed", "blank", "empty_reply"),
+    ("incomplete", "content_filter", None),
+    ("completed", "refusal", None),
+    ("incomplete", "tool", None),
+])
+def test_round_advice_fallback_discards_drafts_and_never_retries(client, monkeypatch, status, detail, expected):
+    from kpl_core.rules import TURNS
+
+    data = payload("这一轮的 BP 推荐")
+    data["context"].update(
+        turn=6, side="red", team="B", kind="pick", phase="第一轮选择",
+        history=[dict(side="blue" if c == 1 else "red", kind=k, heroId=str(i), hero=f"已操作{i}")
+                 for i, (c, k) in enumerate(TURNS[:5], 1)],
+        legalHeroes=[dict(id="101", name="合成甲", roles=[], lanes=["中路"]),
+                     dict(id="102", name="合成乙", roles=[], lanes=["打野"])],
+    )
+    calls = []
+
+    def endpoint(request):
+        body = json.loads(request.content)
+        calls.append(body)
+        block = {"type": "output_text", "text": " " if detail == "blank" else "private-draft", "annotations": []}
+        if detail == "refusal":
+            block = {"type": "refusal", "refusal": "private-refusal"}
+        output = [{"id": "msg_1", "type": "message", "role": "assistant", "status": status, "content": [block]}]
+        if detail == "tool":
+            output.append({"type": "function_call", "id": "fc_1", "name": "list_legal_heroes",
+                           "arguments": "{}", "call_id": "private-call"})
+        return httpx.Response(200, json={
+            "id": "resp_1", "object": "response", "created_at": 0, "status": status, "model": body["model"],
+            "output": output, "incomplete_details": {"reason": detail} if status == "incomplete" and detail else None,
+        })
+
+    provider(monkeypatch, endpoint)
+    response = client.post(PATH, headers=ACCEPT, json=data)
+    assert len(calls) == 1 and "private-" not in response.text
+    last = verified(list(map(json.loads, response.iter_lines())), "answer" if expected else "error")
+    if not expected:
+        assert "answer" not in last and last["trace"]["status"] in {"blocked", "failed"}
+        return
+    trace = last["trace"]
+    assert trace["status"] == "partial" and trace["budget"]["requests"] == 2
+    assert [s["reason"] for s in trace["steps"] if s["reason"]] == [expected]
+    assert any(s["step"] == "local_check" and s["status"] == "ok" for s in trace["steps"])
+    reply = last["answer"]["reply"]
+    assert "本轮推荐未完成" in reply and "合成甲（中路） + 合成乙（打野）" in reply
+
+
 def test_concurrent_streams_with_same_call_id(monkeypatch):
     async def run():
         barrier = asyncio.Barrier(2)

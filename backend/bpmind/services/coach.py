@@ -14,7 +14,7 @@ from ..schemas import Action, BPReference, ChatAnswer, ChatRequest, Context, Her
 from . import telemetry
 from .conversation import bounded_request
 from .planning import execute, plan_tasks
-from .routing import draft_question, local_query, plan_turn
+from .routing import draft_question, local_query, plan_turn, round_advice
 
 # 保留原有局面和模型连接导出，兼容已有脚本。
 __all__ = [
@@ -71,7 +71,9 @@ async def answer(request: ChatRequest, connection: ModelConnection, *, draft_onl
     from ..agent import run_bp_agent
 
     try:
-        async with model_session(connection, max_tokens=1000) as model:
+        # 本轮推荐的推理和可见正文共享输出额度，仍只发一次请求。
+        limit = 2000 if not draft_only and round_advice(request.messages[-1].content) else 1000
+        async with model_session(connection, max_tokens=limit) as model:
             return await run_bp_agent(request, model, draft_only=draft_only)
     except APITimeoutError as error:
         raise CoachError(504, "模型回复超时，请稍后重试。") from error

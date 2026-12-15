@@ -12,6 +12,26 @@ if TYPE_CHECKING:
     from .bindings import BPTurn
 
 
+def missing_advice(message: BaseMessage) -> str | None:
+    """只允许空正文或输出截断转入本地核对，拒答、过滤和错误工具调用仍拒绝。"""
+    if not isinstance(message, AIMessage) or message.tool_calls or message.invalid_tool_calls:
+        return None
+    meta = message.response_metadata
+    if meta.get("normalized_finish_reason") == "refusal" or any(
+        isinstance(block, dict) and block.get("type") == "refusal" for block in message.content
+    ):
+        return None
+    if meta.get("status") == "completed" and not message.text.strip():
+        return "empty_reply"
+    if meta.get("status") == "incomplete":
+        reason = (meta.get("incomplete_details") or {}).get("reason")
+        if reason == "max_output_tokens":
+            return "output_limit"
+        if reason is None:
+            return "incomplete_reply"
+    return None
+
+
 def validate_response(message: BaseMessage, turn: BPTurn | None = None, *, follow_up: bool = False) -> AIMessage:
     """未提供工具上下文时，只接受直接回答。"""
     if (not isinstance(message, AIMessage) or message.response_metadata.get("status") != "completed"
