@@ -58,9 +58,19 @@ def build_snapshot():
     return path
 
 
-def web_snapshot():
+def web_snapshot(*, in_process=False):
+    """网页和问答共用同一份快照。仅缺失时加跨进程锁，进程退出自动释放。"""
     path = snapshot_path()
-    if not path.is_file():
+    if path.is_file():
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # 锁与只读发布库、快照分离。等待方拿到锁后复查原子发布的结果。
+    with closing(sqlite3.connect(path.parent / ".build.lock", timeout=40)) as lock:
+        lock.execute("BEGIN IMMEDIATE")
+        if path.is_file():
+            return path
+        if in_process:
+            return build_snapshot()
         subprocess.run(
             ["uv", "run", "--locked", "--group", "analytics", "python", "-m", "analytics.web", "build"],
             cwd=ROOT, stdout=sys.stderr, check=True,

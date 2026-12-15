@@ -74,6 +74,25 @@ def verified(frames, kind="answer"):
     return last
 
 
+@pytest.mark.parametrize("question", ["这轮bp推荐", "这轮 BP 推荐？", "这一轮的 BP 推荐", "本轮推荐"])
+def test_first_ban_round_advice_without_cached_analysis(client, monkeypatch, question):
+    # 模拟器暂选不写入 history。即使没有可复用的推荐，也应在本地计算本轮禁用。
+    sample = dict(league="2026", name="合成全年赛事", games=8, counts={"101": {"游走": 8}})
+    monkeypatch.setattr("bpmind.history.lanes.current_lanes", lambda _: sample)
+    monkeypatch.setattr("bpmind.draft.decision.preference", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("bpmind.draft.decision.season", lambda _: None)
+    data = payload(question)
+    data["context"].update(bestOf=5, bpReference={"decisionDate": "2026-12-15"})
+    response = client.post(PATH, headers=ACCEPT | LOCAL, json=data)
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    final = verified(list(map(json.loads, response.iter_lines())))
+    assert final["answer"]["reply"].startswith("禁用 合成英雄101（游走）")
+    trace = final["trace"]
+    assert trace["route"] == "local" and trace["status"] == "ok"
+    assert trace["budget"]["requests"] == telemetry.LIMITS["requests"]
+    assert not any(step["kind"] == "model" for step in trace["steps"])
+
+
 def test_local_stream_matches_json(client):
     data = payload("双方分路")
     plain = client.post(PATH, headers=LOCAL, json=data)

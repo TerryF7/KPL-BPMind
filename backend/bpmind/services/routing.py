@@ -40,6 +40,7 @@ class TurnPolicy:
     relative: Literal["previous", "latest"] | None = None
     anchor: str | None = None
     repeat: ReviewScope | None = None
+    report_draws: Literal[0, 500] | None = None
 
     @property
     def required(self):
@@ -100,6 +101,21 @@ _REVIEW = re.compile(r"赛事分析|最近一届|最新一届|复盘|战绩|参�
 _CURRENT = re.compile(r"本手|这手|当前|这轮|现在|本局|推荐|建议|我[方们]?(?:拿|选|禁)")
 _PREVIOUS = re.compile(r"(?:上|前)一?届")
 _LATEST = re.compile(r"最新|最近一届")
+_INTERVAL = re.compile(r"重抽|重采样|自助法|bootstrap|分位数?|稳定性|稳健性|不确定性|稳不稳|稳定吗|"
+                       r"(?<!时间)(?<!日期)区间", re.I)
+_DETAILED = re.compile(r"条件选择|条件频率|选择倾向|选取倾向|赛段|季后赛|常规赛|淘汰赛|小组赛|分阶段|各阶段|"
+                       r"校正|调整后|对手强度|BT(?:值|分|实力|评分)?|对数胜算|有机会时选用|"
+                       r"轮次|第[一二三四五六七八九十\d]+轮|怎么应对|常拿|"
+                       r"(?:选|拿|锁|亮出|一抢)[^，,。；?？]{1,16}(?:后|时)", re.I)
+
+
+def report_draws(question: str) -> Literal[0, 500] | None:
+    """只有用户请求稳定性或区间时才触发重抽，模型不能指定计算预算。"""
+    text = re.sub(r"\s", "", question)
+    skip = re.search(r"(?:不要|不需要|无需|不用|跳过)(?:计算|做)?(?:重抽|重采样|区间|置信区间)", text)
+    if _INTERVAL.search(text) and not skip:
+        return 500
+    return 0 if _DETAILED.search(text) else None
 
 
 def draft_question(question: str) -> str | None:
@@ -149,15 +165,22 @@ def plan_turn(position: Context, question: str, previous: ReviewScope | None = N
     compact = re.sub(r"\s", "", question)
     event = _EVENT.search(compact)
     relative = "previous" if _PREVIOUS.search(compact) else "latest" if _LATEST.search(compact) else None
-    follows = previous and (relative or re.search(r"呢|那|再看|同届|这届|他们|他还|她还|换成|还有|其中|这场|刚才", question))
-    lane_only = re.search(r"分路|哪条路|打过什么位置", question) and not _REVIEW.search(question)
+    same_subject = re.fullmatch(r"(?:那|再看|看看|给出|查看)?(?:置信区间|区间|重抽区间|稳定性|校正表现|赛段表现)"
+                                r"(?:呢|如何|怎样)?[?？。]?", compact)
+    follows = previous and (relative or same_subject or re.search(r"呢|那|再看|同届|这届|他们|他还|她还|换成|还有|其中|这场|刚才", question))
+    draws = report_draws(question)
+    detailed = draws is not None and re.search(r"校正|条件选择|赛段|重抽|分位|区间|BT", compact, re.I)
+    lane_only = re.search(r"分路|哪条路|打过什么位置", question) and not _REVIEW.search(question) and draws is None
     if ((not reference or reference.live) and not lane_only
-            and (event or ((_REVIEW.search(question) or follows or relative == "previous")
+            and (event or ((_REVIEW.search(question) or follows or relative == "previous" or detailed)
                            and not _CURRENT.search(question) and not tactical_advice(question))
                  or re.search(r"复盘|赛事分析|历史战绩|最近一届|最新一届", question))):
         anchor = previous.leagueId if follows else None
+        if draws is None and re.search(r"分路|哪条路|打过什么位置", question):
+            draws = 0
         return TurnPolicy("none", (), "analytics", review_league(question, anchor), relative,
-                          anchor if relative == "previous" else None, previous if _only_period(question) else None)
+                          anchor if relative == "previous" else None, previous if same_subject or _only_period(question) else None,
+                          draws)
     if reference and re.search(r"搭档|搭配|配合|组合|联动|克制|反制|针对|应对|保护|拆解|双选|同队|关系|反选|拆阵", question):
         return TurnPolicy(candidates, lanes, "relations")
     # 受限回放不能经由全库分路工具读取参考范围外的信息。

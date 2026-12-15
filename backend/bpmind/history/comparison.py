@@ -90,7 +90,19 @@ def _aggregate(db, report, snapshot, events, team, player):
     return Pool(snapshot, events, person["team"], person["name"], person["player"], person["regular"], heroes)
 
 
+def prepare_comparison(league):
+    """首次准备可能超过单步的读库时限。先核对两届数据，已有网页快照时直接走正常查询。"""
+    from analytics import web
+
+    if not web.snapshot_path().is_file():
+        _lookup(league)
+
+
 def player_pool(league, team, player):
+    return _lookup(league, team, player)
+
+
+def _lookup(league, team=None, player=None):
     with _open() as release:
         current = _event(release, league)
         editions = [current]
@@ -112,6 +124,8 @@ def player_pool(league, team, player):
                         raise ValueError("复盘库与发布库赛事不一致")
                     if code == current[0]:
                         report = Report(db, row, counts[2], "pool", tables)
+                if player is None:
+                    return
                 return _aggregate(db, report, snapshot, events, team, player)
         except (LookupProblem, TimeoutError):
             raise

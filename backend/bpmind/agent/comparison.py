@@ -13,7 +13,7 @@ from langsmith import tracing_context
 
 from kpl_core.dataset import VERSION
 
-from ..history.comparison import Pool, Rate, player_pool, query_limit, read_rate
+from ..history.comparison import Pool, Rate, player_pool, prepare_comparison, query_limit, read_rate
 from ..history.tournament import LookupProblem
 from ..schemas import AnalyticsEvidence, AnalyticsFact, ChatAnswer, ChatRequest, PlayerReview
 from ..services.telemetry import record
@@ -189,9 +189,10 @@ async def compare_player(request: ChatRequest, *, league: str, team: str | None,
     if any(not s or len(s) > 80 or not s.strip() for s in fields):
         record("comparison", "clarify", kind="plan", reason="entity")
         return ChatAnswer(reply="请提供完整赛事和选手名称，重名时请补充战队。")
-    state = State(league=league.strip(), team=team, player=player.strip(), call_id=uuid4().hex,
-                  deadline=monotonic() + TIMEOUT - 0.1)
     try:
+        await asyncio.to_thread(prepare_comparison, league.strip())
+        state = State(league=league.strip(), team=team, player=player.strip(), call_id=uuid4().hex,
+                      deadline=monotonic() + TIMEOUT - 0.1)
         with tracing_context(enabled=False):
             async with asyncio.timeout(TIMEOUT):
                 result = await _graph().ainvoke(state, config={"recursion_limit": 4})

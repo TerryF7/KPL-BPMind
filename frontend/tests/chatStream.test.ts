@@ -35,6 +35,22 @@ function receive() {
 }
 const signal = new AbortController().signal;
 
+test("first tournament lookup shows initialization progress", async () => {
+  const events = receive();
+  await streamReply(stream({ ...progress, step: "analytics_init", kind: "context" }, terminal), signal, events);
+  assert.deepEqual(events.updates, ["初始化赛事统计数据 · 进行中"]);
+});
+
+test("fitting and resampling preserve the same response stream across keep-alives", async () => {
+  for (const [step, label] of [["report_fit", "生成单届完整统计"], ["report_interval", "按系列赛重抽 500 次"]]) {
+    const events = receive();
+    const start = { ...progress, step, kind: "context" };
+    const body = [start, null, { ...start, status: "ok" }, terminal].map(v => v ? JSON.stringify(v) : "").join("\n");
+    assert.deepEqual(await streamReply(new Response(body), signal, events), answer);
+    assert.deepEqual(events.updates, [label + " · 进行中", label + " · 完成"]);
+  }
+});
+
 test("split UTF-8 frames expose only progress labels and verified mixed answers", async t => {
   t.mock.method(globalThis, "fetch", async (_: string, options: RequestInit) => {
     const headers = new Headers(options.headers);

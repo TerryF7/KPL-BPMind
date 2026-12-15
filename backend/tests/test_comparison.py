@@ -49,6 +49,7 @@ def pool(tmp_path, monkeypatch):
             report = history.Report(db, {"league": "2", "name": "本届"}, 0, "test", set())
             return history._aggregate(db, report, snapshot, events, team, player)
 
+    monkeypatch.setattr(graph, "prepare_comparison", lambda league: None)
     monkeypatch.setattr(graph, "player_pool", load)
     return load("2", "9", "合成选手")
 

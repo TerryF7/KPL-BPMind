@@ -29,7 +29,12 @@ async def chat_frames(payload, connect):
     task = asyncio.create_task(run())
     try:
         while True:
-            item = await queue.get()
+            try:
+                item = await asyncio.wait_for(queue.get(), timeout=15)
+            except TimeoutError:
+                # 长时间本地重抽期间维持连接，不重复发送工具或模型步骤。
+                yield "\n"
+                continue
             yield json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n"
             if item["type"] != "progress":
                 break

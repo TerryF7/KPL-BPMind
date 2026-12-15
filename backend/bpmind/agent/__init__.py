@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from dataclasses import replace
 from time import perf_counter
 
 from langchain_core.language_models import BaseChatModel
@@ -15,7 +16,7 @@ from ..model.prompts import (
 )
 from ..schemas import ChatAnswer, ChatRequest
 from ..services.conversation import preference_note
-from ..services.routing import TurnPolicy, detailed_advice, draft_question, plan_turn, round_advice, tactical_advice
+from ..services.routing import TurnPolicy, detailed_advice, draft_question, plan_turn, report_draws, round_advice, tactical_advice
 from ..services.telemetry import elapsed, model_request, record
 from .replies import missing_advice, text_answer, validate_response
 
@@ -106,6 +107,8 @@ async def run_bp_agent(request: ChatRequest, model: BaseChatModel, *, draft_only
         if previous:
             if len(request.messages) >= 3 and request.messages[-3].role == "user":
                 messages.append(("user", request.messages[-3].content))
+                if policy.repeat and policy.report_draws is None:
+                    policy = replace(policy, report_draws=report_draws(request.messages[-3].content))
             messages.append(("assistant", "上次查询范围 " + previous.model_dump_json(exclude_none=True)))
         messages.append(("user", question))
         review = await run(model, request.context, policy, REVIEW_PROMPT, messages)

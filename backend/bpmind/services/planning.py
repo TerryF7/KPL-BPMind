@@ -13,7 +13,7 @@ from ..history.tournament import LookupProblem, query
 from ..model.connection import CoachError
 from ..schemas import ChatAnswer, ChatRequest, HeroReview, Lane, Message
 from ..tools.legal_heroes import Citation, Lookup, lookup, verified_answer
-from .routing import _EVENT, _PREVIOUS, local_query, plan_turn, review_league
+from .routing import _EVENT, _PREVIOUS, local_query, plan_turn, report_draws, review_league
 from .telemetry import elapsed, record, route
 
 _RATE = re.compile(r"(?:蓝方)?(?:可)?(?:一抢|首抢|首选)(?:率|比例|频率|概率)|可一抢时.*选用")
@@ -123,7 +123,8 @@ def plan_tasks(request: ChatRequest) -> tuple[Task, ...]:
                   and (re.fullmatch(r"(?:那|再看|换成)?(?:上|前)一?届(?:呢)?[?？。]?", text)
                        or re.fullmatch(r"(?:那|换成|改成|不对[，,]?换成)[\w·]{1,18}[?？。]?", text))
                   and not re.search(r"本手|这手|当前|战队|选手|胜率|英雄池|禁用|怎么|如何|哪些|克制|配合|分路|出场", text))
-    if stat and re.search(r"胜率|禁用率|BP率|出场率|选用率", stat, re.I):
+    if (stat or follow) and (report_draws(stat or text) is not None
+                             or (stat and re.search(r"胜率|禁用率|BP率|出场率|选用率", stat, re.I))):
         # 同一英雄的多项指标可由原有一次整届查询共同提供。
         return () if not restricted else (Task("blocked", hint=_LIMITED),)
     if not stat and not follow:

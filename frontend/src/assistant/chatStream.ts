@@ -18,6 +18,8 @@ const routes = new Map(Object.entries({
   local: "本地核对", agent: "工具查询", direct: "直接回答",
 }));
 const steps = new Map(Object.entries({
+  analytics_init: "初始化赛事统计数据",
+  report_fit: "生成单届完整统计", report_interval: "按系列赛重抽 500 次",
   decision: "校验本轮分路与组合", validate: "检查调用权限", citation: "核对引用", statistics: "统计依据", snapshot: "生成局面快照",
   mixed: "汇总多个问题", scope: "确认范围", local_check: "分路核对",
   route: "识别问题", context: "整理局面", model: "请求模型", answer: "核验回答", comparison: "汇总跨届数据",

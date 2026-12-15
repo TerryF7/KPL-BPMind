@@ -1,14 +1,17 @@
-"""整届复盘。只读取已有报告，不启动构建，不供本手推荐调用。"""
+"""整届复盘。按问题复用或生成基础统计和单届报告，不供本手推荐调用。"""
 
 import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime
+from time import perf_counter
 from zoneinfo import ZoneInfo
 
 from kpl_core.dataset import VERSION, connect
 
 from ..schemas import AnalyticsEvidence, AnalyticsFact, EventReview, HeroReview, PairReview, PlayerReview, TeamReview
+from ..services.telemetry import elapsed, record
+from . import reports
 
 
 class LookupProblem(ValueError):
@@ -19,23 +22,28 @@ def _snapshots():
     from analytics import catalog, web
 
     yield from catalog.full_candidates()
-    # web_snapshot() 可能触发整库构建，咨询路径只探测现有文件。
-    yield web.snapshot_path(), "web"
+    path = web.snapshot_path()
+    if not path.is_file():
+        start = perf_counter()
+        record("analytics_init", "running", kind="context")
+        try:
+            # 在查询工作线程内使用后端的分析依赖，不启动额外模型或修改运行环境。
+            path = web.web_snapshot(in_process=True)
+        except (ImportError, OSError, sqlite3.Error, ValueError, RuntimeError, KeyError) as exc:
+            record("analytics_init", "failed", kind="context", ms=elapsed(start), reason="storage")
+            raise LookupProblem("赛事基础统计初始化失败，请检查分析依赖和本地数据后重试。") from exc
+        record("analytics_init", "ok", kind="context", ms=elapsed(start))
+    yield path, "web"
 
 
 def _validate(db, kind):
     from analytics import catalog, web
 
-    required = {"events", "teams", "heroes", "players", "mastery", "allies", "opponents"}
     if kind == "web":
         web.check_source(db)
     else:
         catalog.check_report(db)
-        required.update({"conditions", "turns", "stages", "lanes"})
-    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    if not required <= tables:
-        raise ValueError("赛事分析缺少数据表")
-    return required
+    return reports.check_tables(db, full=kind == "full")
 
 
 def _normalized(text):
@@ -92,10 +100,11 @@ def _event(release, requested, relative=None, anchor=None):
 
 
 class Report:
-    def __init__(self, db, event, blue, call_id, tables):
+    def __init__(self, db, event, blue, call_id, tables, *, draws=None):
         self.db, self.event, self.blue = db, event, blue
         self.league = event["league"]
         self.tables = tables
+        self.draws = draws
         self.result = AnalyticsEvidence(callId=call_id, leagueId=self.league, league=event["name"],
                                         sourceVersion=VERSION, facts=[], notes=["整届复盘，比赛服版本未知。"])
 
@@ -157,6 +166,8 @@ class Report:
             for t in rows:
                 self.rate(f"{t['ban_slots'] + 10} 手制第 {turn} 轮 {t['kind']} 机会",
                           t["chosen"], t["available"])
+        if self.draws is not None:
+            self.fact(name + " 校正关联（对数胜算）", _coefficient(h, "adjusted"))
 
     def relations(self, trigger, candidate, context, turn):
         anchor, name = self.entity("英雄", trigger)
@@ -199,7 +210,7 @@ class Report:
             self.rate(label + " 胜率", row["wins"], row["games"])
             if context == "enemy":
                 self.rate(label + " 后选胜率", row["later_wins"], row["picked_later"])
-            if other and "adjusted" in row:
+            if (other or self.draws is not None) and "adjusted" in row:
                 self.fact(label + " 校正关联（对数胜算）", _coefficient(row, "adjusted"))
         if not pairs:
             self.result.notes.append("无对应交手或搭档记录。")
@@ -246,6 +257,8 @@ class Report:
                 self.rate(label + " 有机会时选用", row["chosen"], row["available"])
         if not rows:
             self.result.notes.append("没有匹配的普通局个人英雄记录。")
+        if self.draws is not None:
+            self.fact(p["player"] + " 相对同队替换选手的校正差异（对数胜算）", _coefficient(p, "relative_to_peers"))
         self.result.notes.append("普通局按分路出场次数最多列十项，履历不能证明个人操作能力。")
 
 
@@ -258,12 +271,25 @@ def _coefficient(row, key):
     return value
 
 
-def query(call_id, league, topic, *, relative=None, anchor=None, **kwargs):
+def query(call_id, league, topic, *, relative=None, anchor=None, draws=None, defer=False, **kwargs):
     try:
         with closing(connect()) as release:
             code, name, counts = _event(release, league, relative, anchor)
+        requested = reports.Request(code, name, *counts[:2], draws or 0)
+        if draws is not None:
+            path = requested.find()
+            if not path:
+                if defer:
+                    raise reports.BuildNeeded(requested)
+                path = requested.prepare()
+            sources = [(path, "full")]
+        elif path := requested.single():
+            # 已有单届报告也能回答普通问题，无需再生成跨届网页快照。
+            sources = [(path, "full")]
+        else:
+            sources = _snapshots()
         last_error = None
-        for path, kind in _snapshots():
+        for path, kind in sources:
             if not path.is_file():
                 continue
             try:
@@ -272,9 +298,14 @@ def query(call_id, league, topic, *, relative=None, anchor=None, **kwargs):
                     rows = db.execute("SELECT * FROM events WHERE league=?", (code,)).fetchall()
                     if len(rows) != 1 or name != rows[0]["name"] or tuple(counts[:2]) != (rows[0]["series"], rows[0]["games"]):
                         raise ValueError("所选赛事报告缺失或场局数不符")
-                    report = Report(db, rows[0], counts[2], call_id, tables)
+                    report = Report(db, rows[0], counts[2], call_id, tables, draws=draws)
                     if kind == "web":
-                        report.result.notes.append("网页精简快照缺少轮次、分路、条件选择、赛段和校正模型，请生成全量报告。")
+                        report.result.notes.append("当前使用精简快照。查询轮次、条件选择、赛段或校正表现时会按届补算。")
+                    if draws:
+                        from analytics import catalog
+                        samples = catalog.check_report(db)["draws"]
+                        report.result.notes.append(f"按系列赛重抽 {samples} 次。5%–95% 分位描述校正系数的波动，"
+                                                   "不适用于原始胜率，也不能推断因果。样本不足时不报告区间。")
                     methods = {"event": report.overview, "hero": report.hero, "relations": report.relations,
                                "team": report.team, "player": report.player}
                     methods[topic](**kwargs)
@@ -288,7 +319,7 @@ def query(call_id, league, topic, *, relative=None, anchor=None, **kwargs):
                 last_error = exc
         if last_error:
             raise LookupProblem("赛事分析来源、版本或场局数不匹配，请重新生成报告。") from last_error
-        raise LookupProblem("缺少赛事分析，请先在本地生成全量报告或网页快照。")
+        raise LookupProblem("缺少可核对的赛事分析，请稍后重试。")
     except LookupProblem:
         raise
     except (ImportError, OSError, sqlite3.Error, KeyError, ValueError, TypeError) as error:

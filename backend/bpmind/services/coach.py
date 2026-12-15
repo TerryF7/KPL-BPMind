@@ -30,8 +30,12 @@ async def consult(request: ChatRequest | LaneCheck, connect: Callable[[], ModelC
     """网页和 CLI 共享路由，只有自由问答才读取连接。"""
     with nullcontext() if telemetry.current() else telemetry.tracing():
         try:
-            async with asyncio.timeout(telemetry.LIMITS["ms"] / 1000):
-                result = await _consult(request, connect)
+            async with asyncio.timeout(telemetry.LIMITS["ms"] / 1000) as deadline:
+                telemetry.current().deadline = deadline
+                try:
+                    result = await _consult(request, connect)
+                finally:
+                    telemetry.current().deadline = None
         except TimeoutError as exc:
             telemetry.record("answer", "timeout", kind="answer", reason="deadline")
             raise CoachError(504, "咨询超时，请缩小查询范围。") from exc

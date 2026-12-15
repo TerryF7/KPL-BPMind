@@ -34,11 +34,14 @@ class Trace:
         self.publish = publish
         self.requests = self.tokens = 0
         self.duration = None
+        self.deadline = None
+        self.report_ms = 0
 
     def export(self):
         used = {"ms": self.duration if self.duration is not None else elapsed(self.start),
                 "requests": self.requests, "steps": len(self.steps), "tokens": self.tokens}
         budget = {k: max(0, v - used[k]) for k, v in LIMITS.items()}
+        budget["ms"] = max(0, LIMITS["ms"] - (used["ms"] - self.report_ms))
         if self.requests > sum(s["kind"] == "model" and s["tokens"] is not None for s in self.steps):
             budget["tokens"] = None
         return {"traceId": self.id, "route": self.route, "ms": used["ms"], "status": self.status,
@@ -74,6 +77,27 @@ def tracing(publish=None):
 
 def current():
     return _current.get()
+
+
+@contextmanager
+def report_wait():
+    """仅暂停本地拟合期间的问答计时，恢复时保留原先剩余时间。"""
+    trace = current()
+    deadline = trace.deadline if trace else None
+    if deadline is None or deadline.expired():
+        yield
+        return
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+    end = deadline.when()
+    deadline.reschedule(None)
+    try:
+        yield
+    finally:
+        duration = loop.time() - start
+        trace.report_ms += round(duration * 1000)
+        if trace.deadline is deadline and not deadline.expired():
+            deadline.reschedule(end + duration)
 
 
 def route(name):

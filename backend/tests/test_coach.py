@@ -809,7 +809,8 @@ def test_previous_edition_reuses_verified_filters_without_copying_output(client,
     sdk_scenario(monkeypatch, respond)
     result = client.post("/api/ai/chat", json=question)
     assert result.json() == {"reply": "合成缺失报告"}
-    assert calls == [("20250002", "hero", {"hero": "525", "turn": 5, "relative": "previous", "anchor": "20250002"})]
+    assert calls == [("20250002", "hero", {"hero": "525", "turn": 5, "relative": "previous", "anchor": "20250002",
+                                         "draws": 0, "defer": True})]
 
 
 def test_replay_discards_previous_event_exchange_and_rejects_invalid_scope(client, question, monkeypatch):
