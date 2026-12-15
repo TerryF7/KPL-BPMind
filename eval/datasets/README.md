@@ -1,6 +1,6 @@
 # 数据划分与审计
 
-[短窗日历](cohorts.py)、[禁选与人员记录](records.py)、[输入审计](audit.py)和[赛事时间窗](windows.py)供各项实验共用。以下时间表仅对应 2026 近邻短窗。
+[短窗日历](cohorts.py)、[禁选与人员记录](records.py)、[输入审计](audit.py)和[赛事时间窗](windows.py)供各项实验共用。赛事模型也可使用整届迁移、同届滚动和[一年历史](../winrate/schedule.py)。以下时间表仅对应 2026 近邻短窗。
 
 ## 选择比赛
 

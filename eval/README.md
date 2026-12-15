@@ -1,6 +1,13 @@
 # KPL 离线评估
 
-从项目根目录运行 `uv run --locked python -m eval --split finals`，在终端查看年度总决赛留出集报告。没有指定答卷时只计算离线对照，模型成绩显示为「—」。
+从项目根目录运行。最常用的两个命令分别用于看年度总决赛的 BP 报告和核对已有胜率批次。
+
+```bash
+uv run --locked python -m eval --split finals
+uv run --locked --group analytics python -m eval.winrate.verify
+```
+
+第一条在终端输出 Markdown。没有指定答卷时只计算离线对照，模型成绩显示为「—」。第二条只读已有结果，首次生成需先按[胜率说明](winrate/README.md)运行。两条命令均不请求模型。
 
 ## 按主题查找实验
 
@@ -10,12 +17,14 @@
 | 阵容能否分路，全局消耗如何影响禁选 | `eval --split finals` | [BP 质量与规则对照](bp/README.md) |
 | 推荐能否补位，是否响应局面变化 | `eval.collect pick --split finals` 预览题量 | [出题、答卷与评分](recommendations/README.md) |
 | 额外的职业偏好信息能否改变推荐 | `eval.recommendations.choice --split finals` | [A/B/C 对照](recommendations/README.md#本手证据-abc-对照) |
+| 英雄、战队和选手信号能否跨赛事复现 | `eval.validation` | [Phase 6 赛事模型基线](validation/README.md) |
+| 赛前和锁阵概率有多准，逐手推荐有多稳定 | `eval.winrate` | [Phase 7–12 模型与回放](winrate/README.md) |
 
-年总短窗包含 8 场 35 局。职业选择的一致性与推荐的可执行性分别评分。
+**先看样本范围。** `eval --split finals` 对应年总短窗 8 场 35 局。胜率主检验在同届按周滚动，年总有 36 场 169 局。不同时间方案会覆盖相同比赛，不能相加。职业选择的一致性、推荐的可执行性和胜负预测分别评分。模拟分差无法证明换英雄带来的真实胜率收益。
 
 ## 结果与复现
 
-- `data/assessment/` 存放本地答卷，历史记录见[历次实验](results.md)。
+- 按[胜率说明](winrate/README.md)生成 v0.3.0 批次的主报告 `report.md` 和补充复核 `checks/report.md`。重算用新输出目录。`data/verification/` 保留原始批次，`data/assessment/` 存放本地答卷，历史记录见[历次实验](results.md)。
 - 数据版本由 `kpl_core.dataset` 锁定。优先使用校验通过的缓存，缺失时可能下载数据集。可用 `KPL_DATASET_PATH` 指向同版本本地 SQLite。
 - 答卷采集默认只预览。只有显式传入 `--live` 并指定批次时才调用模型，可能产生费用。详见[采集说明](recommendations/README.md)。
 - [共享工具](shared/)处理文件和按系列赛重抽。原有短窗报告和赛事模型沿用各自的抽样方法和种子。测试按主题放在 [tests/](tests/)。 用 `uv run --locked pytest -q eval/tests` 单独运行。
