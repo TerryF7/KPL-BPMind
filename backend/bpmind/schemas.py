@@ -4,10 +4,11 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 
 from kpl_core.competitions import MAX_DAYS, REFERENCE_LEAGUES
+from kpl_core.lanes import LaneSample
 from kpl_core.rules import TURNS, blocked_by_pick
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
@@ -95,6 +96,21 @@ class Context(WireModel):
     global_bp: bool = Field(alias="globalBP")
     game_version: Name
     bp_reference: BPReference | None = None
+    # 只由服务端生成，不接受客户端传入的样本数。
+    _lane_sample: LaneSample | None = PrivateAttr(default=None)
+
+    @property
+    def lane_sample(self) -> LaneSample | None:
+        return self._lane_sample
+
+    @property
+    def lane_source(self) -> str:
+        sample = self._lane_sample
+        if sample is None:
+            return ""
+        if not sample["games"]:
+            return "暂无可核对的 KPL 普通局分路样本。"
+        return f"分路取自{sample['name']} {sample['games']} 局普通局的战报。"
 
     @model_validator(mode="after")
     def check_position(self) -> Self:

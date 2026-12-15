@@ -141,7 +141,7 @@ def test_last_pick_keeps_alternative_lanes_and_detects_conflicts_without_changin
     captured = mock_provider(monkeypatch, {"recommendations": suggest(3)})
     assert post(client, context, estimate=False).status_code == 200
     snapshot = json.loads(captured[0]["input"][1]["content"])["context"]
-    assert snapshot["laneGaps"]["blue"] == "图鉴分路冲突"
+    assert snapshot["laneGaps"]["blue"] == "分路冲突"
     assert sorted(snapshot["laneGaps"]["red"]) == [["中路"], ["游走"]]
     assert snapshot["legalHeroes"] == context["legalHeroes"]
 
@@ -293,3 +293,20 @@ def test_forecast_rejects_conflicting_teams_and_spent_heroes(client, matchup):
         "matchup": matchup,
     })
     assert response.status_code == 422
+
+
+def test_live_recommendations_keep_unseen_as_secondary_choices(client, monkeypatch):
+    sample = dict(league="20260004", name="合成赛事", games=10, counts={"201": {"发育路": 4}, "203": {"中路": 1}})
+    monkeypatch.setattr("bpmind.history.lanes.current_lanes", lambda _: sample)
+    choices = suggest(4)
+    captured = mock_provider(monkeypatch, {"recommendations": choices})
+    context = position(1, 4)
+    context["bpReference"] = {"decisionDate": "2026-12-15"}
+    response = post(client, context, estimate=False)
+    assert response.status_code == 200
+    rows = response.json()["recommendations"]
+    assert [h["heroId"] for h in rows] == ["201", "203", "200", "202"]
+    assert rows[:2] == [choices[1], choices[3]]
+    assert all("本届未出场" in row["reason"] for row in rows[2:])
+    prompt = json.loads(captured[0]["input"][1]["content"])["context"]
+    assert [h["id"] for h in prompt["legalHeroes"]] == ["201", "203", "200", "202"]

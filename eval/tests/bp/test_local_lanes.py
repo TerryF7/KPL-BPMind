@@ -20,7 +20,7 @@ def test_local_options_match_independent_lane_assignment(turn):
             gaps = side_gaps(ctx, ctx.side)
             expected = pairs(ctx, ctx.side) if turn == 18 else finishers(ctx)
             if expected is None:
-                assert gaps in ("分路资料不足", "图鉴分路冲突")
+                assert gaps in ("分路资料不足", "分路冲突")
                 continue
             assert isinstance(gaps, list)
             if turn == 18:

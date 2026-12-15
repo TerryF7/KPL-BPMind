@@ -68,6 +68,7 @@ export type LookupEvidence = {
   lane: string | null;
   heroes: { id: string; name: string; lanes: string[] }[];
   unknownLaneCount: number;
+  unseen?: { id: string; name: string }[];
 };
 export type AnalyticsEvidence = {
   callId: string;
@@ -138,7 +139,9 @@ export function readAssistantReply(body: unknown, context: AdviceContext): Assis
   const { lane, callId } = evidence;
   const heroes = context.legalHeroes.filter(hero => lane === null || hero.lanes?.includes(lane))
     .map(({ id, name, lanes }) => ({ id, name, lanes: lanes ?? [] }));
-  const unknownLaneCount = context.legalHeroes.filter(hero => !hero.lanes?.length).length;
+  // 未出场组只从提问时的合法池还原，不接受模型添加的名字。
+  const unseen = context.legalHeroes.filter(h => !h.lanes?.length).map(({ id, name }) => ({ id, name }));
+  const unknownLaneCount = unseen.length;
   if (evidence.unknownLaneCount !== unknownLaneCount || evidence.heroes.length !== heroes.length ||
       !evidence.heroes.every((item: unknown, index) => {
         const expected = heroes[index];
@@ -146,7 +149,7 @@ export function readAssistantReply(body: unknown, context: AdviceContext): Assis
           Array.isArray(item.lanes) && item.lanes.length === expected.lanes.length &&
           item.lanes.every((value, i) => value === expected.lanes[i]);
       })) throw new Error(mismatch);
-  return { ...result, evidence: { callId, lane, heroes, unknownLaneCount } };
+  return { ...result, evidence: { callId, lane, heroes, unknownLaneCount, ...(unseen.length && { unseen }) } };
 }
 
 export type Question = LaneCheck | { messages: Message[]; connection: ModelConnection | null };

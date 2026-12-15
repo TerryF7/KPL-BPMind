@@ -27,16 +27,22 @@ function TournamentDetails({ evidence }: { evidence: AnalyticsEvidence }) {
 }
 
 function EvidenceDetails({ evidence }: { evidence: LookupEvidence }) {
+  const seen = evidence.heroes.filter(h => h.lanes.length);
   return <details className="ai-evidence">
     <summary>查看依据 · {evidence.heroes.length} 名{evidence.lane || ""}英雄</summary>
-    <p>本手禁选规则 · 官网英雄图鉴</p>
-    {evidence.heroes.length > 0 && <ul aria-label="工具候选名单" tabIndex={evidence.heroes.length > 5 ? 0 : undefined}>
-      {evidence.heroes.map(hero => <li key={hero.id}>
+    <p>本手禁选规则 · KPL 普通局比赛分路</p>
+    {seen.length > 0 && <ul aria-label="本届有出场记录的候选" tabIndex={seen.length > 5 ? 0 : undefined}>
+      {seen.map(hero => <li key={hero.id}>
         <span><strong>{hero.name}</strong> <small>ID {hero.id}</small></span>
-        <span>{hero.lanes.join(" / ") || "分路未收录"}</span>
+        <span>{hero.lanes.join(" / ")}</span>
       </li>)}
     </ul>}
-    {evidence.unknownLaneCount > 0 && <p>本手合法候选中有 {evidence.unknownLaneCount} 名英雄的分路未收录。</p>}
+    {evidence.unseen && <>
+      <p>合法备选 · 分路待确认（{evidence.unknownLaneCount} 名）</p>
+      <ul aria-label="没有分路样本的合法候选" tabIndex={evidence.unseen.length > 5 ? 0 : undefined}>
+        {evidence.unseen.map(hero => <li key={hero.id}><strong>{hero.name}</strong><small>ID {hero.id}</small></li>)}
+      </ul>
+    </>}
     <p>工具调用 <code>{evidence.callId}</code></p>
   </details>;
 }
@@ -118,6 +124,8 @@ function ChatSession({ active, connection, context, onError }: ChatProps) {
 
   return <section className="bp-chat panel" aria-labelledby="bp-chat-title">
     <header className="panel-heading"><h2 id="bp-chat-title"><MessagesSquare size={16} aria-hidden="true"/>{featureNames.chat}</h2>
+      {connection && canAsk && <button type="button" className="text-button" disabled={waiting || !!question.trim()}
+        onClick={() => { setQuestion("这一轮的 BP 推荐"); input.current?.focus(); }}>这一轮的 BP 推荐</button>}
       {label && <small className="meta-pill">{label}</small>}
     </header>
     <div className="ai-panel-body">

@@ -5,6 +5,8 @@ from typing import Literal, Self
 
 from pydantic import model_validator
 
+from kpl_core.rules import blocked_by_pick
+
 from ..schemas import Context, Hero, HeroId, Side, WireModel
 from .lanes import LANES, Assignment, Gaps, double_pick, fitting_choices, side_gaps
 
@@ -80,12 +82,18 @@ def _singles(position: Context, gaps: Gaps, anchor: Hero | None) -> list[str]:
 
 
 def local_report(request: LaneCheck) -> str:
+    report = _report(request)
+    source = request.context.lane_source
+    return f"{report}\n{source}" if source else report
+
+
+def _report(request: LaneCheck) -> str:
     position = request.context
     if request.check == "lineups" or position.kind == "ban":
         intro = ["本手为禁用，不能据此推算下一手的可选英雄。"] if request.check == "fit" else []
         return "\n".join([
             *intro, _summary("blue", side_gaps(position, "blue")), _summary("red", side_gaps(position, "red")),
-            "只按已选英雄的图鉴分路核对，禁用不占位置。",
+            "只按已选英雄的分路记录核对，禁用不占位置。",
         ])
 
     gaps = side_gaps(position, position.side)
@@ -93,14 +101,17 @@ def local_report(request: LaneCheck) -> str:
         return f"{_SIDE[position.side]}{gaps}，无法确定还可补哪些位置。分路判断不影响禁选合法性。"
     anchor = request.anchor
     if anchor and not set(anchor.lanes).intersection(LANES):
-        return f"{anchor.name}缺少图鉴分路，无法核对双选组合。"
+        return f"{anchor.name}缺少分路样本，无法核对双选组合。"
     lines = [_summary(position.side, gaps)]
     if double_pick(position) and not anchor:
         lines.extend(_pairs(position, gaps))
     else:
         lines.extend(_singles(position, gaps, anchor))
-    missing = sum(not set(h.lanes).intersection(LANES) for h in position.legal_heroes)
+    blocked = blocked_by_pick(anchor.id) if anchor else set()
+    missing = [h.name for h in position.legal_heroes if h.id not in blocked and not set(h.lanes).intersection(LANES)]
     if missing:
-        lines.append(f"另有 {missing} 名候选缺少图鉴分路，未计入。")
+        lines.append(f"另有 {len(missing)} 名候选缺少分路样本，未计入。")
+        if position.lane_source:
+            lines.append("【合法备选 · 分路待确认】\n" + "、".join(missing))
     lines.append("只核对分路，不代表强弱或实际走位。")
     return "\n".join(lines)

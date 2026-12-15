@@ -35,7 +35,7 @@ class TurnPolicy:
 
 
 _LIST_WORD = re.compile(
-    r"本手|这(?:一)?手|当前|现在|轮到|蓝方|红方|[AB]队|第\d+[手局]|请|列出|所有|全部|"
+    r"本手|这(?:一)?手|当前|现在|轮到|蓝方|红方|[AB]队|第\d+[手局]|请|列出|罗列|所有|全部|"
     r"还有|目前|有|可(?:以)?|能|用|操作|挑选|选择|选人|禁用|选|禁|合法|候选|"
     r"哪些|谁|英雄|名单|清单|的|还|对抗路|中路|打野|发育路|游走|[\s，,？?。]"
 )
@@ -52,7 +52,7 @@ def _candidate_policy(context: Context, text: str, lanes: tuple[str, ...]) -> Ca
     if re.search(r"(?:上|下)(?:一)?(?:手|局|轮)|历史|比分|对(?:方|面|手)|胜率|推荐|建议", text):
         return "none"
     if re.search(r"坦克|战士|刺客|法师|射手|辅助", text):
-        # 职业有别于图鉴分路。
+        # 英雄职业与比赛分路分别处理。
         return "none"
     for number, unit in re.findall(r"第\s*(\d+)\s*(局|手)", text):
         if int(number) != (context.game if unit == "局" else context.turn):
@@ -64,7 +64,7 @@ def _candidate_policy(context: Context, text: str, lanes: tuple[str, ...]) -> Ca
     wrong_action = r"禁用|(?:可(?:以)?|能)禁|禁谁|\bban\b" if context.kind == "pick" else r"选人|(?:可(?:以)?|能)选|选谁|\bpick\b"
     if re.search(wrong_action, text, re.I) or len(lanes) > 1:
         return "none"
-    if (re.search(r"哪些|谁|列出|清单|名单", text) and re.search(r"可|能|合法|候选|列出", text)
+    if (re.search(r"哪些|谁|列出|罗列|清单|名单", text) and re.search(r"可|能|合法|候选|列出|罗列", text)
             and not _LIST_WORD.sub("", text)):
         return "required"
     return "auto"

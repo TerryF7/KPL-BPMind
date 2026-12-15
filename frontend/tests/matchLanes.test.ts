@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { withMatchLanes } from "../src/heroes/catalog.ts";
+import { indexCatalog, filterPool, poolEntries } from "../src/heroes/heroPoolModel.ts";
+import { newSeries } from "../src/draft/series.ts";
+import { adviceContext, readAssistantReply } from "../src/assistant/advice.ts";
+
+const raw = { fetchedAt: "2026-12-01", sourceUrl: "https://example.com", heroes: [
+  { id: "100", name: "样例甲", roles: ["刺客"], lanes: ["打野", "对抗路"], avatar: "", laneSource: "manual" as const },
+  { id: "101", name: "样例乙", roles: ["法师"], lanes: ["中路"], avatar: "" },
+] };
+
+test("catalog and simulator filter only match positions and keep the entire legal pool", () => {
+  const sample = { name: "合成赛事", games: 12, counts: { "100": { 游走: 1, 中路: 10 } } };
+  const catalog = indexCatalog(withMatchLanes(raw, sample));
+  assert.deepEqual(catalog.heroes[0].catalogLanes, ["打野", "对抗路"]);
+  assert.deepEqual(catalog.heroes[0].lanes, ["中路", "游走"]);
+  assert.deepEqual(catalog.heroes[1].lanes, []);
+  const series = newSeries();
+  for (const entries of [catalog.entries, poolEntries(catalog, series)]) {
+    assert.equal(filterPool(entries, "", "", "全部").length, 2);
+    assert.equal(filterPool(entries, "", "打野", "全部").length, 0);
+    assert.deepEqual(filterPool(entries, "", "中路", "全部").map(e => e.hero.id), ["100"]);
+  }
+  const context = adviceContext(series, catalog)!;
+  assert.deepEqual(context.legalHeroes.map(h => h.lanes), [["中路", "游走"], []]);
+  assert.equal(JSON.stringify(context).includes("打野"), false);
+  const evidence = { callId: "call", lane: "游走", unknownLaneCount: 1,
+    heroes: [{ id: "100", name: "样例甲", lanes: ["中路", "游走"] }] };
+  assert.deepEqual(readAssistantReply({ reply: "候选", evidence }, context).evidence,
+    { ...evidence, unseen: [{ id: "101", name: "样例乙" }] });
+  assert.throws(() => readAssistantReply({ reply: "旧候选", evidence: { ...evidence, lane: "打野" } }, context));
+});
+
+test("an unavailable match sample never becomes an official lane fallback", () => {
+  const catalog = withMatchLanes(raw);
+  assert.deepEqual(catalog.heroes.map(h => h.lanes), [[], []]);
+  assert.deepEqual(raw.heroes[0].lanes, ["打野", "对抗路"]);
+});

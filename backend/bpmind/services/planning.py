@@ -18,7 +18,7 @@ from .telemetry import elapsed, record, route
 
 _RATE = re.compile(r"(?:蓝方)?(?:可)?(?:一抢|首抢|首选)(?:率|比例|频率|概率)|可一抢时.*选用")
 _BREAK = re.compile(r"[，,。；;！？!?\n]+")
-_QUERY = re.compile(r"哪些|名单|清单|能禁谁|可禁谁|能选谁|可选谁|列出|都有谁")
+_QUERY = re.compile(r"哪些|名单|清单|能禁谁|可禁谁|能选谁|可选谁|列出|罗列|都有谁")
 _PRONOUNS = {"", "他", "她", "它", "这名英雄", "该英雄", "这个英雄", "这位英雄", "谁"}
 _LIMITED = "受限回放仅允许使用指定参考期，无法查询整届复盘。"
 

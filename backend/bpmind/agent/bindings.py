@@ -50,7 +50,7 @@ class BPTurn:
 
 @tool(response_format="content_and_artifact")
 def list_legal_heroes(lane: Lane | None, runtime: ToolRuntime[BPTurn]) -> tuple[str, CandidateEvidence]:
-    """列出本手合法候选。lane 填图鉴分路，查询全部英雄时填 null。"""
+    """列出本手合法候选。lane 填比赛分路，查询全部英雄时填 null。"""
     evidence = lookup(runtime.context.position, Lookup(lane=lane), runtime.tool_call_id)
     return evidence.model_dump_json(), evidence
 

@@ -23,6 +23,8 @@ def draft():
 
 @pytest.mark.parametrize(("question", "policy"), [
     ("历史上对手常用打野，本手能禁哪些游走？", TurnPolicy("required", ("游走",), "none")),
+    ("罗列本手可禁用的英雄", TurnPolicy("required", (), "none")),
+    ("这一轮的 BP 推荐", TurnPolicy("none", (), "none")),
     ("本手有中路和游走可以禁吗？", TurnPolicy("none", ("中路", "游走"), "none")),
     ("上一局有哪些游走可以禁？", TurnPolicy("none", ("游走",), "none")),
     ("历史上合成英雄打过什么位置？", TurnPolicy("none", (), "lanes")),

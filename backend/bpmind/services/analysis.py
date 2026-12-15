@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, StringConstraints, model_validator
 
 from kpl_core.rules import blocked_by_pick
+from ..history.lanes import with_match_lanes
 from ..model.connection import CoachError, ModelConnection, model_session, prepare_model
 from ..model.prompts import CHOICE_GUIDANCE, DRAFT_GUIDANCE, RELATION_GUIDANCE, model_snapshot
 from ..schemas import Context, FinishedPosition, HeroId, WireModel
@@ -127,6 +128,7 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
     from langchain_core.messages import HumanMessage, SystemMessage
     from openai import APIError, APITimeoutError
 
+    position = await with_match_lanes(position)
     snapshot = await model_snapshot(position, include_candidates=True, include_choice=include_choice)
     payload = {"context": snapshot, "recommendations": True}
     instructions = INSTRUCTIONS
@@ -165,4 +167,13 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
     if (not min(3, count) <= len(choices) <= min(5, count) or len(set(choices)) != len(choices)
             or not candidates.issuperset(choices)):
         raise CoachError(502, "推荐名单与本手合法英雄不一致，请重试。")
-    return BPAnalysis(recommendations=result.recommendations, winEstimate=win)
+    ranked = result.recommendations
+    if isinstance(position, Context) and position.lane_sample is not None:
+        # 稳定分组，保留模型在每组内的战术排序，不能用出场数代替强度。
+        observed = {h.id for h in position.legal_heroes if h.lanes}
+        ranked = sorted(ranked, key=lambda r: r.hero_id not in observed)
+        label = "本届未出场" if position.lane_sample["games"] else "缺少比赛数据"
+        for item in ranked:
+            if item.hero_id not in observed:
+                item.reason = f"备选 · {label}，分路待确认。{item.reason}"[:240]
+    return BPAnalysis(recommendations=ranked, winEstimate=win)

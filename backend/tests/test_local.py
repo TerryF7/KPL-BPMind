@@ -105,7 +105,7 @@ def test_local_requests_and_plain_questions_skip_credentials(client):
     result = client.post("/api/ai/chat", json={"context": ctx, "check": "fit", "heroId": "581"})
     text = result.json()["reply"]
     assert "形态甲走发育路" in text and "游辅" in text and "摇摆" in text
-    assert "形态乙" not in text and "1 名候选缺少图鉴分路" in text
+    assert "形态乙" not in text and "1 名候选缺少分路样本" in text
     text = client.post("/api/ai/chat", json={"context": ctx, "check": "fit", "heroId": "205"}).json()["reply"]
     assert "无法核对双选组合" in text
 

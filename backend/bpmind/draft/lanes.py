@@ -1,4 +1,4 @@
-"""根据已确认的 Pick 和图鉴分路核对空位，保持规则引擎的合法池不变。"""
+"""根据已确认的 Pick 和分路样本核对空位，保持规则引擎的合法池不变。"""
 
 from collections.abc import Iterator
 from itertools import combinations, permutations, product
@@ -25,7 +25,7 @@ def lane_gaps(picks: list[Action]) -> Gaps | str:
             for remaining in gaps for lane in remaining if lane in options
         }
     if not gaps:
-        return "图鉴分路冲突"
+        return "分路冲突"
     return "五路齐全" if gaps == {()} else sorted(gaps)
 
 
@@ -59,7 +59,7 @@ def fitting_choices(position: Context, gaps: Gaps, *, anchor: Hero | None = None
     for first, second in pairs:
         if second.id in blocked_by_pick(first.id):
             continue
-        # 先按搭档自己的图鉴顺序分组，与确认第一名后单选补位的显示一致。
+        # 先按搭档自己的分路顺序分组，与确认第一名后单选补位的显示一致。
         for other_lane, first_lane in product(second.lanes, first.lanes):
             if (first_lane, other_lane) in allowed:
                 yield ((first, first_lane), (second, other_lane))

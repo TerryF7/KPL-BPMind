@@ -64,8 +64,10 @@ test("lookup evidence uses complete lane data for the requested position, while 
   snapshot.legalHeroes[0].lanes = undefined;
   const heroes = snapshot.legalHeroes.slice(1).map(({ id, name, lanes }) => ({ id, name, lanes: lanes! }));
   const evidence = { callId: "fixture-turn-1", lane: "游走", heroes, unknownLaneCount: 1 };
-  const answer = { reply: "本手有两名图鉴标注为游走的英雄。", evidence };
-  assert.deepEqual(readAssistantReply(answer, snapshot), answer);
+  const answer = { reply: "本手有两名打过游走的英雄。", evidence };
+  assert.deepEqual(readAssistantReply(answer, snapshot), {
+    ...answer, evidence: { ...evidence, unseen: [{ id: "100", name: "样例100" }] },
+  });
   assert.deepEqual(readAssistantReply({ reply: "普通答复" }, snapshot), { reply: "普通答复" });
   for (const invalid of [
     { ...evidence, heroes: [heroes[0]] },

@@ -6,6 +6,7 @@ from contextlib import nullcontext
 from time import perf_counter
 
 from ..draft.checks import LaneCheck, local_report
+from ..history.lanes import with_match_lanes
 from ..model.connection import (
     PROVIDER_URLS, CoachError, ModelConnection, model_session, normalize_base_url, prepare_model, probe_connection,
 )
@@ -37,6 +38,8 @@ async def consult(request: ChatRequest | LaneCheck, connect: Callable[[], ModelC
 
 
 async def _consult(request, connect):
+    position = await with_match_lanes(request.context)
+    request = request.model_copy(update={"context": position})
     if isinstance(request, ChatRequest):
         start = perf_counter()
         request = bounded_request(request)

@@ -69,13 +69,22 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    pool["合法池"] --> tool["按分路过滤"]
+    pool["本手合法池"] --> sample["按英雄 ID 对齐比赛分路"]
+    sample --> tool["全部或指定分路"]
+    sample --> unknown["当届未出场的合法备选"]
     tool --> model["模型引用候选"]
     model --> verify["核对调用编号与英雄 ID"]
     verify --> result["从工具结果生成名单"]
+    unknown --> result
 ```
 
 [候选工具](../backend/bpmind/tools/legal_heroes.py) · [调用约束](../backend/bpmind/agent/middleware.py) · [引用校验](../backend/bpmind/agent/graph.py)
+
+[赛事分路](../backend/kpl_core/lanes.py)从已复核的 KPL 赛事中取决策日前最近结束的一届。赛事和全部系列赛均须在截止日前结束。只保留普通局中两队各五人、位置完整且不重复的战报，按英雄 ID 统计各位置出场局数，降序排列。出现一次即可作为可能分路。图鉴中的官方位置及缺失时的补充值独立展示，不参与比赛统计。战报位置不能证明局内实际走线。
+
+[前端](../frontend/src/heroes/catalog.ts)将原图鉴分路保存为 `catalogLanes`，从 `analytics-data/lanes.json` 生成比赛 `lanes`。图鉴和模拟器共用筛选器。当前模拟请求只在 `bpReference` 指定上海决策日，[服务端](../backend/bpmind/history/lanes.py)用同一查询重新生成已选英雄和合法候选的分路。模型读取 `laneSample` 和与分路顺序对应的 `laneGames`。赛事无法读取时保留合法池，说明样本不足。受限回放保留各自冻结的参考期分路，合成测试使用题面，不取最新赛事。
+
+完整名单先列本届出场英雄，再列本届未出场的合法备选。指定分路时只统计对应位置有记录的英雄，第二组独立展示，其他位置已出场的英雄不进入第二组。前端用提问时的合法池复核名单、顺序和未出场人数。本手推荐对模型选出的合法结果稳定分组，组内保留模型排序。自由回答通过提示要求区分样本，无法保证模型总能遵循。比赛分路与搭配、应对查询的 60 天窗口分别标注。
 
 ## 本手推荐
 

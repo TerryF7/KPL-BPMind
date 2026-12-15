@@ -20,7 +20,7 @@ def _fit(context):
     options = finishers(context)
     if options is None:
         missing = any(not h.lanes for h in context.history if h.kind == "pick" and h.side == context.side)
-        return ["分路资料不足" if missing else "图鉴分路冲突"]
+        return ["分路资料不足" if missing else "分路冲突"]
     if not options:
         return ["本手没有能填入空位的英雄"]
     return [f"有 {len(options)} 名英雄可补齐五路", *(h.name for h in context.legal_heroes if h.id in options)]
