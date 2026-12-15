@@ -8,11 +8,13 @@ from langgraph.errors import GraphRecursionError
 
 from ..schemas import CandidateEvidence, ChatAnswer, Context
 from ..services.routing import TurnPolicy
+from ..services.telemetry import record
 from ..tools.legal_heroes import Citation, verified_answer
 from .bindings import BPTurn, CANDIDATES
-from .middleware import restrict_to_bp_turn
+from .middleware import restrict_to_bp_turn, trace_tool
 from .replies import text_answer
 from .review import review_answer
+from .statistics import statistics_answer
 
 
 def _answer(turn: BPTurn, state: AgentState[Citation]) -> ChatAnswer:
@@ -29,10 +31,16 @@ def _answer(turn: BPTurn, state: AgentState[Citation]) -> ChatAnswer:
                 or not isinstance(evidence, CandidateEvidence) or evidence.callId != evidence_message.tool_call_id
                 or not isinstance(citation, Citation)):
             raise ValueError("缺少本次工具证据或模型引用。")
-        return verified_answer(turn.position, evidence, citation)
+        answer = verified_answer(turn.position, evidence, citation)
+        refs = [i for i, h in enumerate(evidence.heroes) if h.id == citation.exampleHeroId]
+        record("citation", "ok", kind="answer", call_id=evidence.callId, refs=refs)
+        return answer
     if turn.policy.candidates == "required" or state.get("structured_response") is not None:
         raise ValueError("缺少候选工具证据。")
-    return text_answer(latest)
+    answer = text_answer(latest)
+    if isinstance(evidence_message, ToolMessage):
+        return statistics_answer(turn, state["messages"], answer.reply)
+    return answer
 
 
 async def run_with_tools(model: BaseChatModel, position: Context, policy: TurnPolicy,
@@ -40,7 +48,7 @@ async def run_with_tools(model: BaseChatModel, position: Context, policy: TurnPo
     turn = BPTurn(position, policy)
     agent = create_agent(
         model=model, tools=[spec.tool for spec in turn.tools], context_schema=BPTurn,
-        system_prompt=instructions, middleware=[restrict_to_bp_turn], name="bpmind_bp",
+        system_prompt=instructions, middleware=[restrict_to_bp_turn, trace_tool], name="bpmind_bp",
     )
     try:
         state = await agent.ainvoke({"messages": messages}, context=turn, config={"recursion_limit": 4})

@@ -2,13 +2,18 @@
 
 import asyncio
 from collections.abc import Callable
+from contextlib import nullcontext
+from time import perf_counter
 
 from ..draft.checks import LaneCheck, local_report
 from ..model.connection import (
     PROVIDER_URLS, CoachError, ModelConnection, model_session, normalize_base_url, prepare_model, probe_connection,
 )
 from ..schemas import Action, BPReference, ChatAnswer, ChatRequest, Context, Hero, HeroId, WireModel
-from .routing import local_query
+from . import telemetry
+from .conversation import bounded_request
+from .planning import execute, plan_tasks
+from .routing import draft_question, local_query, plan_turn
 
 # 保留原有局面和模型连接导出，兼容已有脚本。
 __all__ = [
@@ -19,15 +24,43 @@ __all__ = [
 
 async def consult(request: ChatRequest | LaneCheck, connect: Callable[[], ModelConnection]) -> ChatAnswer:
     """网页和 CLI 共享路由，只有自由问答才读取连接。"""
+    with nullcontext() if telemetry.current() else telemetry.tracing():
+        try:
+            async with asyncio.timeout(telemetry.LIMITS["ms"] / 1000):
+                result = await _consult(request, connect)
+        except TimeoutError as exc:
+            telemetry.record("answer", "timeout", kind="answer", reason="deadline")
+            raise CoachError(504, "咨询超时，请缩小查询范围。") from exc
+        status = telemetry.current().status
+        telemetry.record("answer", "ok" if status == "running" else status, kind="answer")
+        return result
+
+
+async def _consult(request, connect):
     if isinstance(request, ChatRequest):
+        start = perf_counter()
+        request = bounded_request(request)
+        telemetry.record("context", "ok", kind="context", ms=telemetry.elapsed(start))
         query = local_query(request.messages[-1].content)
         if query is None:
+            if tasks := plan_tasks(request):
+                return await execute(request, tasks, lambda subtask, **kw: answer(subtask, connect(), **kw))
+            previous = request.messages[-2].review if len(request.messages) > 1 else None
+            policy = plan_turn(request.context, request.messages[-1].content, previous)
+            if policy.history == "analytics":
+                telemetry.route("mixed" if draft_question(request.messages[-1].content) else "review")
+            else:
+                telemetry.route("agent" if policy.queries else "direct")
             return await answer(request, connect())
         request = LaneCheck(context=request.context, check=query)
-    return ChatAnswer(reply=await asyncio.to_thread(local_report, request))
+    telemetry.route("local")
+    start = perf_counter()
+    reply = await asyncio.to_thread(local_report, request)
+    telemetry.record("local_check", "ok", ms=telemetry.elapsed(start))
+    return ChatAnswer(reply=reply)
 
 
-async def answer(request: ChatRequest, connection: ModelConnection) -> ChatAnswer:
+async def answer(request: ChatRequest, connection: ModelConnection, *, draft_only=False) -> ChatAnswer:
     await prepare_model()
     from langchain_core.exceptions import ModelRefusalError
     from openai import APIError, APITimeoutError
@@ -36,7 +69,7 @@ async def answer(request: ChatRequest, connection: ModelConnection) -> ChatAnswe
 
     try:
         async with model_session(connection, max_tokens=1000) as model:
-            return await run_bp_agent(request, model)
+            return await run_bp_agent(request, model, draft_only=draft_only)
     except APITimeoutError as error:
         raise CoachError(504, "模型回复超时，请稍后重试。") from error
     except APIError as error:

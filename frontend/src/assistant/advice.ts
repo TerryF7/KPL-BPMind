@@ -1,3 +1,4 @@
+import { streamReply, type ChatEvents } from "./chatStream.ts";
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import { snapshotDate, type Catalog } from "../heroes/catalog.ts";
 import { consecutiveTurnsAt, phaseNames, turns } from "../draft/bpRules.ts";
@@ -87,7 +88,7 @@ function validScope(value: unknown, league: unknown): value is ReviewScope {
   if (!isRecord(value) || value.leagueId !== league || typeof league !== "string" || !/^\d{1,32}$/.test(league)) return false;
   const id = (v: unknown) => typeof v === "string" && /^[1-9]\d{0,9}$/.test(v);
   const turn = value.turn == null || (Number.isInteger(value.turn) && Number(value.turn) >= 1 && Number(value.turn) <= 17);
-  const team = typeof value.team === "string" && /^\d{1,32}$/.test(value.team);
+  const team = typeof value.team === "string" && /^(?:series-(?:api|report)-)?\d{1,32}$/.test(value.team);
   const only = (...keys: string[]) => Object.keys(value).every(k => k === "leagueId" || k === "topic" || keys.includes(k));
   switch (value.topic) {
     case "event": return only();
@@ -103,7 +104,7 @@ function validScope(value: unknown, league: unknown): value is ReviewScope {
 
 export function assistantMessage(answer: AssistantReply): Message {
   const scope = answer.analyticsEvidence?.scope;
-  if (scope) return { role: "assistant", content: "赛事复盘", review: scope };
+  if (answer.analyticsEvidence) return { role: "assistant", content: "赛事复盘", ...(scope && { review: scope }) };
   return { role: "assistant", content: answer.reply.slice(0, 4000) };
 }
 
@@ -112,20 +113,22 @@ export function readAssistantReply(body: unknown, context: AdviceContext): Assis
     throw new Error("本地 AI 服务未能返回回复，请重试。");
   }
   const reply = body.reply.trim();
+  let analyticsEvidence: AnalyticsEvidence | undefined;
   if (body.analyticsEvidence != null) {
     const data = body.analyticsEvidence;
-    if (body.evidence != null || !isRecord(data) ||
+    if (!isRecord(data) ||
         ![data.callId, data.leagueId, data.league, data.sourceVersion].every(s => typeof s === "string" && s.trim()) ||
-        (data.scope !== undefined && !validScope(data.scope, data.leagueId)) ||
+        (data.scope != null && !validScope(data.scope, data.leagueId)) ||
         !Array.isArray(data.notes) || !data.notes.every(note => typeof note === "string") ||
         !Array.isArray(data.facts) || !data.facts.every(f => isRecord(f) &&
           typeof f.label === "string" && typeof f.value === "string" &&
           [f.numerator, f.denominator].every(n => n == null || (Number.isSafeInteger(n) && Number(n) >= 0)))) {
       throw new Error("赛事查询依据无效，请重试。");
     }
-    return { reply, analyticsEvidence: data as AnalyticsEvidence };
+    analyticsEvidence = data as AnalyticsEvidence;
   }
-  if (body.evidence == null) return { reply };
+  const result = analyticsEvidence ? { reply, analyticsEvidence } : { reply };
+  if (body.evidence == null) return result;
   const evidence = body.evidence;
   const mismatch = "工具结果与提问时的局面不一致，请重试。";
   if (!isRecord(evidence) || typeof evidence.callId !== "string" || !evidence.callId.trim() ||
@@ -143,21 +146,25 @@ export function readAssistantReply(body: unknown, context: AdviceContext): Assis
           Array.isArray(item.lanes) && item.lanes.length === expected.lanes.length &&
           item.lanes.every((value, i) => value === expected.lanes[i]);
       })) throw new Error(mismatch);
-  return { reply, evidence: { callId, lane, heroes, unknownLaneCount } };
+  return { ...result, evidence: { callId, lane, heroes, unknownLaneCount } };
 }
 
-export type Question = LaneCheck | { messages: Message[]; connection: ModelConnection };
+export type Question = LaneCheck | { messages: Message[]; connection: ModelConnection | null };
 
-export async function askAssistant(context: AdviceContext, question: Question, signal: AbortSignal): Promise<AssistantReply> {
+export async function askAssistant(context: AdviceContext, question: Question, signal: AbortSignal, events?: ChatEvents): Promise<AssistantReply> {
   const connection = "messages" in question ? question.connection : null;
   const body = "messages" in question ? { context, messages: question.messages } : { context, ...question };
   const response = await fetch("/api/ai/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...connectionHeaders(connection) },
+    headers: { "Content-Type": "application/json", Accept: events ? "application/x-ndjson" : "application/json", ...connectionHeaders(connection),
+      ...("messages" in question && !connection && { "X-BPMind-Local-Only": "1" }) },
     cache: "no-store", redirect: "error",
     body: JSON.stringify(body),
     signal,
   });
+  if (events && response.ok && response.headers.get("content-type")?.split(";")[0] === "application/x-ndjson") {
+    return readAssistantReply(await streamReply(response, signal, events), context);
+  }
   const result = await response.json().catch(() => null);
   if (!response.ok) {
     throw new Error(typeof result?.detail === "string" ? result.detail : "本地 AI 服务未能返回回复，请重试。");

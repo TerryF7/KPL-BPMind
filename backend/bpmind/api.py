@@ -4,7 +4,7 @@ import re
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .draft.checks import LaneCheck
@@ -13,6 +13,7 @@ from .model.connection import PROVIDER_URLS, CoachError, ModelConnection, normal
 from .schemas import ChatAnswer, ChatRequest
 from .services.analysis import AnalysisRequest, BPAnalysis, analyze
 from .services.coach import consult
+from .services.stream import chat_frames
 
 app = FastAPI(title="KPL-BPMind 本地问答")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
@@ -103,8 +104,18 @@ async def bp_analysis(request: Request, payload: AnalysisRequest) -> BPAnalysis:
     return await analyze(payload, saved_connection(request))
 
 
-@app.post("/api/ai/chat", response_model_exclude_unset=True)
-async def chat(request: Request, payload: ChatRequest | LaneCheck) -> ChatAnswer:
+@app.post("/api/ai/chat", response_model=ChatAnswer, response_model_exclude_unset=True,
+          responses={200: {"content": {"application/x-ndjson": {"schema": {"type": "string"}}}}})
+async def chat(request: Request, payload: ChatRequest | LaneCheck) -> ChatAnswer | StreamingResponse:
     reject_connection_overrides(request)
     expected = request.headers.get("x-bpmind-connection")
-    return await consult(payload, lambda: model_store.current(expected).connection)
+
+    def connect():
+        if request.headers.get("x-bpmind-local-only") == "1":
+            raise CoachError(503, "这个问题需要先在「AI 辅助」连接模型。")
+        return model_store.current(expected).connection
+
+    if "application/x-ndjson" in request.headers.get("accept", "").lower():
+        return StreamingResponse(chat_frames(payload, connect), media_type="application/x-ndjson",
+                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    return await consult(payload, connect)

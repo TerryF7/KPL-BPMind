@@ -87,3 +87,98 @@ def test_previous_edition_keeps_only_the_requested_topic(draft, question):
     assert changed.repeat is None and "team" in changed.queries
     draft["bpReference"] = {"decisionDate": "2026-10-10", "leagueId": "20260004", "matchIds": ["12"]}
     assert plan_turn(Context.model_validate(draft), question, scope).history != "analytics"
+
+
+def _chat(draft, text, *history):
+    return ChatRequest(context=draft, messages=[*history, {"role": "user", "content": text}])
+
+
+def _prior(hero="525"):
+    return [{"role": "user", "content": "2025年夏季赛鲁班大师一抢率是多少"},
+            {"role": "assistant", "content": "旧数字 7/11",
+             "review": {"topic": "hero", "leagueId": "20250002", "hero": hero}}]
+
+
+@pytest.mark.parametrize("text", [
+    "2025 年夏季赛鲁班大师的一抢率是多少，本手还能禁哪些游走？",
+    "2025年夏季赛鲁班大师的一抢率是多少？本手还能禁哪些游走？",
+    "这手有哪些游走可禁；鲁班大师在2025年夏季赛的首抢率是多少？",
+    "2025年夏季赛，鲁班大师的一抢率是多少？现在还有哪些游走可以禁？",
+])
+def test_mixed_plan_is_independent_of_word_order(draft, text, monkeypatch):
+    import asyncio
+    from bpmind.schemas import AnalyticsEvidence
+    from bpmind.services import coach, planning, telemetry
+
+    def query(call, league, topic, **args):
+        assert (league, topic, args["hero"]) == ("2025年夏季赛", "hero", "鲁班大师")
+        return AnalyticsEvidence(
+            callId=call, league="合成夏季赛", leagueId="20250002", sourceVersion="合成",
+            facts=[dict(label="蓝方可一抢时选用鲁班大师", value="2/5（40.0%）", numerator=2, denominator=5)],
+            scope=_prior()[1]["review"], notes=[])
+
+    monkeypatch.setattr(planning, "query", query)
+    request = _chat(draft, text)
+    first, pool = planning.plan_tasks(request)
+    assert first.tools == ("get_hero_stats",) and pool.tools == ("list_legal_heroes",)
+    with telemetry.tracing() as trace:
+        result = asyncio.run(coach.consult(request, lambda: pytest.fail("不需要模型")))
+    assert "2/5" in result.reply and "合成形态乙" in result.reply and "合成形态甲" not in result.reply
+    assert result.evidence.lane == "游走" and result.analyticsEvidence.scope.hero == "525"
+    assert trace.route == "mixed" and trace.status == "ok"
+    assert len({s["callId"] for s in trace.steps if s["refs"]}) == 2
+
+
+@pytest.mark.parametrize(("text", "kind"), [
+    ("2025年夏季赛鲁班大师一抢率？本手能选哪些游走？", "clarify"),
+    ("2025年夏季赛鲁班大师一抢率？本手能禁哪些游走和中路？", "clarify"),
+    ("2025年夏季赛鲁班大师一抢率？本手补位", "fit"),
+    ("2025年夏季赛鲁班大师一抢率？双方分路", "lineups"),
+    ("2025年夏季赛一共几局？本手能禁哪些游走？", "candidates"),
+    ("历史赛事张飞打过什么位置？本手推荐谁？", "draft"),
+])
+def test_mixed_second_subtask(draft, text, kind):
+    from bpmind.services.planning import plan_tasks
+    assert plan_tasks(_chat(draft, text))[1].kind == kind
+
+
+def test_explicit_changes_override_prior_scope(draft):
+    from bpmind.services.planning import plan_tasks
+    def task(text):
+        return plan_tasks(_chat(draft, text, *_prior()))[0]
+    assert task("换成钟馗呢？").hero == "钟馗"
+    assert task("那上一届呢？").previous and task("那上一届呢？").hero == "525"
+    assert task("那上一届夏季赛呢？").anchor == "20250002"
+    assert task("2024年夏季赛，张飞一抢率？").league == "2024年夏季赛"
+    for text in ("那怎么克制他呢？", "历史上对手常用打野，本手能禁哪些游走？",
+                 "鲁班大师的一抢率高，本手还能禁谁？", "2025夏季赛张飞一抢率和胜率是多少？"):
+        assert not plan_tasks(_chat(draft, text, *_prior()))
+
+
+def test_replay_excludes_prior_conversation_and_blocks_reports(draft, monkeypatch):
+    import asyncio
+    from bpmind.services import coach, planning
+    from bpmind.services.conversation import bounded_request, preference_note
+    draft["bpReference"] = {"decisionDate": "2026-10-10", "leagueId": "20260004", "matchIds": ["12"]}
+    monkeypatch.setattr(planning, "query", lambda *a, **k: pytest.fail("不能读取全届数据"))
+    for text in ("2025年夏季赛张飞一抢率？", "2025年夏季赛梓墨英雄池前三与上一届一抢率？"):
+        request = _chat(draft, text, *_prior())
+        assert len(bounded_request(request).messages) == 1 and not preference_note(request)
+        answer = asyncio.run(coach.consult(request, lambda: pytest.fail("不应连接模型")))
+        assert "受限回放" in answer.reply and not answer.analyticsEvidence
+
+
+def test_history_budget_and_confirmed_preferences(draft):
+    from bpmind.services.conversation import bounded_request, preference_note
+    def pair(question, reply):
+        return [{"role": "user", "content": question}, {"role": "assistant", "content": reply}]
+    confirmed = pair("第 1 局 · 第 2 手 · 红方禁用：我偏好开团", "我偏好保护")
+    prior = pair("历史上张飞在夏季赛的分路如何？", "旧英雄分路 7/11")
+    request = bounded_request(_chat(draft, "本手怎么禁？", *confirmed, *prior))
+    assert "7/11" not in str(request.messages) and "明确偏好：开团" in preference_note(request)
+    assert "明确偏好：保护" in preference_note(_chat(draft, "偏好改为保护", *confirmed))
+    assert "无已确认" in preference_note(_chat(draft, "取消偏好", *confirmed))
+    assert "无已确认" in preference_note(_chat(draft, "本手建议", *pair("谁适合", "我偏好保护")))
+    assert len(bounded_request(_chat(draft, "继续", *confirmed * 5)).messages) == 7
+    for old in (pair("第 2 局 · 第 1 手", "跨局"), pair("第 1 局 · 第 3 手", "撤销"), pair("旧", "长"*3000)):
+        assert len(bounded_request(_chat(draft, "继续", *old)).messages) == 1

@@ -21,7 +21,13 @@ flowchart TB
 ```mermaid
 flowchart TB
     chat["咨询入口"] -->|分路核对| local["枚举可行分路"]
-    chat -->|自由问答| policy["TurnPolicy · 限定工具与数据范围"]
+    chat --> planner["拆分可核验子任务"]
+    planner -->|一抢与本手名单| rules["分开查复盘与合法池"]
+    planner -->|跨届比较| pool["汇总选手普通局英雄池"]
+    pool --> rates["前三英雄 × 两届一抢率"]
+    rates --> check
+    rules --> check
+    planner -->|自由问答| policy["TurnPolicy · 限定工具与数据范围"]
     policy -->|无工具| direct["模型直答"]
     policy -->|开放工具| graphRun["LangGraph"]
     graphRun <-->|最多一次查询| tools["候选、分路、BP 关系或赛事统计"]
@@ -31,7 +37,15 @@ flowchart TB
     local --> reply
 ```
 
-[路由](../backend/bpmind/services/routing.py)将整届复盘与本手建议分开。混合提问时，本手请求不接收复盘结果，也不开放工具。
+[规划器](../backend/bpmind/services/planning.py)先识别可直接核验的查询。例如问某届英雄一抢率和本手有哪些游走可禁，前者只读[赛事统计](../backend/bpmind/history/tournament.py)，后者由当前合法池生成。需要模型的子任务再由[路由](../backend/bpmind/services/routing.py)分配权限。混合提问中的本手建议独立发送，不接收整届统计，也不开放工具。候选、复盘事实行、分路与近期关系均在服务端校验，战术推断仍需教练判断。
+
+[跨届图](../backend/bpmind/agent/comparison.py)复用 LangGraph，固定三个节点，适合依赖已知且能直接核验数字的任务。普通局英雄池先合并分路，再并行读取前三英雄在两届同类赛事的一抢统计，最后汇总有完整分母的差值。单项最多两次尝试，每次 2 秒，最多并发 3 项，整个图 8 秒。仅暂时性读库故障可重试，缺失项不填数。[缓存](../backend/bpmind/history/comparison.py)绑定数据来源版本、快照文件身份、授权赛事和英雄，命中前后确认来源仍有效。固定图只覆盖指定任务，对更一般的跨届分析仍需新增查询和验收。
+
+### 上下文与可观测性
+
+[前端](../frontend/src/assistant/chatMemory.ts)只续接同局已确认前缀的最近三轮有效交流。战队、换边、赛制、局号或图鉴版本变化会重置会话。撤销改选后剔除其他分支，跨局消耗始终由规则引擎计算。[后端](../backend/bpmind/services/conversation.py)为历史问答对预留 6 KiB 文本预算，复盘沿用已解析的对象和筛选条件，重新查数。本手只接受用户明确声明的风格偏好，已确认局面和合法性优先。受限回放丢弃旧消息，只开放决策时允许的数据。
+
+`POST /api/ai/chat` 默认返回 JSON。使用 `Accept: application/x-ndjson` 可接收进度帧和唯一终止帧（已校验的回答或错误）。`X-BPMind-Local-Only: 1` 禁止使用保存的模型连接。[轨迹](../backend/bpmind/services/telemetry.py)按请求关联步骤、耗时、重试、调用编号摘要和引用行，不记录原始对话或凭据。页面只在本次会话内回放，取消后关闭模型客户端。每轮 45 秒、48 个轨迹步骤、3 次模型请求，单次至多输出 1,000 Token。累计用量达到供应商已报告的 65,536 Token 后不再发起下一次请求，单次响应可能跨过阈值，缺报时用量显示未知。
 
 ### 一次候选查询如何得到证据
 

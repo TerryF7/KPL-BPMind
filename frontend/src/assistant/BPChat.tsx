@@ -1,10 +1,17 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { CornerDownLeft, MessagesSquare } from "lucide-react";
-import { askAssistant, assistantMessage, localCheck, type AdviceContext, type AnalyticsEvidence, type AssistantReply, type LookupEvidence, type Message, type Question } from "./advice";
+import { askAssistant, localCheck, type AdviceContext, type AnalyticsEvidence, type AssistantReply, type LookupEvidence, type Question } from "./advice";
 import type { ModelConnection } from "./modelConnection";
 import { featureNames } from "./useAssistantSettings";
+import { SimulationTeams } from "../teams/TeamPicker";
+import { chatMessages, confirmedPrefix, gameKey } from "./chatMemory";
+import { ChatTraceView } from "./ChatTraceView";
+import type { ChatTrace } from "./chatStream";
 
-type Exchange = { label: string; question: string; local: boolean; answer?: AssistantReply; error?: string };
+type Exchange = {
+  id: number; progress?: string; trace?: ChatTrace; prefix: string[]; label: string;
+  question: string; local: boolean; answer?: AssistantReply; error?: string;
+};
 
 function TournamentDetails({ evidence }: { evidence: AnalyticsEvidence }) {
   return <details className="ai-evidence">
@@ -34,18 +41,28 @@ function EvidenceDetails({ evidence }: { evidence: LookupEvidence }) {
   </details>;
 }
 
-export function BPChat({ active, connection, context, onError }: {
+type ChatProps = {
   active: boolean; connection: ModelConnection | null; context: AdviceContext | null; onError: (message: string) => void;
-}) {
+};
+
+export function BPChat(props: ChatProps) {
+  const { clubs, names } = useContext(SimulationTeams);
+  const key = gameKey(props.context, clubs.A?.id ?? names.A, clubs.B?.id ?? names.B);
+  return <ChatSession {...props} key={key}/>;
+}
+
+function ChatSession({ active, connection, context, onError }: ChatProps) {
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [question, setQuestion] = useState("");
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const request = useRef<AbortController | null>(null);
+  const sequence = useRef(0);
   const transcript = useRef<HTMLDivElement>(null);
   const canAsk = Boolean(active && context?.legalHeroes.length);
 
-  useEffect(() => () => request.current?.abort(), [canAsk, connection?.id]);
+  const position = context && JSON.stringify(confirmedPrefix(context));
+  useEffect(() => () => request.current?.abort(), [canAsk, connection?.id, position]);
   useEffect(() => {
     const log = transcript.current;
     if (active && log) {
@@ -70,37 +87,29 @@ export function BPChat({ active, connection, context, onError }: {
     if (!text || !canAsk || !context || waiting || request.current) return;
     const local = localCheck(text, context);
     if (local && "error" in local) return showInputError(local.error);
-    let query: Question;
-    if (local) {
-      query = local;
-    } else {
-      if (!connection) return showInputError("自由提问需要先在「AI 辅助」连接模型。");
-      const messages: Message[] = [];
-      for (const previous of exchanges.filter(item => !item.local && item.answer).slice(-3)) {
-        messages.push({ role: "user", content: `${previous.label}：${previous.question}` },
-          assistantMessage(previous.answer!));
-      }
-      messages.push({ role: "user", content: text });
-      query = { messages, connection };
-    }
+    const prefix = confirmedPrefix(context);
+    const query: Question = local ?? { messages: chatMessages(exchanges, prefix, text), connection };
     setQuestion("");
-    const exchange = { label, question: text, local: Boolean(local) };
+    const exchange = { id: ++sequence.current, prefix, label, question: text, local: Boolean(local) };
     const controller = new AbortController();
     request.current = controller;
     setExchanges(items => [...items, exchange]);
     const update = (result: Partial<Exchange>) =>
-      setExchanges(items => items.map(item => item === exchange ? { ...item, ...result } : item));
+      setExchanges(items => items.map(item => item.id === exchange.id ? { ...item, ...result } : item));
     try {
-      const answer = await askAssistant(context, query, controller.signal);
+      const answer = await askAssistant(context, query, controller.signal, {
+        progress: progress => update({ progress }),
+        trace: trace => update({ trace }),
+      });
       if (!controller.signal.aborted) update({ answer });
       else update({ error: "提问已中止。" });
     } catch (error) {
       if (controller.signal.aborted) update({ error: "提问已中止。" });
-      else if (local) update({ error: error instanceof Error ? error.message : "本地核对失败，请重试。" });
       else {
-        setExchanges(items => items.filter(item => item !== exchange));
+        const message = error instanceof Error ? error.message : "提问失败，请重试。";
+        update({ error: message });
         setQuestion(draft => draft || text);
-        onError(error instanceof Error ? error.message : "提问失败，请重试。");
+        if (!local && connection) onError(message);
       }
     } finally {
       request.current = null;
@@ -113,17 +122,18 @@ export function BPChat({ active, connection, context, onError }: {
     </header>
     <div className="ai-panel-body">
       <div ref={transcript} className="ai-transcript" role="log" aria-label="本局对话" tabIndex={exchanges.length > 0 ? 0 : undefined}>
-        {!connection && !exchanges.length && <p className="ai-notice">可输入「双方分路」或「本手补位」。自由提问需要先在「AI 辅助」连接模型。</p>}
-        {exchanges.map((item, i) => <div className="ai-exchange" key={i}>
+        {!connection && !exchanges.length && <p className="ai-notice">可直接核对分路、补位或比较选手跨届数据。其他问题可能需要在「AI 辅助」连接模型。</p>}
+        {exchanges.map(item => <div className="ai-exchange" key={item.id}>
           <small>{item.label}{item.local && " · 本地核对"}</small><p className="ai-question">{item.question}</p>
           {item.answer?.reply || item.error
             ? <p className="ai-reply">{item.answer?.reply || item.error}</p>
             : <p className="ai-reply ai-reply-pending" role="status">
-                <span>正在回复</span>
+                <span>{item.progress ?? "正在回复"}</span>
                 <span className="loading-dots" aria-hidden="true"><i/><i/><i/></span>
               </p>}
           {item.answer?.evidence && <EvidenceDetails evidence={item.answer.evidence}/>}
           {item.answer?.analyticsEvidence && <TournamentDetails evidence={item.answer.analyticsEvidence}/>}
+          {item.trace && <ChatTraceView trace={item.trace}/>}
         </div>)}
       </div>
       <form className="ai-compose field-surface" autoComplete="off" onSubmit={event => {
@@ -132,14 +142,16 @@ export function BPChat({ active, connection, context, onError }: {
       }}>
         <label htmlFor={inputId} className="visually-hidden">询问 BP 建议</label>
         <input ref={input} id={inputId} name="question" type="text" autoComplete="off" maxLength={1500} value={question}
-          placeholder={connection ? "询问当前局面的 BP 建议…" : "核对分路或补位…"} onChange={event => setQuestion(event.target.value)}
+          placeholder={connection ? "询问当前局面的 BP 建议…" : "核对分路或比较选手跨届数据…"} onChange={event => setQuestion(event.target.value)}
           onKeyDown={event => {
             if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
               event.preventDefault();
             }
           }}
           disabled={!canAsk}/>
-        <button type="submit" aria-label="发送问题" disabled={!canAsk || !question.trim() || waiting}><CornerDownLeft size={16} aria-hidden="true"/></button>
+        {waiting
+          ? <button type="button" className="ai-stop" onClick={() => request.current?.abort()}>取消提问</button>
+          : <button type="submit" aria-label="发送问题" disabled={!canAsk || !question.trim()}><CornerDownLeft size={16} aria-hidden="true"/></button>}
       </form>
     </div>
   </section>;

@@ -112,3 +112,16 @@
   .top-inner[data-local] .brand { display: none; }
   .top-inner[data-local] nav button { padding-inline: clamp(3px, 1.4vw, 6px); }
 }
+
+.ai-trace-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-block: 6px; }
+.ai-trace-controls button {
+  border-radius: var(--radius-pill); border: 1px solid var(--primary-border);
+  background: var(--primary-tint); color: var(--primary-text); padding: 5px 10px;
+}
+.ai-trace-controls button:hover:enabled { background: var(--primary-hover); color: var(--canvas); }
+.ai-trace-controls button:disabled { background: var(--parchment); color: var(--muted); border-color: var(--hairline); }
+.ai-trace-controls :focus-visible { outline: 2px solid var(--primary-focus); outline-offset: 2px; }
+.ai-compose .ai-stop { width: auto; padding-inline: 12px; font-size: 13px; }
+@media (any-pointer: coarse) {
+  .ai-trace-controls button { min-height: 44px; }
+}

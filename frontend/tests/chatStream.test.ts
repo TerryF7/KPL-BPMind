@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { adviceContext, askAssistant, assistantMessage, readAssistantReply } from "../src/assistant/advice.ts";
+import { chatMessages, confirmedPrefix, gameKey } from "../src/assistant/chatMemory.ts";
+import { streamReply, type ChatTrace } from "../src/assistant/chatStream.ts";
+import { newSeries, recordHero } from "../src/draft/series.ts";
+
+const hero = { id: "109", name: "合成甲", lanes: ["中路"], roles: [], avatar: "" };
+const catalog = { heroes: [hero], fetchedAt: "2026-10-01", sourceUrl: "" };
+const context = adviceContext(newSeries(), catalog)!;
+const traceId = "0123456789abcdef".repeat(2);
+const step = { step: "candidates", kind: "tool", ms: 14, status: "ok", deps: ["route"],
+  retry: 0, refs: [1], callId: "0123456789abcdef", privateField: "secret" };
+const trace = { traceId, status: "ok", route: "mixed", ms: 32, steps: [step], privateField: "secret",
+  budget: { steps: 45, requests: 1, ms: 44968, tokens: null, privateField: "secret" } };
+const progress = { traceId, type: "progress", kind: "tool", status: "running", content: "secret" };
+const evidence = { callId: "pool", lane: "中路", heroes: [{ id: hero.id, name: hero.name, lanes: hero.lanes }], unknownLaneCount: 0 };
+const scope = { topic: "event" as const, leagueId: "20260004" };
+const analyticsEvidence = { callId: "events", leagueId: scope.leagueId, league: "合成年总", sourceVersion: "v1",
+  facts: [{ label: "普通局", value: "12" }], notes: [], scope };
+const answer = { reply: "合成回答", analyticsEvidence, evidence };
+const terminal = { traceId, type: "answer", answer, trace };
+function stream(...lines: unknown[]) {
+  const bytes = new TextEncoder().encode(lines.map(v => JSON.stringify(v)).join("\r\n"));
+  return new Response(new ReadableStream({
+    start(controller) {
+      for (let i = 0; i < bytes.length; i += 7) controller.enqueue(bytes.subarray(i, i + 7));
+      controller.close();
+    },
+  }), { headers: { "Content-Type": "application/x-ndjson; charset=utf-8" } });
+}
+function receive() {
+  const traces: ChatTrace[] = [], updates: string[] = [];
+  return { traces, updates, progress: (text: string) => updates.push(text), trace: (t: ChatTrace) => traces.push(t) };
+}
+const signal = new AbortController().signal;
+
+test("split UTF-8 frames expose only progress labels and verified mixed answers", async t => {
+  t.mock.method(globalThis, "fetch", async (_: string, options: RequestInit) => {
+    const headers = new Headers(options.headers);
+    assert.equal(headers.get("accept"), "application/x-ndjson");
+    assert.equal(headers.get("x-bpmind-local-only"), "1");
+    assert.ok(!headers.has("x-bpmind-connection"));
+    return stream(progress, terminal);
+  });
+  const events = receive();
+  const result = await askAssistant(context, { messages: [{ role: "user", content: "问" }], connection: null }, signal, events);
+  assert.deepEqual(result, answer);
+  assert.deepEqual(events.updates, ["查询数据 · 进行中"]);
+  assert.equal(events.traces[0].steps[0].kind, "查询数据");
+  assert.deepEqual(events.traces[0].budget, { steps: 45, requests: 1, ms: 44968, tokens: undefined });
+  assert.ok(!JSON.stringify(events).includes("secret"));
+  assert.deepEqual(assistantMessage(result), { role: "assistant", content: "赛事复盘", review: scope });
+  assert.throws(() => readAssistantReply({ ...answer, evidence: { ...evidence, heroes: [] } }, context));
+  assert.throws(() => readAssistantReply({ ...answer, analyticsEvidence: { ...analyticsEvidence, facts: [null] } }, context));
+});
+
+test("failed, incomplete and mismatched traces never emit answers", async () => {
+  const events = receive();
+  await assert.rejects(streamReply(stream(progress), signal, events), /提前结束/);
+  await assert.rejects(streamReply(stream(progress, { ...terminal, traceId: "b".repeat(32) }), signal, events), /核实/);
+  await assert.rejects(streamReply(stream({ ...terminal, trace: { ...trace, steps: [{}] } }), signal, events), /核实/);
+  await assert.rejects(streamReply(stream({ type: "error", detail: "已超时", trace, traceId }), signal, events), /已超时/);
+  assert.equal(events.traces.length, 1);
+});
+
+test("cancel releases the stream while waiting for another chunk", async () => {
+  const controller = new AbortController();
+  let cancelled = false;
+  const response = new Response(new ReadableStream({ cancel() { cancelled = true; } }));
+  const result = streamReply(response, controller.signal, receive());
+  controller.abort();
+  await assert.rejects(result, { name: "AbortError" });
+  assert.ok(cancelled && !response.body?.locked);
+});
+
+test("game boundary follows teams, version, sides and games, while undo removes stale answers", () => {
+  const key = gameKey(context, "one", "two");
+  for (const changed of [{ game: 2 }, { gameVersion: "changed" }, { team: "B" as const }]) {
+    assert.notEqual(gameKey({ ...context, ...changed }, "one", "two"), key);
+  }
+  assert.notEqual(gameKey(context, "three", "two"), key);
+  const next = adviceContext(recordHero(newSeries(), hero), catalog)!;
+  assert.equal(gameKey(next, "one", "two"), key);
+  assert.deepEqual(confirmedPrefix(next), [hero.id]);
+  const rounds = [1, 2, 3, 4].map(i => ({ label: "局面", question: String(i), prefix: [], local: false, answer }));
+  const latest = rounds[3];
+  const messages = chatMessages([...rounds, { ...latest, question: "旧分支", prefix: [hero.id] },
+    { ...latest, local: true }, { ...latest, answer: undefined }], ["110"], "下一手");
+  assert.deepEqual(messages.filter(m => m.role === "user").map(m => m.content), ["局面：2", "局面：3", "局面：4", "下一手"]);
+  assert.ok(!JSON.stringify(messages).includes("合成回答"));
+});
+
+test("optional JSON fallback keeps verified plain replies, without uploading the UI trace", async t => {
+  const events = receive();
+  t.mock.method(globalThis, "fetch", async (_: string, options: RequestInit) => {
+    const headers = new Headers(options.headers);
+    assert.equal(headers.get("x-bpmind-connection"), "saved");
+    assert.equal(headers.get("x-bpmind-local-only"), null);
+    assert.ok(!String(options.body).includes("traceId"));
+    return Response.json(answer);
+  });
+  const connection = { id: "saved", provider: "openai" as const, model: "fixture", baseUrl: "https://example.invalid" };
+  const result = await askAssistant(context, { messages: [{ role: "user", content: "问" }], connection }, signal, events);
+  assert.deepEqual(result, answer);
+  assert.deepEqual(events.traces, []);
+});
+
+test("unrecognized codes cannot expose provider text or raw tool identifiers", async () => {
+  const events = receive();
+  const unsafe = { ...step, step: "secret", deps: ["secret"], reason: "secret", kind: "secret" };
+  const final = { ...terminal, trace: { ...trace, route: "secret", steps: [unsafe] } };
+  await streamReply(stream(final), signal, events);
+  assert.ok(!JSON.stringify(events.traces).includes("secret"));
+  const unredacted = { ...terminal, trace: { ...trace, steps: [{ ...step, callId: "secret" }] } };
+  await assert.rejects(streamReply(stream(unredacted), signal, events), /核实/);
+});

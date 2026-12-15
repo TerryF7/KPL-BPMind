@@ -2,13 +2,16 @@
 
 import asyncio
 import json
+from time import perf_counter
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import SystemMessage
 
 from ..model.prompts import CHOICE_GUIDANCE, chat_instructions, model_snapshot
 from ..schemas import ChatAnswer, ChatRequest
+from ..services.conversation import preference_note
 from ..services.routing import TurnPolicy, draft_question, plan_turn
+from ..services.telemetry import elapsed, model_request, record
 from .replies import text_answer, validate_response
 
 
@@ -18,8 +21,38 @@ def _load_tool_runner():
     return run_with_tools
 
 
-async def run_bp_agent(request: ChatRequest, model: BaseChatModel) -> ChatAnswer:
+async def _snapshot(request, policy, *, isolated=False):
+    start = perf_counter()
+    data = await model_snapshot(request.context, include_relations=policy.candidates != "required")
+    instructions = chat_instructions(policy, has_evidence="bpEvidence" in data)
+    if "choiceEvidence" in data:
+        instructions += "\n" + CHOICE_GUIDANCE
+    if not isolated:
+        instructions += "\n" + preference_note(request)
+    record("snapshot", "ok", kind="context", ms=elapsed(start))
+    return instructions, ("user", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+
+
+async def _direct(model, instructions, messages):
+    reply = await model_request(lambda: model.ainvoke([SystemMessage(instructions), *messages]))
+    try:
+        return text_answer(validate_response(reply))
+    except ValueError:
+        if getattr(reply, "tool_calls", None) or getattr(reply, "invalid_tool_calls", None):
+            record("validate", "blocked", kind="plan", reason="invalid_call")
+        raise
+
+
+async def _draft_only(model, request, clause):
+    # 不再对本手子句重新路由，即使含有“搭配”或另一届赛事，也没有查询权限。
+    instructions, snapshot = await _snapshot(request, TurnPolicy("none", (), "none"), isolated=True)
+    return await _direct(model, instructions, [snapshot, ("user", "仅按当前局面给出本手建议。" + clause)])
+
+
+async def run_bp_agent(request: ChatRequest, model: BaseChatModel, *, draft_only=False) -> ChatAnswer:
     question = request.messages[-1].content
+    if draft_only:
+        return await _draft_only(model, request, question)
     previous = request.messages[-2].review if len(request.messages) > 1 else None
     policy = plan_turn(request.context, question, previous)
     if policy.history == "analytics":
@@ -35,28 +68,18 @@ async def run_bp_agent(request: ChatRequest, model: BaseChatModel) -> ChatAnswer
         review = await run(model, request.context, policy, REVIEW_PROMPT, messages)
         # 第二个请求不接收整届报告或先前复盘内容，也不开放工具。
         if current := draft_question(question):
-            draft = await model_snapshot(request.context)
-            guidance = chat_instructions(TurnPolicy("none", (), "none"), has_evidence="bpEvidence" in draft)
-            if "choiceEvidence" in draft:
-                guidance += "\n" + CHOICE_GUIDANCE
-            answer = await model.ainvoke([SystemMessage(guidance),
-                                         ("user", json.dumps(draft, ensure_ascii=False)),
-                                         ("user", "仅按当前局面给出本手建议。" + current)])
-            review.reply += "\n\n【本手建议】\n" + text_answer(validate_response(answer)).reply
+            answer = await _draft_only(model, request, current)
+            review.reply += "\n\n【本手建议】\n" + answer.reply
         return review
-    snapshot = await model_snapshot(request.context, include_relations=policy.candidates != "required")
-    instructions = chat_instructions(policy, has_evidence="bpEvidence" in snapshot)
-    if "choiceEvidence" in snapshot:
-        instructions += "\n" + CHOICE_GUIDANCE
+    instructions, snapshot = await _snapshot(request, policy)
     # 本手和时间受限的回放都排除整个复盘问答对。兼容旧客户端只做过滤，不解析标题。
     omitted = {j for i, item in enumerate(request.messages)
                if item.role == "assistant" and (item.review or item.content.startswith("【赛事复盘 · "))
                for j in (i - 1, i)}
-    messages = [("user", json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"))),
+    messages = [snapshot,
                 *((item.role, item.content) for i, item in enumerate(request.messages) if i not in omitted)]
     if not policy.queries:
-        reply = await model.ainvoke([SystemMessage(instructions), *messages])
-        return text_answer(validate_response(reply))
+        return await _direct(model, instructions, messages)
 
     run = await asyncio.to_thread(_load_tool_runner)
     return await run(model, request.context, policy, instructions, messages)
