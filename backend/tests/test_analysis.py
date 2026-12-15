@@ -128,11 +128,38 @@ def test_outputs_are_legal_and_relative_to_confirmed_lineups(
     assert "winEstimate" not in captured[0]["text"]["format"]["schema"]["properties"]
     instructions, snapshot = captured[0]["input"]
     assert instructions["role"] == "system" and snapshot["role"] == "user"
+    assert "近期加权 BP 率" in instructions["content"]
+    assert {1: "首轮禁用", 5: "蓝方一抢", 6: "同轮双选"}[hand] in instructions["content"]
     payload = json.loads(snapshot["content"])
     assert payload["context"]["history"] == context["history"]
     assert ("legalHeroes" in payload["context"]) == bool(count)
     assert payload["recommendations"] and "winEstimate" not in payload
     assert captured[0]["store"] is False and captured[0]["text"]["format"]["strict"] is True
+
+
+def test_second_ban_uses_same_filtered_options_in_chat_and_analysis(client, monkeypatch):
+    context = position(11, 3)
+    context["phase"] = "伪造的第一轮选择"
+    context["legalHeroes"][1]["lanes"] = ["发育路"]
+    context.update(game=2, sharedPickIds=["200"])
+    captured = mock_provider(monkeypatch, {"recommendations": [suggest(3)[i] for i in [0, 2]]})
+    result = post(client, context, estimate=False)
+    assert result.status_code == 200
+    plan = result.json()["decision"]
+    assert plan["shortlist"] == ["200", "202"] and plan["contestedIds"] == ["200"]
+    assert len(plan["banTargetGaps"]) == 1 and set(plan["banTargetGaps"][0]) == {"中路", "打野"}
+    instructions, snapshot = captured[0]["input"]
+    assert "第二轮禁用" in instructions["content"] and "保护我方已选" in instructions["content"]
+    assert "拆对方搭档" in instructions["content"] and "已占分路" in instructions["content"]
+    assert json.loads(snapshot["content"])["context"]["decision"] == plan
+    captured = mock_provider(monkeypatch, dict(heroIds=["200"], lanes=["中路"], reason="合成", risk="风险", response="应对"))
+    result = client.post("/api/ai/chat", json={
+        "context": context, "messages": [{"role": "user", "content": "按 BP 率看，这轮该拆对方哪个搭档？"}],
+    })
+    assert result.status_code == 200 and "合成候选0" in result.json()["reply"]
+    instructions, snapshot, _ = captured[0]["input"]
+    assert "第二轮禁用" in instructions["content"] and "sharedPickIds" not in snapshot["content"]
+    assert json.loads(snapshot["content"])["decision"] == plan
 
 
 def test_last_pick_keeps_alternative_lanes_and_detects_conflicts_without_changing_legality(client, monkeypatch):

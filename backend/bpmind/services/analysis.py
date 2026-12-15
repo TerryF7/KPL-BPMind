@@ -15,7 +15,7 @@ from ..draft.lanes import double_pick
 from ..model.round import RoundChoice, round_model, selected_plan
 from ..history.lanes import with_match_lanes
 from ..model.connection import CoachError, ModelConnection, model_session, prepare_model
-from ..model.prompts import CHOICE_GUIDANCE, DETAIL_INSTRUCTIONS, INSTRUCTIONS, RELATION_GUIDANCE, model_snapshot
+from ..model.prompts import DETAIL_INSTRUCTIONS, INSTRUCTIONS, decision_instructions, model_snapshot
 from ..schemas import Context, FinishedPosition, HeroId, WireModel
 
 
@@ -130,11 +130,7 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
     snapshot = await model_snapshot(position, plan=plan, include_choice=include_choice)
     payload = {"context": snapshot, "recommendations": True}
     pair = double_pick(position)
-    instructions = DETAIL_INSTRUCTIONS if pair else INSTRUCTIONS
-    if "bpEvidence" in snapshot:
-        instructions += "\n" + RELATION_GUIDANCE
-    if "choiceEvidence" in snapshot:
-        instructions += "\n" + CHOICE_GUIDANCE
+    instructions = decision_instructions(DETAIL_INSTRUCTIONS if pair else INSTRUCTIONS, position, snapshot)
     if usage is not None:
         usage["choice"] = "choiceEvidence" in snapshot
         usage["relations"] = "bpEvidence" in snapshot and "error" not in snapshot["bpEvidence"]

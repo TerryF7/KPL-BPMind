@@ -129,7 +129,8 @@ class Capture:
         snapshot = _object(messages[0]) if messages else {}
         if "legalHeroes" in snapshot:
             call.snapshot = True
-            visible = self.turn.context.model_dump(by_alias=True, exclude_none=True, exclude={"bp_reference"})
+            visible = self.turn.context.model_dump(by_alias=True, exclude_none=True,
+                                                   exclude={"bp_reference", "shared_pick_ids", "blue_team_id", "red_team_id"})
             extras = {"laneGaps"} if snapshot.get("history") else set()
             if "decision" in snapshot:
                 from bpmind.draft.decision import decision

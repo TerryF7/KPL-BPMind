@@ -25,8 +25,10 @@ def selected_plan(plan: Plan, choice: RoundChoice) -> Plan:
         raise ValueError("英雄或分路不属于同一个可行方案")
     selected = option.model_copy(update={"reason": choice.reason + "\n" + option.reason,
                                          "risk": choice.risk, "response": choice.response})
-    return Plan(shortlist=option.hero_ids, options=[selected, *(o for o in plan.options if o != option)],
-                source=plan.source)
+    return plan.model_copy(update={
+        "shortlist": option.hero_ids, "options": [selected, *(o for o in plan.options if o != option)],
+        "contested_ids": [h for h in option.hero_ids if h in plan.contested_ids],
+    })
 
 
 

@@ -20,6 +20,18 @@ def weight(day: date, before: date, half_life: int | None = HALF_LIFE) -> float:
 
 
 @dataclass
+class LaneStats:
+    """候选英雄在指定分路出场时的搭档、后选交手。另一名英雄可走任意分路。"""
+    picks: float = 0
+    allies: Counter = field(default_factory=Counter)
+    together: Counter = field(default_factory=Counter)
+    versus: Counter = field(default_factory=Counter)
+    wins: Counter = field(default_factory=Counter)
+    meetings: Counter = field(default_factory=Counter)
+    victories: Counter = field(default_factory=Counter)
+
+
+@dataclass
 class Season:
     names: dict = field(default_factory=dict)
     teams: dict = field(default_factory=dict)
@@ -30,12 +42,16 @@ class Season:
     blocked: Counter = field(default_factory=Counter)
     chosen: Counter = field(default_factory=Counter)
     picks: Counter = field(default_factory=Counter)
+    bans: Counter = field(default_factory=Counter)
     allies: Counter = field(default_factory=Counter)
     versus: Counter = field(default_factory=Counter)
     wins: Counter = field(default_factory=Counter)
     mastery: dict = field(default_factory=lambda: defaultdict(Counter))
+    by_lane: dict[tuple[str, str], LaneStats] = field(default_factory=lambda: defaultdict(LaneStats))
     # 原始局数只用于展示，不能把加权值称为实际局数。
     appearances: Counter = field(default_factory=Counter)
+    pick_games: Counter = field(default_factory=Counter)
+    ban_games: Counter = field(default_factory=Counter)
     together: Counter = field(default_factory=Counter)
     meetings: Counter = field(default_factory=Counter)
     victories: Counter = field(default_factory=Counter)
@@ -64,21 +80,40 @@ def season(before: date, half_life: int | None = HALF_LIFE) -> Season:
                 result.mass += w
                 rounds = {h: t.number for t in g.turns for h in t.heroes}
                 result.names.update({h: event.heroes[h] for h in rounds})
+                # 与赛事分析 BP 率口径一致。全局消耗不明只影响机会分母，不影响实际禁选计数。
+                for turn in g.turns:
+                    if turn.kind == "ban":
+                        for hero in turn.heroes:
+                            result.bans[hero] += w
+                            result.ban_games[hero] += 1
                 for side, team in enumerate(g.teams):
                     result.teams[team.id] = team.name
                     for p in team.lineup:
                         result.picks[p.hero] += w
+                        result.pick_games[p.hero] += 1
                         result.mastery[team.id][p.hero, p.lane, p.name] += w
                         result.appearances[team.id, p.hero, p.lane, p.name] += 1
+                        stats = result.by_lane[p.hero, p.lane]
+                        stats.picks += w
+                        for partner in team.picks:
+                            if partner != p.hero:
+                                stats.allies[partner] += w
+                                stats.together[partner] += 1
                     for pair in combinations(team.picks, 2):
                         result.allies[pair] += w
                         result.together[pair] += 1
-                    for a, b in product(team.picks, g.teams[1-side].picks):
+                    for player, b in product(team.lineup, g.teams[1-side].picks):
+                        a = player.hero
                         if rounds[a] <= rounds[b]:
                             continue
+                        stats = result.by_lane[a, player.lane]
+                        stats.versus[b] += w
+                        stats.meetings[b] += 1
                         result.versus[a, b] += w
                         result.meetings[a, b] += 1
                         if g.winner == side:
+                            stats.wins[b] += w
+                            stats.victories[b] += 1
                             result.wins[a, b] += w
                             result.victories[a, b] += 1
                 # 不明全局消耗的局可以统计出场和交手，不能假定同轮可用机会。
@@ -102,6 +137,8 @@ def annual_choice(position: Context, data: Season, limit: int | None, half_life=
     if not ref or not data.known:
         return None
     number, window = next((n, w) for n, w in enumerate(WINDOWS, 1) if position.turn in w)
+    first_pick = next((n for n, w in enumerate(WINDOWS, 1)
+                       if n > number and TURNS[w[0] - 1][1] == "pick"), None)
     same = [n for n, w in enumerate(WINDOWS, 1)
             if TURNS[w[0] - 1][1] == position.kind]
     rows = []
@@ -116,11 +153,20 @@ def annual_choice(position: Context, data: Season, limit: int | None, half_life=
         hits = data.chosen[number, h.id]
         prior = (sum(data.chosen[n, h.id] for n in same) + .5) / (sum(map(available, same)) + 10)
         score = (hits + 12 * prior) / (opportunities + 12)
-        rows.append(dict(heroId=h.id, turn=round(score, 7), weightedChosen=round(hits, 2),
-                         weightedAvailable=round(opportunities, 2)))
+        row = dict(heroId=h.id, turn=round(score, 7), weightedChosen=round(hits, 2),
+                   weightedAvailable=round(opportunities, 2))
+        if position.kind == "ban" and first_pick:
+            row.update(nextPickChosen=round(data.chosen[first_pick, h.id], 2),
+                       nextPickAvailable=round(available(first_pick), 2))
+        if data.games and data.mass:
+            picks, bans = data.pick_games[h.id], data.ban_games[h.id]
+            row.update(picks=picks, bans=bans, bpRate=round((picks + bans) / data.games, 6),
+                       weightedBpRate=round((data.picks[h.id] + data.bans[h.id]) / data.mass, 6),
+                       weightedPickRate=round(data.picks[h.id] / data.mass, 6))
+        rows.append(row)
     rows.sort(key=lambda r: (-r["turn"], r["heroId"]))
     return dict(league=f"{ref.cutoff.year}年全年赛事", start=ref.cutoff.replace(month=1, day=1).isoformat(),
-                before=ref.decision_date, games=data.known, halfLifeDays=half_life, round=number,
+                before=ref.decision_date, games=data.known, seasonGames=data.games, halfLifeDays=half_life, round=number,
                 turns=list(window), rows=rows[:limit]) if rows else None
 
 

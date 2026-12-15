@@ -98,6 +98,8 @@ class Context(WireModel):
     bp_reference: BPReference | None = None
     blue_team_id: HeroId | None = None
     red_team_id: HeroId | None = None
+    # 本手合法池中，双方都未在前局消耗的英雄。未提供时不能假定对方也能选。
+    shared_pick_ids: list[HeroId] | None = Field(default=None, max_length=256)
     # 只由服务端生成，不接受客户端传入的样本数。
     _lane_sample: LaneSample | None = PrivateAttr(default=None)
 
@@ -121,6 +123,10 @@ class Context(WireModel):
         if self.turn != len(self.history) + 1:
             raise ValueError("手数与已确认局面不符。")
         _check_public_pool(self)
+        if self.shared_pick_ids is not None:
+            shared = set(self.shared_pick_ids)
+            if len(shared) != len(self.shared_pick_ids) or not shared <= {h.id for h in self.legal_heroes}:
+                raise ValueError("双方可选英雄必须是本手合法池中不重复的英雄。")
         return self
 
 

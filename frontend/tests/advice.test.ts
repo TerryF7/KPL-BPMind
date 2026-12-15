@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { adviceContext, askAssistant, assistantMessage, canPair, localCheck, readAssistantReply } from "../src/assistant/advice.ts";
+import { forecastMatchup, requestBPAnalysis } from "../src/assistant/bpAnalysis.ts";
 import type { Catalog } from "../src/heroes/catalog.ts";
 import { finishGame, newSeries, recordHero, type Series } from "../src/draft/series.ts";
 
@@ -57,6 +58,36 @@ test("a side swap keeps global pick restrictions with the team in the lookup sna
   assert.equal(snapshot.kind, "pick");
   assert.equal(snapshot.legalHeroes.some(hero => hero.id === redPick.heroId), false);
   assert.equal(snapshot.legalHeroes.some(hero => hero.id === bluePick.heroId), true);
+});
+
+test("shared picks exclude either team's spent forms, retain past bans and stay out of forecasts", async t => {
+  const heroes = Array.from({ length: 27 }, (_, i) => ({
+    ...catalog.heroes[0], id: String(i === 4 ? 581 : i === 20 ? 582 : 100 + i), name: `样例${i}`,
+  }));
+  const pool = { ...catalog, heroes };
+  assert.equal(adviceContext(newSeries(), pool)!.sharedPickIds, undefined);
+  const first = heroes.slice(0, 20).reduce((s, h) => recordHero(s, h), newSeries());
+  let second: Series = { ...finishGame(first, "A"), blueTeam: "B" };
+  assert.equal(adviceContext({ ...second, globalBP: false }, pool)!.sharedPickIds, undefined);
+  const ban = adviceContext(second, pool)!;
+  // B bans against A. A spent 581, B spent 105, neither spent the previously banned 100.
+  assert.ok(!ban.legalHeroes.some(h => h.id === "582") && ban.legalHeroes.some(h => h.id === "105"));
+  assert.ok(!ban.sharedPickIds!.includes("105") && ban.sharedPickIds!.includes("100"));
+  for (const hero of heroes.slice(21, 25)) second = recordHero(second, hero);
+  const pick = adviceContext(second, pool)!;
+  assert.ok(pick.legalHeroes.some(h => h.id === "582") && !pick.legalHeroes.some(h => h.id === "105"));
+  assert.ok(!pick.sharedPickIds!.includes("582") && !pick.sharedPickIds!.includes("121"));
+  second = recordHero(second, heroes[25]);
+  const context = adviceContext(second, pool)!;
+  assert.ok(!context.sharedPickIds!.includes("125") && context.sharedPickIds!.includes("126"));
+  t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
+    const body = JSON.parse(options.body as string);
+    assert.deepEqual(body.context.legalHeroes, []);
+    assert.ok(!("sharedPickIds" in body.context));
+    return Response.json({ recommendations: [], winEstimate: { blue: 50, red: 50, reason: "合成" } });
+  });
+  await requestBPAnalysis(context, { recommendations: false, winEstimate: true }, null,
+    new AbortController().signal, forecastMatchup(second, {}));
 });
 
 test("lookup evidence uses complete lane data for the requested position, while legacy replies stay plain", () => {

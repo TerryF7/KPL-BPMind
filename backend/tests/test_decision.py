@@ -6,9 +6,10 @@ from datetime import date, timedelta
 import pytest
 
 from bpmind.draft.decision import decision
+from bpmind.draft.lanes import fitting_choices, recommendation_gaps, side_gaps
 from bpmind.history.advice import Season, weight
 from bpmind.history.lanes import with_match_lanes
-from bpmind.model.prompts import model_snapshot
+from bpmind.model.prompts import DRAFT_GUIDANCE, model_snapshot, phase_guidance
 from bpmind.model.round import RoundChoice, selected_plan
 from bpmind.schemas import Context
 from bpmind.services.team_pool import team_pool
@@ -96,3 +97,156 @@ def test_weighted_season_and_team_pool(monkeypatch):
     assert "redTeamId" not in snapshot and "bpReference" not in snapshot
     assert [h["id"] for h in snapshot["legalHeroes"]] == plan.shortlist
     assert "未使用职业选择偏好" in decision(ctx, False).source
+
+
+def second_ban(turn=11):
+    ctx = board(turn)
+    # 蓝方已锁中、对抗、发育。红方已锁打野、游走、发育。
+    for action, lane in zip(ctx.history[4:], ["中路", "打野", "游走", "对抗路", "发育路", "发育路"]):
+        action.lanes = [lane]
+    return ctx
+
+
+def test_second_ban_only_targets_primary_lane_even_with_secondary_records():
+    ctx = second_ban()
+    ctx.history[4].lanes = ["中路", "打野"]
+    ctx.legal_heroes[0].lanes = ["中路", "游走"]
+    ctx._lane_sample = {"counts": {"5": {"中路": 99, "打野": 1}, "101": {"中路": 99, "游走": 1}},
+                        "name": "合成", "games": 100, "league": "2026"}
+    plan = decision(ctx)
+    assert len(plan.ban_target_gaps) == 1 and set(plan.ban_target_gaps[0]) == {"打野", "游走"}
+    assert plan.shortlist == ["102", "104", "582"]
+    assert "对方按常用分路尚缺" in plan.render()
+    # 即使次分路出场很多，也不能把已选中路改成打野，或把另一名中路当游走禁用。
+    ctx.lane_sample["counts"]["101"] = {"中路": 51, "游走": 49}
+    ctx.lane_sample["counts"]["5"] = {"中路": 50, "打野": 50}
+    assert decision(ctx).ban_target_gaps == plan.ban_target_gaps
+    assert decision(ctx).shortlist == plan.shortlist
+    assert decision(second_ban(12)).shortlist == ["101", "581"]
+
+
+def test_current_picks_use_one_lane_without_restricting_manual_lookups():
+    ctx = board(7)
+    ctx.history[4].lanes = ["游走", "中路"]
+    ctx.history[5].lanes = ["中路", "游走"]
+    ctx.legal_heroes[0].lanes = ["中路", "打野"]
+    ctx.legal_heroes[1].lanes = ["游走", "打野"]
+    counts = {a.hero_id: dict.fromkeys(a.lanes, 10) for a in ctx.history}
+    counts.update({h.id: dict.fromkeys(h.lanes, 10) for h in ctx.legal_heroes})
+    ctx._lane_sample = dict(league="2026", name="合成", games=100, counts=counts)
+    plan = decision(ctx)
+    assert plan.shortlist == ["102", "104", "582"]
+    assert plan.contested_ids == ["104"]
+    snapshot = asyncio.run(model_snapshot(ctx, plan=plan))
+    assert len(snapshot["laneGaps"]["red"]) == 1
+    assert "中路" not in snapshot["laneGaps"]["red"][0]
+    assert any(group[0][0].id == "101" for group in fitting_choices(ctx, side_gaps(ctx, "red")))
+
+
+def test_confirmed_primary_conflict_is_resolved_before_looking_at_candidates():
+    ctx = second_ban()
+    ctx.history[4].lanes = ["中路", "打野"]
+    ctx.history[7].lanes = ["中路", "对抗路"]
+    ctx._lane_sample = dict(league="2026", name="合成", games=100,
+                            counts={"5": {"中路": 99, "打野": 1}, "8": {"中路": 60, "对抗路": 40}})
+    gaps = recommendation_gaps(ctx, "blue")
+    assert len(gaps) == 1 and set(gaps[0]) == {"打野", "游走"}
+    ctx.legal_heroes = ctx.legal_heroes[:1]
+    assert not decision(ctx).options
+
+
+def test_all_phases_and_local_explanations_stay_on_requested_tactics():
+    excluded = ("摇摆", "换路", "暴露", "资源分配", "资源需求", "经济分配", "经济来源")
+    for turn in range(1, 21):
+        ctx = board(turn)
+        for side in ("blue", "red"):
+            lanes = iter(["发育路", "对抗路", "打野", "中路", "游走"])
+            for action in ctx.history:
+                if action.kind == "pick" and action.side == side:
+                    action.lanes = [next(lanes)]
+        plan = decision(ctx)
+        assert plan.options
+        text = DRAFT_GUIDANCE + phase_guidance(ctx) + plan.model_dump_json()
+        assert not any(word in text for word in excluded)
+
+
+def test_second_ban_protects_own_and_splits_enemy_only_in_candidate_lane(monkeypatch):
+    ctx = second_ban()
+    ctx = Context.model_validate({**ctx.model_dump(by_alias=True), "phase": "合成二轮方向",
+                                  "bpReference": {"decisionDate": "2026-10-02"}})
+    data = Season(games=100, mass=100)
+    monkeypatch.setattr("bpmind.draft.decision.season", lambda _: data)
+    data.picks.update({"5": 20, "6": 25})
+    for name, lane, count in [("104", "打野", 10), ("102", "中路", 30), ("582", "游走", 4)]:
+        stats = data.by_lane[name, lane]
+        stats.picks = count
+        stats.together["5"] = stats.allies["5"] = count
+        stats.meetings["6"] = stats.versus["6"] = count
+        stats.victories["6"] = stats.wins["6"] = count - 1
+    # 反向交手、己方搭档都不能作为本次禁用证据。
+    wrong = data.by_lane["102", "游走"]
+    wrong.meetings["5"] = wrong.versus["5"] = wrong.wins["5"] = wrong.victories["5"] = 20
+    wrong.together["6"] = wrong.allies["6"] = 20
+    plan = decision(ctx, False)
+    assert plan.shortlist[0] == "104"
+    assert "与对方已选5同队 10 局" in plan.options[0].reason
+    assert "保护我方已选6" in plan.options[0].reason and "10 局 9 胜" in plan.options[0].reason
+    assert all("保护我方" not in o.reason and "拆搭档" not in o.reason for o in plan.options[1:])
+
+
+def test_early_heat_and_first_pick_opportunity_use_different_denominators(monkeypatch):
+    data = Season(names={"101": "101", "102": "102"}, games=100, known=80, mass=50)
+    for module in ("history.advice", "draft.decision"):
+        monkeypatch.setattr(f"bpmind.{module}.season", lambda _: data)
+    data.windows.update({1: 40, 5: 30})
+    for h in data.names:
+        data.chosen[1, h] = data.chosen[5, h] = 5
+    data.pick_games.update({"101": 10, "102": 50})
+    data.ban_games.update({"101": 35, "102": 15})
+    data.picks.update({"101": 5, "102": 30})
+    data.bans.update({"101": 10, "102": 10})
+    ctx = board(1)
+    ctx = Context.model_validate({**ctx.model_dump(by_alias=True), "phase": "合成热度",
+                                  "bpReference": {"decisionDate": "2026-10-02"}})
+    plan = decision(ctx, True)
+    assert plan.shortlist[0] == "102"
+    assert "BP 率 65.0%，出场 50 局" in plan.render() and "加权 BP 率 80.0%" in plan.render()
+    snapshot = asyncio.run(model_snapshot(ctx, plan=plan, include_choice=True))
+    evidence = snapshot["choiceEvidence"]
+    assert (evidence["seasonGames"], evidence["games"]) == (100, 80)
+    row = next(r for r in evidence["rows"] if r["heroId"] == "102")
+    assert row["weightedAvailable"] == 40 and row["nextPickAvailable"] == 30
+    assert row["weightedPickRate"] == .6 and row["bans"] == 15
+    assert "choiceEvidence" not in asyncio.run(model_snapshot(ctx, include_choice=False))
+
+
+def test_contested_pool_obeys_previous_games_turns_and_future_picks():
+    ctx = board(5)
+    assert "以抢代禁" in decision(ctx).render()
+    ctx.game = 2
+    assert not decision(ctx).contested_ids
+    ctx.shared_pick_ids = ["102", "104"]
+    plan = decision(ctx)
+    assert plan.contested_ids == ["102", "104"]
+    assert "以抢代禁" not in plan.options[0].reason
+    assert "sharedPickIds" not in asyncio.run(model_snapshot(ctx, plan=plan))
+    for invalid in [["102", "102"], ["999"]]:
+        with pytest.raises(ValueError):
+            Context.model_validate({**ctx.model_dump(by_alias=True), "sharedPickIds": invalid})
+    assert "留抢" in decision(board(1)).options[0].risk
+    assert not decision(board(2)).contested_ids
+    assert not decision(second_ban()).contested_ids  # 对方缺的打野、游走均已被我方锁定
+    for turn in [10, 18, 19, 20]:
+        ctx = board(turn)
+        for side in ["red", "blue"]:
+            lanes = iter(["发育路", "对抗路", "打野", "中路", "游走"])
+            for a in ctx.history:
+                if a.kind == "pick" and a.side == side:
+                    a.lanes = [next(lanes)]
+        plan = decision(ctx)
+        assert plan.options
+        if turn in (10, 20):
+            assert not plan.contested_ids
+        else:
+            assert "游走" in plan.options[0].lanes and "蓝方锁阵" in plan.options[0].response
+            assert "以抢代禁" in plan.options[0].reason

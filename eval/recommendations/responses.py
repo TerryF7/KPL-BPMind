@@ -34,7 +34,7 @@ class Reply(BaseModel):
 def key(task):
     payload = [task.label, task.case.game.id, task.case.context.model_dump(by_alias=True),
                analysis.INSTRUCTIONS, prompts.RELATION_GUIDANCE, prompts.CHOICE_GUIDANCE, prompts.DETAIL_INSTRUCTIONS,
-               prompts.PROMPT_VERSION, enabled()]
+               prompts.phase_guidance(task.case.context), prompts.PROMPT_VERSION, enabled()]
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 

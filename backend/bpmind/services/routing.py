@@ -16,6 +16,16 @@ def detailed_advice(question: str) -> bool:
     return bool(re.search(r"详细|深入|展开", question) and re.search(r"推荐|建议|怎么[选禁拿]", question))
 
 
+def tactical_advice(question: str) -> bool:
+    if re.search(r"什么是|什么意思|是什么意思|历史上|复盘|举例|定义", question):
+        return False
+    return bool(re.search(
+        r"以抢代(?:禁|ban)|留抢|抢谁|该抢|先抢谁|拆(?:谁|对方|对面|哪|搭档)|保护性禁用|封锁谁|"
+        r"(?:该|怎么|如何|这轮|本轮|建议)\s*(?:禁|ban|pick)|(?:禁|ban|pick)\s*(?:谁|哪个)",
+        question, re.I,
+    ))
+
+
 def round_advice(question: str) -> bool:
     """只识别独立的快捷问题，保留用户追加的战术条件和追问。"""
     return bool(re.fullmatch(r"(?:这(?:一)?|本)轮的?(?:BP)?推荐[。?？]?", re.sub(r"\s+", "", question), re.I))
@@ -142,7 +152,8 @@ def plan_turn(position: Context, question: str, previous: ReviewScope | None = N
     follows = previous and (relative or re.search(r"呢|那|再看|同届|这届|他们|他还|她还|换成|还有|其中|这场|刚才", question))
     lane_only = re.search(r"分路|哪条路|打过什么位置", question) and not _REVIEW.search(question)
     if ((not reference or reference.live) and not lane_only
-            and (event or ((_REVIEW.search(question) or follows or relative == "previous") and not _CURRENT.search(question))
+            and (event or ((_REVIEW.search(question) or follows or relative == "previous")
+                           and not _CURRENT.search(question) and not tactical_advice(question))
                  or re.search(r"复盘|赛事分析|历史战绩|最近一届|最新一届", question))):
         anchor = previous.leagueId if follows else None
         return TurnPolicy("none", (), "analytics", review_league(question, anchor), relative,

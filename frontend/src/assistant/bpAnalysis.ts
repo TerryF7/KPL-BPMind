@@ -122,7 +122,7 @@ export async function requestBPAnalysis(context: AnalysisContext, requested: Ana
   const response = await fetch("/api/ai/analysis", {
     method: "POST", cache: "no-store", redirect: "error", signal,
     headers: { "Content-Type": "application/json", ...connectionHeaders(features.recommendations ? connection : null) },
-    body: JSON.stringify({ context: features.recommendations ? context : { ...context, legalHeroes: [] }, ...features,
+    body: JSON.stringify({ context: features.recommendations ? context : { ...context, legalHeroes: [], sharedPickIds: undefined }, ...features,
       matchup: features.winEstimate ? matchup : undefined }),
   });
   const body: unknown = await response.json().catch(() => null);

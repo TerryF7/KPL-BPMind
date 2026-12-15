@@ -1,7 +1,7 @@
 import { streamReply, type ChatEvents } from "./chatStream.ts";
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import { snapshotDate, type Catalog } from "../heroes/catalog.ts";
-import { consecutiveTurnsAt, phaseNames, turns } from "../draft/bpRules.ts";
+import { actionUsesHero, consecutiveTurnsAt, phaseNames, turns } from "../draft/bpRules.ts";
 import { currentTurns, isPeak, otherTeam, teamOnSide, unavailableReason, type Series, type Team } from "../draft/series.ts";
 
 export function confirmedHistory(series: Series, catalog: Catalog) {
@@ -16,6 +16,12 @@ export function confirmedHistory(series: Series, catalog: Catalog) {
 export function adviceContext(series: Series, catalog: Catalog | null, teamIds: Partial<Record<Team, string>> = {}) {
   const turn = currentTurns(series)[series.history.length];
   if (!turn || !catalog || isPeak(series)) return null;
+  const legalHeroes = catalog.heroes
+    .filter(hero => !hero.scopeNote && !unavailableReason(series, hero))
+    .map(({ id, name, roles, lanes }) => ({ id, name, roles, lanes }));
+  // 本手合法池已按换边后的目标战队过滤。双方都能抢还要求任一队前局均未选用。
+  const priorPicks = series.globalBP && series.games.length > 0
+    ? series.games.flatMap(game => game.history.filter(action => action.kind === "pick")) : null;
   return {
     game: series.games.length + 1,
     turn: series.history.length + 1,
@@ -30,9 +36,9 @@ export function adviceContext(series: Series, catalog: Catalog | null, teamIds: 
     gameVersion: catalog.gameVersion || "未知",
     bpReference: { decisionDate: snapshotDate(new Date().toISOString()) },
     history: confirmedHistory(series, catalog),
-    legalHeroes: catalog.heroes
-      .filter(hero => !hero.scopeNote && !unavailableReason(series, hero))
-      .map(({ id, name, roles, lanes }) => ({ id, name, roles, lanes })),
+    legalHeroes,
+    ...(priorPicks && { sharedPickIds: legalHeroes
+      .filter(hero => !priorPicks.some(action => actionUsesHero(action, hero))).map(hero => hero.id) }),
   };
 }
 

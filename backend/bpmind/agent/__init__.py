@@ -10,10 +10,12 @@ from langchain_core.messages import SystemMessage
 from ..draft.decision import decision
 from ..draft.lanes import double_pick
 from ..model.round import RoundChoice, round_model, selected_plan
-from ..model.prompts import CHOICE_GUIDANCE, DETAIL_INSTRUCTIONS, RELATION_GUIDANCE, chat_instructions, model_snapshot
+from ..model.prompts import (
+    CHOICE_GUIDANCE, DETAIL_INSTRUCTIONS, chat_instructions, decision_instructions, model_snapshot, phase_guidance,
+)
 from ..schemas import ChatAnswer, ChatRequest
 from ..services.conversation import preference_note
-from ..services.routing import TurnPolicy, detailed_advice, draft_question, plan_turn, round_advice
+from ..services.routing import TurnPolicy, detailed_advice, draft_question, plan_turn, round_advice, tactical_advice
 from ..services.telemetry import elapsed, model_request, record
 from .replies import missing_advice, text_answer, validate_response
 
@@ -32,6 +34,8 @@ async def _snapshot(request, policy, *, isolated=False):
         plan = await asyncio.to_thread(decision, position)
     data = await model_snapshot(position, include_relations=policy.candidates != "required", plan=plan)
     instructions = chat_instructions(policy, has_evidence="bpEvidence" in data)
+    if plan is not None:
+        instructions += "\n" + phase_guidance(position)
     if "choiceEvidence" in data:
         instructions += "\n" + CHOICE_GUIDANCE
     if not isolated:
@@ -56,11 +60,7 @@ async def _strategy(model, request, question, *, isolated=False):
     if not plan.options:
         return ChatAnswer(reply=plan.source)
     snapshot = await model_snapshot(request.context, plan=plan)
-    instructions = DETAIL_INSTRUCTIONS
-    if "choiceEvidence" in snapshot:
-        instructions += "\n" + CHOICE_GUIDANCE
-    if "bpEvidence" in snapshot:
-        instructions += "\n" + RELATION_GUIDANCE
+    instructions = decision_instructions(DETAIL_INSTRUCTIONS, request.context, snapshot)
     if not isolated:
         instructions += "\n" + preference_note(request)
     messages = [SystemMessage(instructions), ("user", json.dumps(snapshot, ensure_ascii=False)), ("user", question)]
@@ -115,6 +115,7 @@ async def run_bp_agent(request: ChatRequest, model: BaseChatModel, *, draft_only
             review.reply += "\n\n【本手建议】\n" + answer.reply
         return review
     if (round_advice(question) or detailed_advice(question)
+            or (tactical_advice(question) and policy.candidates != "required")
             or ((double_pick(request.context) or request.context.lane_sample is not None)
                 and any(word in question for word in ("推荐", "建议", "怎么选", "怎么禁", "拿谁", "选谁", "禁谁"))
                 and policy.candidates != "required")):
