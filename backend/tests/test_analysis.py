@@ -105,19 +105,26 @@ def test_chat_and_analysis_release_separate_clients_on_failure(client, monkeypat
 def test_outputs_are_legal_and_relative_to_confirmed_lineups(
         client, monkeypatch, hand, pool, recommend, estimate, count, forecast):
     choices = suggest(count)
-    prediction = {"blue": 54, "reason": "仅基于已亮英雄的模型估计。"} if forecast else None
-    captured = mock_provider(monkeypatch, {"recommendations": choices, "winEstimate": prediction})
+    captured = mock_provider(monkeypatch, {"recommendations": choices})
     context = position(hand, pool)
     result = post(client, context, recommend, estimate)
-    assert result.status_code == 200 and len(captured) == 1
-    assert result.json() == {"recommendations": choices,
-                             "winEstimate": {**prediction, "red": 46} if forecast else None}
+    assert result.status_code == 200 and len(captured) == int(bool(count))
+    assert result.json()["recommendations"] == choices
+    win = result.json()["winEstimate"]
+    if forecast:
+        assert 0 < win["blue"] < 100 and win["blue"] + win["red"] == 100
+        assert "历史普通局" in win["reason"]
+    else:
+        assert win is None
+    if not count:
+        return
+    assert "winEstimate" not in captured[0]["text"]["format"]["schema"]["properties"]
     instructions, snapshot = captured[0]["input"]
     assert instructions["role"] == "system" and snapshot["role"] == "user"
     payload = json.loads(snapshot["content"])
     assert payload["context"]["history"] == context["history"]
     assert ("legalHeroes" in payload["context"]) == bool(count)
-    assert (payload["recommendations"], payload["winEstimate"]) == (bool(count), forecast)
+    assert payload["recommendations"] and "winEstimate" not in payload
     assert captured[0]["store"] is False and captured[0]["text"]["format"]["strict"] is True
 
 
@@ -131,7 +138,7 @@ def test_last_pick_keeps_alternative_lanes_and_detects_conflicts_without_changin
     for action in context["history"]:
         if action["kind"] == "pick":
             action["lanes"] = next(lanes[action["side"]])
-    captured = mock_provider(monkeypatch, {"recommendations": suggest(3), "winEstimate": None})
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(3)})
     assert post(client, context, estimate=False).status_code == 200
     snapshot = json.loads(captured[0]["input"][1]["content"])["context"]
     assert snapshot["laneGaps"]["blue"] == "图鉴分路冲突"
@@ -139,21 +146,19 @@ def test_last_pick_keeps_alternative_lanes_and_detects_conflicts_without_changin
     assert snapshot["legalHeroes"] == context["legalHeroes"]
 
 
-def test_completed_forecast_keeps_pick_metadata_and_does_not_infer_missing_lanes_from_roles(client, monkeypatch):
-    context = position(21)
-    lanes = {"blue": iter([["中路", "游走"], ["中路"], ["打野"], ["发育路"], ["对抗路"]]),
-             "red": iter([[], ["中路"], ["打野"], ["发育路"], ["对抗路"]])}
-    for action in context["history"]:
-        if action["kind"] == "pick":
-            action["lanes"] = next(lanes[action["side"]])
-            if not action["lanes"]:
-                action["roles"] = ["辅助"]
-    captured = mock_provider(monkeypatch, {"recommendations": [], "winEstimate": {"blue": 50, "reason": "合成估计"}})
-    assert post(client, context, recommendations=False).status_code == 200
-    snapshot = json.loads(captured[0]["input"][1]["content"])["context"]
-    assert snapshot["laneGaps"] == {"blue": "五路齐全", "red": "分路资料不足"}
-    assert snapshot["history"] == context["history"]
-    assert "legalHeroes" not in snapshot
+@pytest.mark.parametrize("hand", [6, 7, 9, 19, 20, 21])
+def test_local_forecast_never_uses_credentials_or_provider(client, monkeypatch, hand):
+    from bpmind.services import analysis
+
+    monkeypatch.setattr(model_store, "current", lambda *_: pytest.fail("不读取模型连接"))
+    monkeypatch.setattr(analysis, "prepare_model", lambda: pytest.fail("不调用 LLM"))
+    context = position(hand, 0)
+    result = post(client, context, recommendations=False)
+    assert result.status_code == 200
+    assert post(client, context, recommendations=False).json() == result.json()
+    reason = result.json()["winEstimate"]["reason"]
+    assert ("已锁阵" if hand == 21 else "末手枚举" if hand == 20 else "模拟后续禁选") in reason
+    assert post(client, context, False, headers={"Authorization": "Bearer synthetic"}).status_code == 422
 
 
 @pytest.mark.parametrize(("hand", "locked"), [(7, "105"), (11, None)])
@@ -170,7 +175,7 @@ def test_relation_scope_stays_local_and_a_ban_is_never_a_double_pick(client, mon
         return {"rows": [], "heroes": {}, "games": 3}
 
     monkeypatch.setattr(bp_relations, "query_turn_relations", query)
-    captured = mock_provider(monkeypatch, {"recommendations": suggest(3), "winEstimate": None})
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(3)})
     assert post(client, context, estimate=False).status_code == 200
     request, = queries
     assert request["locked"] == locked and request["match_ids"] == ("98765",)
@@ -178,10 +183,9 @@ def test_relation_scope_stays_local_and_a_ban_is_never_a_double_pick(client, mon
     snapshot = json.loads(captured[0]["input"][1]["content"])["context"]
     assert snapshot["bpEvidence"]["games"] == 3 and "bpReference" not in snapshot
 
-    captured = mock_provider(monkeypatch, {"recommendations": [], "winEstimate": {"blue": 50, "reason": "合成"}})
-    assert post(client, context, recommendations=False).status_code == 200
-    assert len(queries) == 1
-    assert "bpEvidence" not in captured[0]["input"][1]["content"]
+    # The live forecast must not silently use newer data for a historical replay.
+    assert post(client, context, recommendations=False).status_code == 422
+    assert len(queries) == len(captured) == 1
 
 
 @pytest.mark.parametrize("scope", [
@@ -197,10 +201,10 @@ def test_invalid_reference_never_reaches_provider(client, monkeypatch, scope):
 
 
 @pytest.mark.parametrize("bad", [
-    {"recommendations": suggest(2), "winEstimate": None},
-    {"recommendations": suggest(6), "winEstimate": None},
-    {"recommendations": [*suggest(2), suggest(1)[0]], "winEstimate": None},
-    {"recommendations": [*suggest(2), {"heroId": "999", "reason": "池外"}], "winEstimate": None},
+    {"recommendations": suggest(2)},
+    {"recommendations": suggest(6)},
+    {"recommendations": [*suggest(2), suggest(1)[0]]},
+    {"recommendations": [*suggest(2), {"heroId": "999", "reason": "池外"}]},
     {"recommendations": suggest(3), "winEstimate": {"blue": 51, "reason": "未启用"}},
 ])
 def test_reject_invalid_choices_or_unrequested_estimate(client, monkeypatch, bad):
@@ -208,16 +212,21 @@ def test_reject_invalid_choices_or_unrequested_estimate(client, monkeypatch, bad
     assert post(client, position(), estimate=False).status_code == 502
 
 
-@pytest.mark.parametrize("prediction", [None, {"blue": 101, "reason": "无效"},
-                                       {"blue": True, "reason": "无效"}, {"blue": 55, "reason": " "},
-                                       {"blue": 55, "red": 80, "reason": "输出不一致"}])
-def test_reject_invalid_forecast(client, monkeypatch, prediction):
-    mock_provider(monkeypatch, {"recommendations": [], "winEstimate": prediction})
-    assert post(client, position(), recommendations=False).status_code == 502
+def test_local_failure_does_not_fall_back_to_provider(client, monkeypatch):
+    from analytics.models import live
+
+    def unavailable(_):
+        raise RuntimeError("synthetic internal error")
+
+    monkeypatch.setattr(live, "model_for", unavailable)
+    captured = mock_provider(monkeypatch, None)
+    response = post(client, position(), recommendations=False)
+    assert response.status_code == 503 and "synthetic" not in response.text
+    assert not captured
 
 
 def test_reject_incomplete_structured_response(client, monkeypatch):
-    mock_provider(monkeypatch, {"recommendations": suggest(3), "winEstimate": None}, status="incomplete")
+    mock_provider(monkeypatch, {"recommendations": suggest(3)}, status="incomplete")
     response = post(client, position(), estimate=False)
     assert response.status_code == 502 and "未完成" in response.json()["detail"]
 
@@ -255,10 +264,32 @@ def test_experimental_preferences_do_not_enter_forecast(client, monkeypatch):
     monkeypatch.setenv("BPMIND_CHOICE", "1")
     monkeypatch.setattr(prompts, "preference", lambda _: {"rows": [{"heroId": "200"}]})
     monkeypatch.setattr(prompts, "current_relations", lambda _: None)
-    captured = mock_provider(monkeypatch, {"recommendations": suggest(3), "winEstimate": None})
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(3)})
     assert post(client, context, estimate=False).status_code == 200
     assert "choiceEvidence" in captured[0]["input"][1]["content"]
-    captured = mock_provider(monkeypatch, {"recommendations": suggest(3),
-                                           "winEstimate": {"blue": 50, "reason": "合成局面"}})
-    assert post(client, context).status_code == 200
-    assert "choiceEvidence" not in captured[0]["input"][1]["content"]
+    context.pop("bpReference")
+    captured = mock_provider(monkeypatch, {"recommendations": suggest(3)})
+    response = client.post("/api/ai/analysis", json={
+        "context": context, "recommendations": True, "winEstimate": True,
+        "matchup": {"blueTeamId": "10020", "redTeamId": "10027"},
+    })
+    assert response.status_code == 200
+    assert "计入双方战队实力" in response.json()["winEstimate"]["reason"]
+    assert "matchup" not in captured[0]["input"][1]["content"]
+    assert "winEstimate" not in captured[0]["input"][1]["content"]
+
+
+@pytest.mark.parametrize("matchup", [
+    {"blueTeamId": "10020", "redTeamId": "10020"},
+    {"blueSpent": ["104", "110", "111", "112", "113"]},
+    {"redSpent": ["581", "582", "111", "112", "113"]},
+    {"redSpent": ["110"]},
+])
+def test_forecast_rejects_conflicting_teams_and_spent_heroes(client, matchup):
+    matchup = {"blueSpent": ["120", "121", "122", "123", "124"],
+               "redSpent": ["130", "131", "132", "133", "134"], **matchup}
+    response = client.post("/api/ai/analysis", json={
+        "context": {**position(), "game": 2}, "recommendations": False, "winEstimate": True,
+        "matchup": matchup,
+    })
+    assert response.status_code == 422

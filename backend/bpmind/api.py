@@ -101,7 +101,11 @@ def saved_connection(request: Request) -> ModelConnection:
 
 @app.post("/api/ai/analysis", summary="BP Analysis")
 async def bp_analysis(request: Request, payload: AnalysisRequest) -> BPAnalysis:
-    return await analyze(payload, saved_connection(request))
+    reject_connection_overrides(request)
+    connection = None
+    if payload.recommendations and payload.context.legal_heroes:
+        connection = model_store.current(request.headers.get("x-bpmind-connection")).connection
+    return await analyze(payload, connection)
 
 
 @app.post("/api/ai/chat", response_model=ChatAnswer, response_model_exclude_unset=True,

@@ -1,25 +1,63 @@
 """按已确认的局面生成候选和阵容估计，服务端核对输出。"""
 
+import asyncio
 import json
+import logging
+from datetime import datetime
 from typing import Annotated, Self
+from zoneinfo import ZoneInfo
 
 from pydantic import Field, StringConstraints, model_validator
 
+from kpl_core.rules import blocked_by_pick
 from ..model.connection import CoachError, ModelConnection, model_session, prepare_model
 from ..model.prompts import CHOICE_GUIDANCE, DRAFT_GUIDANCE, RELATION_GUIDANCE, model_snapshot
 from ..schemas import Context, FinishedPosition, HeroId, WireModel
+
+
+TeamId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,9}$")]
+
+
+class Matchup(WireModel):
+    blue_team_id: TeamId | None = None
+    red_team_id: TeamId | None = None
+    blue_spent: list[HeroId] = Field(default_factory=list, max_length=40)
+    red_spent: list[HeroId] = Field(default_factory=list, max_length=40)
 
 
 class AnalysisRequest(WireModel):
     context: Context | FinishedPosition
     recommendations: bool
     win_estimate: bool
+    matchup: Matchup = Field(default_factory=Matchup)
 
     @model_validator(mode="after")
     def check_features(self) -> Self:
         if not self.recommendations and not self.win_estimate:
             raise ValueError("请至少启用一项分析。")
+        if self.needs_forecast:
+            ref = self.context.bp_reference if isinstance(self.context, Context) else None
+            if ref is not None and not ref.live:
+                raise ValueError("胜率预测仅支持当前模拟，不支持历史回放。")
+            m = self.matchup
+            if m.blue_team_id and m.blue_team_id == m.red_team_id:
+                raise ValueError("双方不能选择同一战队。")
+            expected = 5 * (self.context.game - 1) if self.context.global_bp else 0
+            for side, heroes in (("blue", m.blue_spent), ("red", m.red_spent)):
+                if len(heroes) != expected:
+                    raise ValueError("前局选用数与全局 BP 进度不符。")
+                spent = set()
+                for hero in heroes:
+                    if hero in spent:
+                        raise ValueError("全局 BP 存在重复选用。")
+                    spent.update(blocked_by_pick(hero))
+                if any(a.kind == "pick" and a.side == side and a.hero_id in spent for a in self.context.history):
+                    raise ValueError("本队前局已选用该英雄。")
         return self
+
+    @property
+    def needs_forecast(self) -> bool:
+        return self.win_estimate and any(action.kind == "pick" for action in self.context.history)
 
 
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)]
@@ -31,18 +69,14 @@ class Recommendation(WireModel):
     reason: Reason
 
 
-class ModelEstimate(WireModel):
-    blue: Percent
-    reason: Reason
-
-
 class ModelAnalysis(WireModel):
     recommendations: list[Recommendation] = Field(max_length=5)
-    win_estimate: ModelEstimate | None
 
 
-class WinEstimate(ModelEstimate):
+class WinEstimate(WireModel):
+    blue: Percent
     red: Percent
+    reason: Reason
 
 
 class BPAnalysis(WireModel):
@@ -53,33 +87,48 @@ class BPAnalysis(WireModel):
 INSTRUCTIONS = (
     "你是王者荣耀职业 BP 助手。context 是本局已确认的局面，用简洁中文作答。\n"
     f"{DRAFT_GUIDANCE}\n"
-    "recommendations 开启时，按优先级给出 3 至 5 个不同的合法英雄 ID，不足 3 名则全部给出。"
+    "按优先级给出 3 至 5 个不同的合法英雄 ID，不足 3 名则全部给出。"
     "各项是本手的独立备选，不能互当队友。每项用一句话说明补位、配合或反制的具体收益或风险。"
-    "关闭时返回空列表。\n"
-    "winEstimate 开启时，仅按已确认的禁选估计蓝方胜率，填 0 到 100 的整数百分比。"
-    "不得计入推荐、历史禁选频率或假想的后续行动。指出关键配合、对位风险或信息局限。"
-    "双方实力和熟练度未知，证据不足时接近均势，不编造统计、校准结果或选手数据。"
-    "关闭时返回 null。"
+    "不要估计或输出胜率。"
 )
 
 
-async def analyze(request: AnalysisRequest, connection: ModelConnection, *,
+def _forecast(request: AnalysisRequest) -> WinEstimate:
+    try:
+        from analytics.models.live import model_for
+
+        model = model_for(datetime.now(ZoneInfo("Asia/Shanghai")).date())
+        m = request.matchup
+        probability, reason = model.predict(
+            tuple(a.hero_id for a in request.context.history),
+            (m.blue_team_id, m.red_team_id), (m.blue_spent, m.red_spent),
+        )
+        blue = round(probability * 100)
+        return WinEstimate(blue=blue, red=100 - blue, reason=reason)
+    except ImportError as error:
+        raise CoachError(503, "缺少胜率模型依赖，请在项目根目录运行 uv sync --locked --group analytics。") from error
+    except Exception as error:
+        logging.getLogger(__name__).exception("本地胜率预测失败")
+        raise CoachError(503, "本地胜率模型暂不可用，请检查赛事数据后重试。") from error
+
+
+async def analyze(request: AnalysisRequest, connection: ModelConnection | None, *,
                   include_choice: bool | None = None, usage: dict | None = None) -> BPAnalysis:
     position = request.context
     candidates = {hero.id for hero in position.legal_heroes}
     recommend = request.recommendations and bool(candidates)
-    estimate = request.win_estimate and any(action.kind == "pick" for action in position.history)
-    if not (recommend or estimate):
-        return BPAnalysis(recommendations=[], winEstimate=None)
+    win = await asyncio.to_thread(_forecast, request) if request.needs_forecast else None
+    if not recommend:
+        return BPAnalysis(recommendations=[], winEstimate=win)
+    if connection is None:
+        raise CoachError(409, "请先配置本手推荐的模型连接。")
 
     await prepare_model()
     from langchain_core.messages import HumanMessage, SystemMessage
     from openai import APIError, APITimeoutError
 
-    # For a forecast alone the provider needs confirmed picks and bans, not the entire hero catalogue.
-    snapshot = await model_snapshot(position, include_candidates=recommend,
-                                    include_choice=False if estimate else include_choice)
-    payload = {"context": snapshot, "recommendations": recommend, "winEstimate": estimate}
+    snapshot = await model_snapshot(position, include_candidates=True, include_choice=include_choice)
+    payload = {"context": snapshot, "recommendations": True}
     instructions = INSTRUCTIONS
     if "bpEvidence" in snapshot:
         instructions += "\n" + RELATION_GUIDANCE
@@ -112,12 +161,8 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection, *,
         raise CoachError(502, "模型返回的分析格式无效，请重试。") from error
 
     choices = [entry.hero_id for entry in result.recommendations]
-    count = len(candidates) if recommend else 0
+    count = len(candidates)
     if (not min(3, count) <= len(choices) <= min(5, count) or len(set(choices)) != len(choices)
             or not candidates.issuperset(choices)):
         raise CoachError(502, "推荐名单与本手合法英雄不一致，请重试。")
-    forecast = result.win_estimate
-    if (forecast is not None) != estimate:
-        raise CoachError(502, "模型返回的胜率与本次请求不符，请重试。")
-    win = WinEstimate(blue=forecast.blue, red=100 - forecast.blue, reason=forecast.reason) if forecast else None
     return BPAnalysis(recommendations=result.recommendations, winEstimate=win)
