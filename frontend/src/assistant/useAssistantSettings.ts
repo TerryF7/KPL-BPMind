@@ -36,7 +36,7 @@ export function useAssistantSettings(page: "bp" | "ai" | "heroes" | "teams" | "a
   }, []);
 
   const shouldCheck = enabled && visible && (page === "ai" ||
-    (page === "bp" && Object.values(features).some(Boolean)));
+    (page === "bp" && (features.chat || features.recommendations)));
 
   useEffect(() => {
     if (!shouldCheck) return;

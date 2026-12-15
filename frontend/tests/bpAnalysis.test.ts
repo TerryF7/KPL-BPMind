@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Catalog } from "../src/heroes/catalog.ts";
-import { analysisContext, eligibleFeatures, readBPAnalysis, requestBPAnalysis } from "../src/assistant/bpAnalysis.ts";
+import { analysisContext, eligibleFeatures, forecastMatchup, readBPAnalysis, requestBPAnalysis } from "../src/assistant/bpAnalysis.ts";
 import { finishGame, newPeakSeries, newSeries, recordHero } from "../src/draft/series.ts";
 
 const heroes = Array.from({ length: 24 }, (_, i) => ({ id: String(100 + i), name: `样例${i}`, roles: ["测试职业"], lanes: ["测试分路"], avatar: "" }));
@@ -76,14 +76,28 @@ test("a shortlist must match this turn's legal ids, required size and unique ord
 test("forecast-only requests omit unused candidates and never send a secret", async t => {
   const context = analysisContext(afterMoves(5), catalog)!;
   const features = { recommendations: false, winEstimate: true };
+  const matchup = forecastMatchup(afterMoves(5), { A: "10020", B: "10027" });
   const fetch = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     assert.equal(url, "/api/ai/analysis");
-    assert.deepEqual(init.headers, { "Content-Type": "application/json", "X-BPMind-Connection": saved.id });
+    assert.deepEqual(init.headers, { "Content-Type": "application/json" });
     const body = JSON.parse(String(init.body));
-    assert.deepEqual(body, { context: { ...context, legalHeroes: [] }, ...features });
+    assert.deepEqual(body, { context: { ...context, legalHeroes: [] }, ...features, matchup });
     return Response.json({ recommendations: [], winEstimate: estimate });
   });
-  assert.deepEqual(await requestBPAnalysis(context, features, saved, signal), { recommendations: [], winEstimate: estimate });
+  assert.deepEqual(await requestBPAnalysis(context, features, null, signal, matchup), { recommendations: [], winEstimate: estimate });
   assert.deepEqual(await requestBPAnalysis(analysisContext(newSeries(), catalog)!, features, saved, signal), { recommendations: [], winEstimate: null });
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("forecasts follow side swaps and spend only picks from prior global games", () => {
+  const game = afterMoves(20);
+  const next = { ...finishGame(game, "A"), blueTeam: "B" as const };
+  const ids = { A: "10020", B: "10027" };
+  const spent = (side: string) => game.history.filter(a => a.kind === "pick" && a.side === side).map(a => a.heroId);
+  assert.deepEqual(forecastMatchup(next, ids), {
+    blueTeamId: ids.B, redTeamId: ids.A, blueSpent: spent("red"), redSpent: spent("blue"),
+  });
+  assert.deepEqual(forecastMatchup({ ...next, globalBP: false }, ids), {
+    blueTeamId: ids.B, redTeamId: ids.A, blueSpent: [], redSpent: [],
+  });
 });

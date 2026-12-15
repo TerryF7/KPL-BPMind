@@ -5,9 +5,9 @@ import { featureNames, type AssistantSettings, type Feature } from "./useAssista
 import "./assistant-settings.css";
 
 const features = [
+  { key: "winEstimate", icon: ChartColumn, description: "使用本地 KPL 历史模型，首选后随禁选更新。实验性预测，无需 API Key。" },
   { key: "recommendations", icon: ListChecks, description: "每手置顶并高亮 3–5 名可用英雄，点选查看理由。" },
   { key: "chat", icon: MessagesSquare, description: "本地核对双方分路和本手补位。连接模型后还可自由提问。" },
-  { key: "winEstimate", icon: ChartColumn, description: "根据已选阵容估算双方胜率，随禁选进度更新。" },
 ] satisfies { key: Feature; icon: LucideIcon; description: string }[];
 
 export default function AiAssistant({ settings, active, analysisError, chatError, onRetry }: {

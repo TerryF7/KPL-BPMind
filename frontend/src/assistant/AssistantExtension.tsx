@@ -1,6 +1,7 @@
-import { lazy, useMemo, useState } from "react";
+import { lazy, useContext, useMemo, useState } from "react";
 import { MessagesSquare } from "lucide-react";
 import type { ExtensionProps } from "../Simulator";
+import { SimulationTeams } from "../teams/TeamPicker";
 import { currentTurns } from "../draft/series.ts";
 import { adviceContext } from "./advice";
 import { BPChat } from "./BPChat";
@@ -20,10 +21,13 @@ function AssistantExtension({ tab, series, catalog, session, draftActive, onRetu
   const assistant = useAssistantSettings(tab === "extension" ? "ai" : tab);
   const { enabled } = assistant;
   const connected = enabled && draftActive && assistant.connectionReady;
+  const { clubs } = useContext(SimulationTeams);
   const analysis = useBPAnalysis({
     series, catalog, session, connection: assistant.connection,
-    active: connected && assistant.visible,
+    active: draftActive && enabled && assistant.visible,
+    teamIds: { A: clubs.A?.id, B: clubs.B?.id },
     recommendations: enabled && assistant.features.recommendations,
+    connectionReady: assistant.connectionReady,
     winEstimate: enabled && assistant.features.winEstimate,
   });
   const chatKey = `${session}-${series?.games.length ?? "blind"}-${assistant.connection?.id ?? ""}`;
@@ -31,7 +35,7 @@ function AssistantExtension({ tab, series, catalog, session, draftActive, onRetu
   const chatEnabled = enabled && draftActive && assistant.features.chat && !assistant.readingConnection && !assistant.statusError;
   const chatContext = useMemo(() => chatEnabled && series ? adviceContext(series, catalog) : null, [chatEnabled, series, catalog]);
   const chatOpen = Boolean(chatContext?.legalHeroes.length);
-  const showEstimate = connected && (analysis.estimatePending || analysis.winEstimate !== null);
+  const showEstimate = draftActive && (analysis.estimatePending || analysis.winEstimate !== null || !!analysis.estimateError);
   const turn = series && currentTurns(series)[series.history.length];
 
   function retryAssistant() {
@@ -45,7 +49,8 @@ function AssistantExtension({ tab, series, catalog, session, draftActive, onRetu
     page: <AiAssistant settings={assistant} active={tab === "extension" && assistant.visible}
       analysisError={analysis.error} chatError={chatError} onRetry={retryAssistant}/>,
     dock: <div className="bp-ai-dock" hidden={!showEstimate && !chatOpen}>
-      {series && showEstimate && <BPInsights blueTeam={series.blueTeam} estimate={analysis.winEstimate}/>}
+      {series && showEstimate && <BPInsights blueTeam={series.blueTeam} estimate={analysis.winEstimate}
+        error={analysis.estimateError} retry={analysis.retryEstimate}/>}
       <div className="bp-chat-slot" hidden={!chatOpen}>
         <BPChat key={chatKey} active={chatOpen && assistant.visible} context={chatContext} connection={connected && !chatError ? assistant.connection : null}
           onError={message => setChatFailure({ key: chatKey, message })}/>

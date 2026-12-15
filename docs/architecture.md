@@ -92,6 +92,10 @@ flowchart TB
 
 [战队实力](../analytics/models/strength.py)提供赛前基准，[阵容模型](../analytics/models/draft_signal.py)估计英雄信息的增量。[后续模拟](../analytics/models/rollout.py)按[历史策略](../analytics/models/policy.py)补全阵容，末手精确枚举。[校准模型](../analytics/models/calibration.py)使用开发期的时间外预测拟合权重。
 
+**[本地胜率预测](../analytics/models/README.md#本地-web-预测)未指定首发，不能直接套用回测指标。** 模型根据已确认禁选、双方战队 ID 和跨局消耗估计胜率，首选后模拟剩余禁选，锁阵后直接计算。
+
+[前端](../frontend/src/assistant/useBPAnalysis.ts)分别请求、缓存和重试推荐与胜率预测。单独预测胜率无需连接大语言模型，未确认的推荐英雄不计入阵容。
+
 ## 离线评估框架
 
 ### 历史赛事数据流转

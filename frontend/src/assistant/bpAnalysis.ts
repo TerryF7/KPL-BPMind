@@ -1,7 +1,7 @@
 import { adviceContext, confirmedHistory, type AdviceContext } from "./advice.ts";
 import type { Catalog } from "../heroes/catalog.ts";
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
-import { currentTurns, isPeak, seriesWinner, type Series } from "../draft/series.ts";
+import { currentTurns, isPeak, otherTeam, seriesWinner, teamOnSide, type Series, type Team } from "../draft/series.ts";
 
 type CompletedContext = Pick<AdviceContext, "game" | "bestOf" | "globalBP" | "gameVersion" | "history" | "legalHeroes"> & { turn: 21 };
 export type AnalysisContext = AdviceContext | CompletedContext;
@@ -9,6 +9,24 @@ export type AnalysisFeatures = { recommendations: boolean; winEstimate: boolean 
 export type Recommendation = { heroId: string; reason: string };
 export type WinEstimate = { blue: number; red: number; reason: string };
 export type BPAnalysis = { recommendations: Recommendation[]; winEstimate: WinEstimate | null };
+
+export type Matchup = {
+  blueTeamId?: string; redTeamId?: string; blueSpent: string[]; redSpent: string[];
+};
+
+export function forecastMatchup(series: Series, teamIds: Partial<Record<Team, string>>): Matchup {
+  const spent: Record<Team, string[]> = { A: [], B: [] };
+  if (series.globalBP) {
+    for (const game of series.games) {
+      for (const action of game.history) {
+        if (action.kind === "pick") spent[teamOnSide(game.blueTeam, action.side)].push(action.heroId);
+      }
+    }
+  }
+  const blue = series.blueTeam;
+  const red = otherTeam(blue);
+  return { blueTeamId: teamIds[blue], redTeamId: teamIds[red], blueSpent: spent[blue], redSpent: spent[red] };
+}
 
 export function analysisContext(series: Series, catalog: Catalog | null): AnalysisContext | null {
   if (!catalog || isPeak(series) || seriesWinner(series)) return null;
@@ -58,13 +76,14 @@ export function readBPAnalysis(body: unknown, context: AnalysisContext, requeste
 }
 
 export async function requestBPAnalysis(context: AnalysisContext, requested: AnalysisFeatures,
-    connection: ModelConnection, signal: AbortSignal): Promise<BPAnalysis> {
+    connection: ModelConnection | null, signal: AbortSignal, matchup?: Matchup): Promise<BPAnalysis> {
   const features = eligibleFeatures(context, requested);
   if (!features.recommendations && !features.winEstimate) return { recommendations: [], winEstimate: null };
   const response = await fetch("/api/ai/analysis", {
     method: "POST", cache: "no-store", redirect: "error", signal,
-    headers: { "Content-Type": "application/json", ...connectionHeaders(connection) },
-    body: JSON.stringify({ context: features.recommendations ? context : { ...context, legalHeroes: [] }, ...features }),
+    headers: { "Content-Type": "application/json", ...connectionHeaders(features.recommendations ? connection : null) },
+    body: JSON.stringify({ context: features.recommendations ? context : { ...context, legalHeroes: [] }, ...features,
+      matchup: features.winEstimate ? matchup : undefined }),
   });
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
