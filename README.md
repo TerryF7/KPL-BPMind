@@ -2,11 +2,11 @@
 
 面向《王者荣耀》职业赛事的 BP 咨询 Agent 与复盘工作台。教练可以在模拟禁选时查询历史数据、比较阵容，并核对每条建议的依据。
 
-[在线模拟器](https://terryf7.github.io/KPL-BPMind/) · [功能展示](demo/README.md) · [Agent 架构](docs/architecture.md#bp-agent-架构) · [评估](#评估) · [本地运行](#本地运行)
+[在线模拟器](https://terryf7.github.io/KPL-BPMind/) · [本地运行](#本地运行) · [系统架构](docs/architecture.md)
 
 在线版支持全局 BP、巅峰对决、英雄图鉴和赛事复盘。禁选按 [2026 年 KPL 赛事规则第 6 节](https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782) 校验。AI 辅助仅在本地开发模式下提供。
 
-[![KPL-BPMind 功能展示：BP 模拟与胜率预测、AI 禁选推荐、赛事数据问答、Agent 执行轨迹和赛事分析](demo/features.webp)](demo/features.webp)
+![KPL-BPMind 功能展示：BP 模拟与胜率预测、AI 禁选推荐、赛事数据问答、Agent 执行轨迹和赛事分析](demo/features.webp)
 
 ## Agent 如何辅助 BP
 
@@ -23,11 +23,11 @@ Agent 分别查询历史数据和当前局面。蓝方有 114 次机会一抢鲁
 
 [六模型实测](docs/agent-models.md)覆盖 115 项任务、123 轮对话，检查工具选择、参数、引用和上下文继承。扣除 36 项纯本地任务后，Sol 和 Astra 各通过 79/79 项，Mini 通过 76/79 项。测试代码对应 `30e7563`，早于比赛分路改版。
 
-使用相同的模拟响应脚本和本地数据，单次查询通过 **16/39** 项任务，多步查询通过 **39/39** 项。在其中 20 道混合题上[单独切换规划器](eval/agent/benchmark/README.md#只切换任务规划器)，同时答对一抢率和完整名单的题数从 0 道增至 20 道。
+使用相同的模拟响应脚本和本地数据，单次查询通过 **16/39** 项任务，多步查询通过 **39/39** 项。在其中 20 道混合题上只切换规划器，同时答对一抢率和完整名单的题数从 0 道增至 20 道。
 
 ### 2. BP 推荐质量
 
-用 2026 年 KPL 年度总决赛前的 1,234 局比赛统计当年职业偏好，再用总决赛的 238 局普通局[回测蓝方一抢](eval/recommendations/README.md#全年职业选择对照)。两组共用每局一抢前的候选池，只调整历史比赛权重。
+用 2026 年 KPL 年度总决赛前的 1,234 局比赛统计当年职业偏好，再用总决赛的 238 局普通局回测蓝方一抢。两组共用每局一抢前的候选池，只调整历史比赛权重。
 
 | 历史比赛权重 | 实际一抢进入推荐前五的局数 ↑ | Hit@5 ↑ |
 |---|---:|---:|
@@ -40,13 +40,13 @@ Agent 分别查询历史数据和当前局面。蓝方有 114 次机会一抢鲁
 
 | 目录 | 内容 |
 |---|---|
-| [demo/](demo/) | 功能展示图和操作示例 |
-| [docs/](docs/) | [系统架构](docs/architecture.md)、[六模型实测](docs/agent-models.md)和 [BP 实验记录](docs/bp-experiments.md) |
-| [frontend/](frontend/) | [模拟器与导航](frontend/src/app/)、[本地 AI 助手](frontend/src/assistant/)、图鉴和赛事页面 |
-| [backend/](backend/) | [FastAPI 服务与 Agent](backend/bpmind/)、[共用的赛事规则与数据读取](backend/kpl_core/) |
-| [analytics/](analytics/) | 赛事统计、模型训练与网页数据生成 |
-| [eval/](eval/) | 离线评估、题库、测试和复现说明 |
-| [scripts/](scripts/) | 数据集校验与赛后数据导出 |
+| `demo/` | README 功能展示图 |
+| `docs/` | 系统架构、六模型实测和 BP 实验记录 |
+| `frontend/` | 模拟器与导航、本地 AI 助手、图鉴和赛事页面 |
+| `backend/` | FastAPI 服务与 Agent、共用的赛事规则与数据读取 |
+| `analytics/` | 赛事统计、模型训练与网页数据生成 |
+| `eval/` | 离线评估、题库、测试和复现说明 |
+| `scripts/` | 数据集校验与赛后数据导出 |
 
 ## 本地运行
 
@@ -69,7 +69,7 @@ npm --prefix frontend run dev
 uv run --locked --group analytics uvicorn bpmind.api:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend --reload-dir analytics
 ```
 
-分路核对、候选查询和[胜率预测](analytics/models/README.md)无需密钥。自由问答和模型推荐需配置 OpenAI、OpenRouter 或兼容接口，会向所选服务发送问题、局面和相关证据，可能产生费用。
+分路核对、候选查询和胜率预测无需密钥。自由问答和模型推荐需配置 OpenAI、OpenRouter 或兼容接口，会向所选服务发送问题、局面和相关证据，可能产生费用。
 
 可以直接在「赛事问答」提问，无需先打开「赛事分析」或手动生成报告。助手优先复用同版统计，缺少时在本地按需计算，完成后自动继续回答。
 
@@ -87,7 +87,7 @@ npm --prefix frontend run build
 npm --prefix frontend run check:pages
 ```
 
-[Agent 合成测试](eval/agent/README.md#运行)无需赛事库或模型密钥。完整实验的样本划分、数据准备和复算命令见[评估说明](eval/README.md)。
+Agent 合成测试无需赛事库或模型密钥。完整实验的样本划分、数据准备和复算命令见[评估说明](eval/README.md)。
 
 ## 许可证
 

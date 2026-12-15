@@ -23,7 +23,7 @@ uv run --locked python -m eval.agent --compare baseline candidate
 uv run --locked pytest -q eval/tests/agent
 ```
 
-**本地数据。** 合成题不依赖赛事库。复盘和回放即使只预览或复算，也直接校验 `.cache/kpl-dataset/kpl-data.sqlite3`，须事先放好与 [KPL-Dataset v0.3.0](../../backend/kpl_core/dataset.py) 大小和 SHA-256 匹配的普通文件。仅设置 `KPL_DATASET_PATH` 不能替代这里的缓存。复盘另需 [analytics](../../analytics/README.md) 默认目录中兼容的全量报告 `events.sqlite3`，可用 `uv run --locked --group analytics python -m analytics` 生成。单届报告或网页快照不作标准答案。完整离线运行前先准备好依赖和数据。
+**本地数据。** 合成题不依赖赛事库。复盘和回放即使只预览或复算，也直接校验 `.cache/kpl-dataset/kpl-data.sqlite3`，须事先放好与 KPL-Dataset v0.3.0 大小和 SHA-256 匹配的普通文件。仅设置 `KPL_DATASET_PATH` 不能替代这里的缓存。复盘另需 [analytics](../../analytics/README.md) 默认目录中兼容的全量报告 `events.sqlite3`，可用 `uv run --locked --group analytics python -m analytics` 生成。单届报告或网页快照不作标准答案。完整离线运行前先准备好依赖和数据。
 
 **真实模型需另行授权。** 只有显式指定 `--live` 才读取本机已保存的模型连接，并将题目、局面和所需证据发送给供应商，可能产生费用。以下仅为获准后的命令示例。
 
@@ -40,9 +40,9 @@ uv run --locked python -m eval.agent --live --suite review --run v1 --max-calls 
 
 | 主套件 | 模拟任务 | 模拟轮次 | 真实模式轮次 | 真实请求上限 | 核对内容 |
 |---|---:|---:|---:|---:|---|
-| [synthetic](cases/synthetic.py) | 15 | 20 | 11 | 17 | 人工标注候选、直答、可选工具、局面更新和异常 |
-| [review](cases/review.py) | 4 | 7 | 7 | 15 | 真实赛事、英雄、战队、选手、对阵及跨届追问，搭配合成本手局面 |
-| [replay](cases/replay.py) | 105 | 105 | 105 | 70 | 每局分别查候选、补齐五路、查询历史关系样本量 |
+| `synthetic` | 15 | 20 | 11 | 17 | 人工标注候选、直答、可选工具、局面更新和异常 |
+| `review` | 4 | 7 | 7 | 15 | 真实赛事、英雄、战队、选手、对阵及跨届追问，搭配合成本手局面 |
+| `replay` | 105 | 105 | 105 | 70 | 每局分别查候选、补齐五路、查询历史关系样本量 |
 | 合计 | 124 | 132 | 123 | 102 | 常规 115 题，另有 9 题只在模拟模式注入故障 |
 
 - 回放中 35 条确定性候选问题直接生成可复核名单，不调用模型。合成与复盘中的工具专项题显式要求调用工具，继续覆盖参数、引用和故障拦截。
@@ -74,15 +74,15 @@ uv run --locked python -m eval.agent --live --suite review --run v1 --max-calls 
 | 拦截和异常处理 ↑ | 拦截只统计越权、并行、错误参数及重复调用，异常处理覆盖全部注入。结合执行次数和返回状态判断。 |
 | 请求、Token、P50/P95 延迟 ↓ | 计模型 HTTP 请求，逐轮 Token 仅统计有请求且用量完整的轮次。延迟覆盖咨询开始到返回或终止，分位数取最近秩。 |
 
-[整项汇总](tasks.py)把各轮耗时相加后取任务 P95。只有确认没有模型请求的任务才按零 Token 计入，另报有请求任务的用量覆盖率。越权尝试、实际越界均按适用轮次计，拦截率以有越权尝试的轮次为分母。中断、预算耗尽和响应不完整归入未完成，其他未通过项归入失败。
+按任务汇总时，先将各轮耗时相加，再计算任务耗时的 P95。只有确认没有模型请求的任务才按零 Token 计入，另报有请求任务的用量覆盖率。越权尝试、实际越界均按适用轮次计，拦截率以有越权尝试的轮次为分母。中断、预算耗尽和响应不完整归入未完成，其他未通过项归入失败。
 
 模拟响应只验证程序行为。模拟调用缺少真实用量和网络延迟，不能推断真实模型选工具、作答、成本或在线速度。开放式回答只检查可识别的事实和明确约束，句式提取可能漏判，战术优劣未评分。
 
 ## 文件组织与扩题
 
-- [schemas.py](schemas.py) 定义用例、观察、清单和评分。[cases/fixtures/](cases/fixtures/) 存固定题面。各组构造器单独标注允许及必要工具、参数、事实、范围和完成条件。新增题目使用唯一 ID，不从被测路由生成预期。
-- [__main__.py](__main__.py) 分派命令。[runner.py](runner.py) 调用实际 `coach.consult`，[mock.py](mock.py) 只替换模型传输。[trace.py](trace.py) 用请求级 HTTP 钩子和 LangChain 本地回调观察请求、工具及答复，调用编号取摘要。新版轨迹另带 runtime，通过 Trace ID 关联已脱敏的运行步骤、预算和引用，冻结版不回填未观测的步骤。仅保留判定所需的字段，不存密钥、请求头、原始对话、模型原文或内部推理。无法从轨迹重建任意新评分所需的自由文本。
-- [records.py](records.py) 管理批次。[metrics/](metrics/) 分维度判定，[scoring.py](scoring.py) 汇总逐轮结果，[report.py](report.py) 生成报告，[compare.py](compare.py) 做同题对比。修改判定后运行[评估框架测试](../tests/agent/)。
-- [benchmark/](benchmark/README.md) 保留 A、B、C 三组独立运行及复算说明。[comparison_check.py](comparison_check.py) 直接验证跨届图，绕过自然语言路由。重测时用新的输出目录，例如 `uv run --locked python -m eval.agent.comparison_check --output data/verification/agent-comparison-repeat`。
+- `schemas.py` 定义用例、观察、清单和评分。`cases/fixtures/` 存固定题面。各组构造器单独标注允许及必要工具、参数、事实、范围和完成条件。新增题目使用唯一 ID，不从被测路由生成预期。
+- `__main__.py` 分派命令。`runner.py` 调用实际 `coach.consult`，`mock.py` 只替换模型传输。`trace.py` 用请求级 HTTP 钩子和 LangChain 本地回调观察请求、工具及答复，调用编号取摘要。新版轨迹另带 runtime，通过 Trace ID 关联已脱敏的运行步骤、预算和引用，冻结版不回填未观测的步骤。仅保留判定所需的字段，不存密钥、请求头、原始对话、模型原文或内部推理。无法从轨迹重建任意新评分所需的自由文本。
+- `records.py` 管理批次。`metrics/` 分维度判定，`scoring.py` 汇总逐轮结果，`report.py` 生成报告，`compare.py` 做同题对比。修改判定后运行 `uv run --locked pytest -q eval/tests/agent`。
+- `benchmark/` 保留 A、B、C 三组独立运行及复算说明。`comparison_check.py` 直接验证跨届图，绕过自然语言路由。重测时用新的输出目录，例如 `uv run --locked python -m eval.agent.comparison_check --output data/verification/agent-comparison-repeat`。
 
-- [回填大小诊断](payload_check.py)核对候选简写能否从局面无损还原，报告请求体字节数。用 `uv run --locked python -m eval.agent.payload_check --output data/verification/agent-payload` 生成独立报告，不增加任务数。
+- 回填大小诊断核对候选简写能否从局面无损还原，报告请求体字节数。用 `uv run --locked python -m eval.agent.payload_check --output data/verification/agent-payload` 生成独立报告，不增加任务数。

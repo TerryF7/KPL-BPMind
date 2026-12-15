@@ -7,7 +7,7 @@ uv run --locked python -m eval --split finals
 uv run --locked --group analytics python -m eval.winrate.verify
 ```
 
-第一条在终端输出 Markdown。没有指定答卷时只计算离线对照，模型成绩显示为「—」。第二条只读已有结果，首次生成需先按[胜率说明](winrate/README.md)运行。两条命令均不请求模型。
+第一条在终端输出 Markdown。没有指定答卷时只计算离线对照，模型成绩显示为「—」。第二条只读已有结果，首次生成请看下表的「模型与回放」。两条命令均不请求模型。
 
 ## 按主题查找实验
 
@@ -25,11 +25,11 @@ uv run --locked --group analytics python -m eval.winrate.verify
 
 ## 结果与复现
 
-- 按[胜率说明](winrate/README.md)生成 v0.3.0 批次的主报告 `report.md` 和补充复核 `checks/report.md`。重算用新输出目录。`data/verification/` 保留原始批次，`data/assessment/` 存放本地答卷，历史记录见[历次实验](../docs/bp-experiments.md)。
+- 生成 v0.3.0 批次的主报告 `report.md` 和补充复核 `checks/report.md`。重算用新输出目录。`data/verification/` 保留原始批次，`data/assessment/` 存放本地答卷，历史记录见[历次实验](../docs/bp-experiments.md)。
 - 数据版本由 `kpl_core.dataset` 锁定。优先使用校验通过的缓存，缺失时可能下载数据集。可用 `KPL_DATASET_PATH` 指向同版本本地 SQLite。
-- 答卷采集默认只预览。只有显式传入 `--live` 并指定批次时才调用模型，可能产生费用。详见[采集说明](recommendations/README.md)。
-- [BP 咨询](agent/README.md)用 `eval.agent --mock --run baseline` 运行模拟回归，真实采集还需另行授权和累计预算 `--max-calls`。合成验收、整届复盘和年总受限回放分别统计。复盘和回放直接校验本地发布库缓存。
-- [共享工具](shared/)处理文件和按系列赛重抽。原有短窗报告和赛事模型沿用各自的抽样方法和种子。测试按主题放在 [tests/](tests/)。
+- 答卷采集默认只预览。只有显式传入 `--live` 并指定批次时才调用模型，可能产生费用。
+- BP 咨询用 `eval.agent --mock --run baseline` 运行模拟回归，真实采集还需另行授权和累计预算 `--max-calls`。合成验收、整届复盘和年总受限回放分别统计。复盘和回放直接校验本地发布库缓存。
+- `shared/` 负责文件读写和按系列赛重抽。原有短窗报告和赛事模型沿用各自的抽样方法和种子。测试按主题放在 `tests/`。
 
 ## 运行全部评估测试
 
