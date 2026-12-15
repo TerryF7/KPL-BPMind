@@ -38,11 +38,11 @@ def comparison(row, expected, missing):
     return True
 
 
-def check(step, row, expected, fault=""):
+def check(step, row, expected, fault="", *, check_route=True):
     failures = []
     if row["failure"]:
         failures.append("咨询中止")
-    if row["trace"]["route"] != step.intent:
+    if check_route and row["trace"]["route"] != step.intent:
         failures.append("意图不完整")
     if step.lane:
         ids = [h.id for h in position().legal_heroes if step.lane in h.lanes]

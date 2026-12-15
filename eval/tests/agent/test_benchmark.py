@@ -70,3 +70,13 @@ def test_legacy_mixed_keeps_request_order_and_fails_missing_candidates(expected)
                scope=dict(leagueId=CURRENT, topic="hero", hero="525"),
                facts=[["蓝方可一抢时选用鲁班大师", "77/114（67.5%）", 77, 114]])
     assert check(step, row, expected) == ["缺少完整合法名单"]
+
+
+def test_ablation_ignores_route_only(expected):
+    step = tasks()[0].steps[0]
+    row = asyncio.run(ask("C", step, [], ""))
+    row["trace"]["route"] = "agent"
+    assert check(step, row, expected) == ["意图不完整"]
+    assert not check(step, row, expected, check_route=False)
+    for key in ("facts", "heroes"):
+        assert check(step, row | {key: []}, expected, check_route=False)
