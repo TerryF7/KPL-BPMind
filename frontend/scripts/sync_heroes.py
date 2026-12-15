@@ -24,7 +24,6 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data/heroes"
@@ -280,7 +279,24 @@ def desktop_detail_url(hero_id, name, pinyin, policies):
     return None
 
 
+# 官方分路字段分别为职业名“法师”“射手”和空值。只在没有有效分路时人工补充。
+LANE_FALLBACKS = {
+    ("138", "王维"): ["中路"],
+    ("547", "卢雅那"): ["发育路"],
+    ("549", "心魔六耳"): ["打野", "对抗路"],
+}
+
+
+def catalog_lanes(hero_id, name, raw):
+    lanes = [x for x in (raw or "").split("/") if x in LANES]
+    if not lanes and (hero_id, name) in LANE_FALLBACKS:
+        return {"lanes": LANE_FALLBACKS[hero_id, name], "laneSource": "manual"}
+    return {"lanes": lanes}
+
+
 def collect(row, titles, policies, stage):
+    from PIL import Image
+
     hero_id, name = str(row["yxid_a7"]), row["yxmclb_9965"].strip()
     if not name:
         raise ValueError(f"Empty name for {hero_id}")
@@ -288,8 +304,8 @@ def collect(row, titles, policies, stage):
     roles = list(dict.fromkeys(ROLES[str(code)] for code in codes if code))
     if not roles:
         raise ValueError(f"No role for {hero_id}")
-    lanes = [x for x in row["fllb_2105"].split("/") if x in LANES]
-    record = {"id": hero_id, "name": name, "roles": roles, "lanes": lanes}
+    record = {"id": hero_id, "name": name, "roles": roles,
+              **catalog_lanes(hero_id, name, row.get("fllb_2105"))}
     if row.get("yxpymc_4614"):
         record["pinyin"] = row["yxpymc_4614"]
     if row.get("sxsjlb_1516"):
@@ -317,6 +333,7 @@ def collect(row, titles, policies, stage):
     if urlsplit(url).netloc != IMAGE_HOST:
         raise ValueError(f"Unrecognized official portrait origin: {url}")
     data, _ = read(url, policies)
+
     with Image.open(io.BytesIO(data)) as portrait:
         extension = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}[portrait.format]
         if not 0 < portrait.width * portrait.height <= 16_000_000:

@@ -157,7 +157,10 @@
       "roles": [
         "法师"
       ],
-      "lanes": [],
+      "lanes": [
+        "中路"
+      ],
+      "laneSource": "manual",
       "pinyin": "wangwei",
       "releasedOn": "2026-09-23",
       "title": "空山遗客",
@@ -170,7 +173,10 @@
       "roles": [
         "射手"
       ],
-      "lanes": [],
+      "lanes": [
+        "发育路"
+      ],
+      "laneSource": "manual",
       "pinyin": "luyana",
       "releasedOn": "2026-08-06",
       "title": "蛇焰使者",
@@ -184,7 +190,11 @@
         "刺客",
         "战士"
       ],
-      "lanes": [],
+      "lanes": [
+        "打野",
+        "对抗路"
+      ],
+      "laneSource": "manual",
       "pinyin": "xinmoliuer",
       "releasedOn": "2026-06-25",
       "note": "孙悟空的命格形态。正式服规则支持单独禁选，并可与孙悟空在同一局出现。",
