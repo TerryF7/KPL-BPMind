@@ -7,14 +7,13 @@ Thumbs.db
 *.swo
 *~
 
-# Local guides, internal docs, research and evaluation
+# Local guides, internal docs and research
 AGENTS.md
 CLAUDE.md
 DESIGN.md
 **/docs/*
 !/docs/architecture.md
 research/
-/eval/
 
 # Local environment & secrets
 .env
