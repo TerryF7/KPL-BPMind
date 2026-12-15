@@ -2,11 +2,11 @@
 
 面向《王者荣耀》职业赛事的 BP 咨询 Agent 与复盘工作台。教练可以在模拟禁选时查询历史数据、比较阵容，并核对每条建议的依据。
 
-[在线模拟器](https://terryf7.github.io/KPL-BPMind/) · [Agent 架构](docs/architecture.md#bp-agent-架构) · [评估](#评估) · [本地运行](#本地运行)
+[在线模拟器](https://terryf7.github.io/KPL-BPMind/) · [应用实录](demo/README.md) · [Agent 架构](docs/architecture.md#bp-agent-架构) · [评估](#评估) · [本地运行](#本地运行)
 
 在线版支持全局 BP、巅峰对决、英雄图鉴和赛事复盘。禁选按 [2026 年 KPL 赛事规则第 6 节](https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782) 校验。AI 辅助仅在本地开发模式下提供。
 
-![应用实录预览，蓝方首选张飞后，助手建议红方连选沈梦溪与戈娅](eval/agent/demo/preview.png)
+[![应用实录预览，蓝方首选张飞后，助手建议红方连选沈梦溪与戈娅](demo/preview.png)](demo/README.md#章节)
 
 ## Agent 如何辅助 BP
 
@@ -21,7 +21,7 @@ Agent 分别查询历史数据和当前局面。蓝方有 114 次机会一抢鲁
 
 ### 1. Agent
 
-[六模型实测](eval/agent/model-results.md)覆盖 115 项任务、123 轮对话，检查工具选择、参数、引用和上下文继承。扣除 36 项纯本地任务后，Sol 和 Astra 各通过 79/79 项，Mini 通过 76/79 项。测试代码对应 `30e7563`，早于比赛分路改版。
+[六模型实测](docs/agent-models.md)覆盖 115 项任务、123 轮对话，检查工具选择、参数、引用和上下文继承。扣除 36 项纯本地任务后，Sol 和 Astra 各通过 79/79 项，Mini 通过 76/79 项。测试代码对应 `30e7563`，早于比赛分路改版。
 
 使用相同的模拟响应脚本和本地数据，单次查询通过 **16/39** 项任务，多步查询通过 **39/39** 项。在其中 20 道混合题上[单独切换规划器](eval/agent/benchmark/README.md#只切换任务规划器)，同时答对一抢率和完整名单的题数从 0 道增至 20 道。
 
@@ -35,6 +35,18 @@ Agent 分别查询历史数据和当前局面。蓝方有 114 次机会一抢鲁
 | 每早 90 天权重减半 | 192/238 | 80.67% |
 
 该指标衡量推荐与职业选择的一致性，无法据此推断比赛胜率。
+
+## 项目结构
+
+| 目录 | 内容 |
+|---|---|
+| [demo/](demo/) | 应用实录、章节索引和 README 预览图 |
+| [docs/](docs/) | [系统架构](docs/architecture.md)、[六模型实测](docs/agent-models.md)和 [BP 实验记录](docs/bp-experiments.md) |
+| [frontend/](frontend/) | [模拟器与导航](frontend/src/app/)、[本地 AI 助手](frontend/src/assistant/)、图鉴和赛事页面 |
+| [backend/](backend/) | [FastAPI 服务与 Agent](backend/bpmind/)、[共用的赛事规则与数据读取](backend/kpl_core/) |
+| [analytics/](analytics/) | 赛事统计、模型训练与网页数据生成 |
+| [eval/](eval/) | 离线评估、题库、测试和复现说明 |
+| [scripts/](scripts/) | 数据集校验与赛后数据导出 |
 
 ## 本地运行
 
