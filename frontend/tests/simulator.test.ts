@@ -30,6 +30,10 @@ const connection = { id: "fixture", provider: "openai", model: "mock" };
 type Scenario = {
   teamIds?: TeamIds;
   regular?: Series;
+  enabled?: boolean;
+  automatic?: boolean;
+  connected?: boolean;
+  forecast?: boolean;
   multi?: boolean;
   directory?: () => Response | Promise<Response>;
   chat?: (signal: AbortSignal) => Response | Promise<Response>;
@@ -46,8 +50,9 @@ async function start(t: TestContext, scenario: Scenario = {}) {
   const { teamIds, regular = newSeries(), multi = false, directory, chat, lanes, importFailure } = scenario;
   const requests: { path: string; turn: number; blue?: string; red?: string }[] = [];
   localStorage.setItem(storageKey, serializeSession({ regular, practice: null, teamIds }));
-  localStorage.setItem("bpmind:ai-enabled", "true");
-  localStorage.setItem("bpmind:ai-recommendations", "true");
+  localStorage.setItem("bpmind:ai-enabled", String(scenario.enabled ?? true));
+  localStorage.setItem("bpmind:ai-recommendations", String(scenario.automatic ?? true));
+  localStorage.setItem("bpmind:ai-winEstimate", String(scenario.forecast ?? false));
   localStorage.setItem("bpmind:ai-multiAgent", String(multi));
   localStorage.setItem("bpmind:ai-chat", "true");
   t.mock.method(globalThis, "fetch", async (path: string, init: RequestInit) => {
@@ -56,9 +61,12 @@ async function start(t: TestContext, scenario: Scenario = {}) {
       return lanes ? lanes(path) : Response.json({ annual, decisionDate: today });
     if (path === "/analytics-data/index.json") return Response.json([]);
     if (path === "/team-data/index.json") return directory ? directory() : Response.json({ teams });
-    if (path === "/api/ai/status") return Response.json({ connection });
-    const { context, mode, strategy } = JSON.parse(String(init.body));
+    if (path === "/api/ai/status") return Response.json(scenario.connected === false ? { available: false } : { connection });
+    const { context, mode, strategy, winEstimate } = JSON.parse(String(init.body));
     requests.push({ path, turn: context.turn, blue: context.blueTeamId, red: context.redTeamId });
+    if (winEstimate) return Response.json({
+      recommendations: [], winEstimate: { blue: 51, red: 49, reason: "模拟预测" },
+    });
     if (path === "/api/ai/analysis") return Response.json({
       recommendations: [], winEstimate: null, decision: { options: [], shortlist: [], source: "合成样例" },
     });
@@ -100,6 +108,32 @@ test("a failed club load requires an explicit retry, while an unassigned side st
 test("an intentionally generic draft starts immediately", async t => {
   const requests = await start(t);
   assert.deepEqual(requests, [{ path: "/api/ai/analysis", turn: 1, blue: undefined, red: undefined }]);
+});
+
+test("disabling the assistant suppresses chat, reviews and predictions", async t => {
+  const requests = await start(t, { enabled: false, multi: true, forecast: true });
+  assert.deepEqual(requests, []);
+  assert.equal(document.querySelector('input[name="question"]'), null);
+  assert.doesNotMatch(document.body.textContent, /本手评审/);
+});
+
+for (const connected of [false, true]) {
+  test("a manual review waits for the user, connected=" + connected, async t => {
+    const requests = await start(t, { multi: true, connected, automatic: !connected });
+    assert.deepEqual(requests, []);
+    await click(connected ? "开始评审" : "查看候选");
+    assert.equal(requests.length, 1);
+    assert.match(document.body.textContent, /样例评审/);
+  });
+}
+
+test("a local forecast after the first pick works without a model or annual lanes", async t => {
+  let regular = newSeries();
+  for (let id = 200; id < 205; id++) regular = recordHero(regular, { id: String(id), name: "样例" + id });
+  const requests = await start(t, { regular, forecast: true, connected: false,
+    lanes: () => new Response(null, { status: 503 }) });
+  assert.deepEqual(requests, [{ path: "/api/ai/analysis", turn: 6, blue: undefined, red: undefined }]);
+  assert.match(document.body.textContent, /51%/);
 });
 
 test("a stale non-KPL selection never becomes an implicit generic request", async t => {

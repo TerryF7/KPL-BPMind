@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { UsersRound } from "lucide-react";
 import { canPair } from "./advice";
 import { ChatTraceView } from "./ChatTraceView";
@@ -8,7 +8,7 @@ import { reviewPins } from "./pairReview";
 
 export function useDraftReview(task: ReviewTask | null, active: boolean, automatic: boolean) {
   const [store] = useState(() => new ReviewSession());
-  const key = task ? reviewKey(task) : "";
+  const key = useMemo(() => task ? reviewKey(task) : "", [task]);
   const state = useSyncExternalStore(store.subscribe, () => store.read(key));
 
   useEffect(() => {
