@@ -109,14 +109,16 @@ def test_outputs_are_legal_and_relative_to_confirmed_lineups(
         client, monkeypatch, hand, pool, recommend, estimate, count, forecast):
     choices = suggest(count)
     reply = {"recommendations": choices}
+    expected = [dict(heroId=row["heroId"], reason="战术推断 · " + row["reason"]) for row in choices]
     if hand == 6 and count:
         reply = dict(heroIds=["200", "201"], lanes=["中路", "打野"], reason="中野联动", risk="可能被拆", response="补保护")
-        choices = [dict(heroId=h, reason=lane + " · 中野联动") for h, lane in zip(reply["heroIds"], reply["lanes"])]
+        expected = [dict(heroId=h, reason=lane + " · 战术推断 · 中野联动")
+                    for h, lane in zip(reply["heroIds"], reply["lanes"])]
     captured = mock_provider(monkeypatch, reply)
     context = position(hand, pool)
     result = post(client, context, recommend, estimate)
     assert result.status_code == 200 and len(captured) == int(bool(count))
-    assert result.json()["recommendations"] == choices
+    assert result.json()["recommendations"] == expected
     win = result.json()["winEstimate"]
     if forecast:
         assert 0 < win["blue"] < 100 and win["blue"] + win["red"] == 100
@@ -129,6 +131,7 @@ def test_outputs_are_legal_and_relative_to_confirmed_lineups(
     instructions, snapshot = captured[0]["input"]
     assert instructions["role"] == "system" and snapshot["role"] == "user"
     assert "近期加权 BP 率" in instructions["content"]
+    assert "为什么现在选或禁" in instructions["content"]
     assert {1: "首轮禁用", 5: "蓝方一抢", 6: "同轮双选"}[hand] in instructions["content"]
     payload = json.loads(snapshot["content"])
     assert payload["context"]["history"] == context["history"]
@@ -334,16 +337,35 @@ def test_live_recommendations_exclude_unseen_from_pins(client, monkeypatch):
     sample = dict(league="20260004", name="合成赛事", games=10, counts={"201": {"发育路": 4}, "203": {"中路": 1}})
     monkeypatch.setattr("bpmind.history.lanes.current_lanes", lambda _: sample)
     choices = suggest(4)[1::2]
-    captured = mock_provider(monkeypatch, {"recommendations": choices})
+    captured = mock_provider(monkeypatch, {"recommendations": choices[::-1]})
     context = position(1, 4)
     context["bpReference"] = {"decisionDate": "2026-12-15"}
     response = post(client, context, estimate=False)
     assert response.status_code == 200
     rows = response.json()["recommendations"]
     assert [h["heroId"] for h in rows] == ["201", "203"]
-    assert rows == choices
+    assert [r["reason"] for r in rows] == [
+        "战术推断 · 阵容理由1\n事实依据 · 合成候选1主分路发育路 4 局。",
+        "战术推断 · 阵容理由3\n事实依据 · 合成候选3主分路中路 1 局。",
+    ]
     prompt = json.loads(captured[0]["input"][1]["content"])["context"]
     assert [h["id"] for h in prompt["legalHeroes"]] == ["201", "203"]
+
+
+@pytest.mark.parametrize("hand", [1, 5, 6])
+def test_unverified_stats_in_model_reason_fall_back_to_local_explanation(client, monkeypatch, hand):
+    context = position(hand, 2)
+    reason = "胜率 99%，出场 999 局。"
+    reply = (dict(heroIds=["200", "201"], lanes=["中路", "打野"], reason=reason, risk="风险", response="应对")
+             if hand == 6 else {"recommendations": [{**row, "reason": reason} for row in suggest(2)]})
+    calls = mock_provider(monkeypatch, reply)
+    result = post(client, context, estimate=False)
+    assert result.status_code == 200 and len(calls) == 1
+    body = result.json()
+    for row in body["recommendations"]:
+        option = next(o for o in body["decision"]["options"] if row["heroId"] in o["heroIds"])
+        assert option["reason"] in row["reason"] and "99" not in row["reason"]
+        assert "事实依据" not in row["reason"] and "战术推断" not in row["reason"]
 
 
 @pytest.mark.parametrize("hand", [6, 8, 18])

@@ -1,4 +1,4 @@
-"""逐手会商的本地依据。规则和历史查询均在模型请求前完成。"""
+"""逐手评审的本地依据。规则和历史查询均在模型请求前完成。"""
 
 import sqlite3
 from collections import Counter
@@ -15,7 +15,7 @@ from .lanes import LANES, contested, double_pick, recommendation_gaps
 def _opposing_pool(request: ReviewInputs, names: dict[str, str]) -> set[str]:
     ctx = request.context
     if len(names) != len(request.roster):
-        raise CoachError(422, "会商图鉴中有重复英雄。")
+        raise CoachError(422, "评审图鉴中有重复英雄。")
 
     # 回放只用参考期冻结的图鉴。已公开但不在参考期的英雄不能据此加入候选池。
     frozen = ctx.bp_reference is not None and not ctx.bp_reference.live
@@ -33,7 +33,7 @@ def _opposing_pool(request: ReviewInputs, names: dict[str, str]) -> set[str]:
     for action in ctx.history:
         hero = action.hero_id
         if (hero in names and names[hero] != action.hero) or (not frozen and hero not in names):
-            raise CoachError(422, "已确认英雄与会商图鉴不符。")
+            raise CoachError(422, "已确认英雄与评审图鉴不符。")
         target = action.side if action.kind == "pick" else ("red" if action.side == "blue" else "blue")
         if hero in spent[target]:
             raise CoachError(422, "已确认的禁选与前局消耗冲突。")
@@ -45,7 +45,7 @@ def _opposing_pool(request: ReviewInputs, names: dict[str, str]) -> set[str]:
     opponent = free - spent["red" if ctx.side == "blue" else "blue"]
     legal = own if ctx.kind == "pick" else opponent
     if {h.id: h.name for h in ctx.legal_heroes} != {h: names[h] for h in legal}:
-        raise CoachError(422, "会商图鉴和本手合法池不一致。")
+        raise CoachError(422, "评审图鉴和本手合法池不一致。")
     shared = ctx.shared_pick_ids
     if (expected and shared is None) or (shared is not None and set(shared) != own & opponent):
         raise CoachError(422, "双方共有池与前局消耗不一致。")

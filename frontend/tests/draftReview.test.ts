@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { adviceContext, askAssistant, readAssistantReply } from "../src/assistant/advice.ts";
 import { pairReviewInputs } from "../src/assistant/bpAnalysis.ts";
-import { reviewPins, type PairReview } from "../src/assistant/pairReview.ts";
+import { reviewBasis, reviewPins, type PairReview } from "../src/assistant/pairReview.ts";
 import { ReviewSession, reviewKey, type ReviewTask } from "../src/assistant/reviewSession.ts";
 import { newSeries, recordHero } from "../src/draft/series.ts";
 
@@ -34,7 +34,7 @@ function answer(turn: number) {
       role, optionId: options[i].id, refs: options[i].facts.filter(f => f.role === role).map(f => f.id),
       judgment: "合成推断", risk: "风险", response: "应对",
     })) };
-  return { reply: "合成会商", pairReview, reviewRoute: { turn, strategy: "adaptive", execution: "dual", reason: "分歧依据" } };
+  return { reply: "合成评审", pairReview, reviewRoute: { turn, strategy: "adaptive", execution: "dual", reason: "分歧依据" } };
 }
 
 test("all twenty turns validate the action, number of candidates and role evidence", async t => {
@@ -87,6 +87,56 @@ test("pins preserve both groups on disagreement and never mix partners", () => {
   assert.deepEqual(reviewPins(), []);
 });
 
+test("each rationale precedes its own cited data and excludes unrelated historical matchups", () => {
+  for (const turn of [1, 5, 6, 8, 11, 18, 19, 20]) {
+    const { pairReview } = answer(turn);
+    const [left, right] = pairReview.options;
+    const [lineup, opponent] = pairReview.reviews;
+    lineup.judgment = "先手开团，队友接应";
+    opponent.judgment = "限制对方进场";
+    left.facts[0].text = "主分路 30 局";
+    right.facts[1].text = "争抢点为游走";
+    right.facts.push({ id: "p1_versus", role: "opponent", text: "未引用的对阵 12 局" });
+    opponent.backgroundRef = "p1_versus";
+    const pins = reviewPins(pairReview);
+    assert.match(pins.find(p => p.heroId === left.heroIds.at(-1))!.reason,
+      /战术推断 · 先手开团，队友接应\n事实依据 · 主分路 30 局/);
+    const rightText = pins.find(p => p.heroId === right.heroIds.at(-1))!.reason;
+    assert.match(rightText, /战术推断 · 限制对方进场\n事实依据 · 争抢点为游走/);
+    assert.doesNotMatch(rightText, /30 局|12 局/);
+    assert.equal(reviewBasis(left, []).facts, "主分路 30 局");
+    assert.equal(reviewBasis(right, [opponent]).facts, right.facts.filter(f => opponent.refs.includes(f.id)).map(f => f.text).join(" "));
+  }
+});
+
+test("uncited opponent appearances supplement a contest-only judgment without becoming a model citation", () => {
+  const { pairReview } = answer(1);
+  const [, option] = pairReview.options;
+  const [, review] = pairReview.reviews;
+  const appearances = { id: "p1_opponent", role: "opponent" as const, text: "对方游走出场 9 局。" };
+  option.facts.push({ id: "p1_lineup", role: "lineup", text: "己方游走出场 20 局。" }, appearances);
+  assert.deepEqual(reviewBasis(option, [review]), { facts: "合成事实", extra: appearances.text });
+  assert.match(reviewPins(pairReview)[1].reason, /事实依据 · 合成事实\n程序补充 · 对方游走出场 9 局。$/);
+  assert.deepEqual(review.refs, ["p1_contest"]);
+  review.refs.push(appearances.id);
+  assert.deepEqual(reviewBasis(option, [review]), { facts: "合成事实 " + appearances.text, extra: undefined });
+  assert.doesNotMatch(reviewPins(pairReview)[1].reason, /程序补充|己方游走/);
+});
+
+test("when both roles agree the pair is named once and both judgments precede the facts", () => {
+  const { pairReview } = answer(6);
+  const choice = pairReview.options[0];
+  pairReview.status = "agree";
+  pairReview.reviews[1].optionId = choice.id;
+  pairReview.reviews[1].refs = [choice.id + "_contest"];
+  const pins = reviewPins(pairReview);
+  assert.equal(pins.length, 2);
+  assert.equal(pins[0].reason, pins[1].reason);
+  assert.deepEqual(pins[0].reason.split("\n"), [
+    "阵容分析、对手分析 · " + choice.title, "阵容推断 · 合成推断", "对手推断 · 合成推断", "事实依据 · 合成事实 合成事实",
+  ]);
+});
+
 test("requests are coalesced and undo reuses only the exact confirmed position", async t => {
   const store = new ReviewSession();
   const first = task(1);
@@ -121,7 +171,7 @@ test("stopping, switching positions or a service error never starts a paid retry
   assert.ok(controller?.aborted);
   finish(Response.json(answer(1)));
   await pending;
-  assert.match(store.read(key)!.error!, /已停止/);
+  assert.equal(store.read(key)!.error, "评审已停止。");
   assert.equal(store.read(key)?.answer, undefined);
   await store.run(first);
   await store.run(task(2));

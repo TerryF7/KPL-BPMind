@@ -14,8 +14,8 @@ const statuses = new Map(Object.entries({
   cached: "复用结果", retry: "重试", cancelled: "已取消", timeout: "超时",
 }));
 const routes = new Map(Object.entries({
-  draft_review: "本手会商",
-  pair_review: "双选会商", clarify: "补充信息", mixed: "复盘与本手", review: "赛事复盘", comparison: "跨届比较",
+  draft_review: "本手评审",
+  pair_review: "双选评审", clarify: "补充信息", mixed: "复盘与本手", review: "赛事复盘", comparison: "跨届比较",
   local: "本地核对", agent: "工具查询", direct: "直接回答",
 }));
 const steps = new Map(Object.entries({

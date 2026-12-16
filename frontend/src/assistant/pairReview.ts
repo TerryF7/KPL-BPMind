@@ -48,14 +48,14 @@ export function readReviewRoute(value: unknown, context: AdviceContext, strategy
       (value.execution !== "local" && value.execution !== "single" && value.execution !== "dual") ||
       (value.execution === "local" && result.reviews.length) || (result.status === "empty" && value.execution !== "local") ||
       (strategy !== "adaptive" && value.execution !== "local" && value.execution !== strategy)) {
-    throw new Error("会商执行方式与本手设置不符。");
+    throw new Error("评审执行方式与本手设置不符。");
   }
   return { turn: context.turn, strategy, execution: value.execution, reason: value.reason };
 }
 
 // 分路样本由服务端按决策日读取。页面核对动作、候选人数、本轮合法池和各自的证据引用。
 export function readPairReview(value: unknown, context: AdviceContext, draft = false): PairReview {
-  const invalid = new Error("会商结果与候选或证据不符，请重试。");
+  const invalid = new Error("评审结果与候选或证据不符，请重试。");
   const size = canPair(context) ? 2 : 1;
   const last = context.turn === 18 || context.turn === 19;
   if (!record(value) || typeof value.source !== "string" ||
@@ -118,6 +118,16 @@ export function readPairReview(value: unknown, context: AdviceContext, draft = f
   return { status, source: value.source, options: [...options.values()], reviews: [...reviews.values()] };
 }
 
+// 只引用当前方案。对手只提争抢点时，另列同一候选的战队记录，不能当作模型引用。
+export function reviewBasis(option: PairOption, reviews: Review[]) {
+  const refs = new Set(reviews.flatMap(r => r.refs));
+  if (!reviews.length) refs.add(option.id + "_fit");
+  const facts = option.facts.filter(f => refs.has(f.id)).map(f => f.text).join(" ");
+  const contestOnly = reviews.some(r => r.role === "opponent" && r.refs.length === 1 && r.refs[0] === option.id + "_contest");
+  const extra = contestOnly ? option.facts.find(f => f.role === "opponent" && f.id === option.id + "_opponent")?.text : undefined;
+  return { facts, extra };
+}
+
 // 意见不同时分别标注来源，不能把两组不同搭档拼成一个新组合。
 export function reviewPins(result?: PairReview) {
   if (!result) return [];
@@ -126,8 +136,15 @@ export function reviewPins(result?: PairReview) {
     const selected = result.reviews.filter(r => r.optionId === option.id);
     if (!selected.length && (result.reviews.length || option !== result.options[0])) continue;
     const source = selected.map(r => r.role === "lineup" ? "阵容分析" : "对手分析").join("、") || "本地排序";
+    const reasons = selected.map(r => {
+      const label = selected.length === 1 ? "战术推断" : r.role === "lineup" ? "阵容推断" : "对手推断";
+      return label + " · " + r.judgment;
+    });
+    const { facts, extra } = reviewBasis(option, selected);
+    const lines = [source + " · " + option.title, ...reasons, "事实依据 · " + facts];
+    if (extra) lines.push("程序补充 · " + extra);
+    const reason = lines.join("\n");
     for (const id of option.heroIds) {
-      const reason = [source + " · " + option.title, ...selected.map(r => "战术推断 · " + r.judgment)].join("\n");
       pins.set(id, [...(pins.get(id) ?? []), reason]);
     }
   }

@@ -258,7 +258,7 @@ class PairReviewRequest(ReviewInputs):
     def double_pick_start(self) -> Self:
         turn = self.context.turn
         if self.context.kind != "pick" or TURNS[turn:turn + 1] != TURNS[turn - 1:turn]:
-            raise ValueError("会商只在双选第一手开放。")
+            raise ValueError("评审只在双选第一手开放。")
         return self
 
 

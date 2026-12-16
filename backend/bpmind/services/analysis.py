@@ -12,7 +12,7 @@ from pydantic import Field, StringConstraints, model_validator
 from kpl_core.rules import blocked_by_pick
 from ..draft.decision import Plan, decision
 from ..draft.lanes import double_pick
-from ..model.round import RoundChoice, round_model, selected_plan
+from ..model.round import RoundChoice, round_model, selected_plan, tactical_reason
 from ..history.lanes import with_match_lanes
 from ..model.connection import CoachError, ModelConnection, model_session, prepare_model
 from ..model.prompts import DETAIL_INSTRUCTIONS, INSTRUCTIONS, decision_instructions, model_snapshot
@@ -70,11 +70,16 @@ Percent = Annotated[int, Field(ge=0, le=100)]
 
 class Recommendation(WireModel):
     hero_id: HeroId
+    reason: str
+
+
+class ModelRecommendation(Recommendation):
+    # 只限制模型的短句。核验后附加的本地数据可能超过模型字段的长度上限。
     reason: Reason
 
 
 class ModelAnalysis(WireModel):
-    recommendations: list[Recommendation] = Field(max_length=5)
+    recommendations: list[ModelRecommendation] = Field(max_length=5)
 
 
 class WinEstimate(WireModel):
@@ -151,7 +156,8 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
         if pair:
             result = RoundChoice.model_validate_json(raw.text)
             selected = selected_plan(plan, result)
-            rows = [Recommendation(heroId=h, reason=f"{lane} · {result.reason}")
+            explanation = selected.options[0].explanation()
+            rows = [Recommendation(heroId=h, reason=f"{lane} · {explanation}")
                     for h, lane in zip(result.hero_ids, result.lanes)]
             return BPAnalysis(recommendations=rows, winEstimate=win, decision=selected)
         result = response["parsed"]
@@ -167,5 +173,8 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
     choices = [entry.hero_id for entry in result.recommendations]
     if len(choices) != len(plan.shortlist) or set(choices) != set(plan.shortlist):
         raise CoachError(502, "推荐名单与本手分路方案不一致，请重试。")
-    indexed = {item.hero_id: item for item in result.recommendations}
-    return BPAnalysis(recommendations=[indexed[h] for h in plan.shortlist], winEstimate=win, decision=plan)
+    indexed = {item.hero_id: item.reason for item in result.recommendations}
+    options = {option.hero_ids[0]: option for option in plan.options}
+    rows = [Recommendation(heroId=h, reason=options[h].explanation(tactical_reason(options[h], indexed[h])))
+            for h in plan.shortlist]
+    return BPAnalysis(recommendations=rows, winEstimate=win, decision=plan)

@@ -19,6 +19,13 @@
   }
   .selection-tray { padding-block: 6px max(6px, env(safe-area-inset-bottom, 0px)); }
 }
+@media (max-width: 960px) {
+  .selection-tray:has(.tray-pin) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px;
+  }
+  .selection-summary:has(> .tray-pin) { display: contents; }
+  .tray-pin { grid-column: 1 / -1; grid-row: 2; }
+}
 @media (min-width: 681px) and (max-width: 960px), (max-width: 510px) {
   .turn-next, .selection-summary .tray-prompt { display: none; }
   .selection-summary .tray-next { display: inline; }

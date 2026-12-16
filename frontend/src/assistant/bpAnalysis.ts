@@ -10,7 +10,7 @@ export type AnalysisContext = AdviceContext | CompletedContext;
 export type AnalysisFeatures = { recommendations: boolean; winEstimate: boolean };
 export type Recommendation = { heroId: string; reason: string };
 export type WinEstimate = { blue: number; red: number; reason: string };
-type Option = { heroIds: string[]; lanes: string[]; title: string; reason: string; risk: string; response: string };
+type Option = { heroIds: string[]; lanes: string[]; title: string; reason: string; evidence?: string; risk: string; response: string };
 export type Decision = { shortlist: string[]; options: Option[]; source: string };
 export type BPAnalysis = { recommendations: Recommendation[]; winEstimate: WinEstimate | null; decision?: Decision };
 
@@ -32,7 +32,7 @@ export function forecastMatchup(series: Series, teamIds: Partial<Record<Team, st
   return { blueTeamId: teamIds[blue], redTeamId: teamIds[red], blueSpent: spent[blue], redSpent: spent[red] };
 }
 
-// 对手仍可能选到己方前局已用的英雄，所以会商需要图鉴和双方消耗。
+// 对手仍可能选到己方前局已用的英雄，所以评审需要图鉴和双方消耗。
 export function pairReviewInputs(series: Series, catalog: Catalog): PairInputs {
   const { blueSpent, redSpent } = forecastMatchup(series, {});
   const roster = catalog.heroes.filter(hero => !hero.scopeNote).map(({ id, name }) => ({ id, name }));
@@ -62,8 +62,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function readDecision(value: unknown, context: AnalysisContext, ids: string[]): Decision {
+function readDecision(value: unknown, context: AnalysisContext, recommendations: Recommendation[]): Decision {
   const error = new Error("推荐组合与本轮分路不符。");
+  const ids = recommendations.map(r => r.heroId);
   if (!isRecord(value) || !Array.isArray(value.options) || !Array.isArray(value.shortlist) ||
       typeof value.source !== "string" || JSON.stringify(value.shortlist) !== JSON.stringify(ids)) throw error;
   const pair = context.turn !== 21 && "side" in context && canPair(context);
@@ -72,6 +73,7 @@ function readDecision(value: unknown, context: AnalysisContext, ids: string[]): 
     if (!isRecord(opt) || !Array.isArray(opt.heroIds) || !Array.isArray(opt.lanes) ||
         opt.heroIds.length !== (pair ? 2 : 1) || new Set(opt.heroIds).size !== opt.heroIds.length ||
         opt.lanes.length !== opt.heroIds.length || new Set(opt.lanes).size !== opt.lanes.length ||
+        (opt.evidence !== undefined && typeof opt.evidence !== "string") ||
         ![opt.title, opt.reason, opt.risk, opt.response].every(v => typeof v === "string" && v.trim())) throw error;
     const heroes = opt.heroIds.map(id => context.legalHeroes.find(h => h.id === id));
     const lanes = opt.lanes;
@@ -79,7 +81,14 @@ function readDecision(value: unknown, context: AnalysisContext, ids: string[]): 
         actionUsesHero({ ...turns[context.turn - 1], heroId: heroes[0].id, hero: heroes[0].name }, heroes[1]))) throw error;
   }
   if (pair && ids.length && JSON.stringify(value.options[0].heroIds) !== JSON.stringify(ids)) throw error;
-  return value as Decision;
+  // 追问复用英雄池的原始说明。双选按整组展示，不把某个位置的理由套到另一组。
+  const decision = value as Decision;
+  const options = decision.options.map(opt => {
+    const pin = !pair && recommendations.find(item => item.heroId === opt.heroIds[0]);
+    const reason = pin ? pin.reason : opt.evidence ? opt.reason + "\n事实依据 · " + opt.evidence : opt.reason;
+    return { ...opt, reason };
+  });
+  return { ...decision, options };
 }
 
 export function remainingPartner(previous: BPAnalysis | undefined, context: AnalysisContext): BPAnalysis | undefined {
@@ -111,7 +120,7 @@ export function readBPAnalysis(body: unknown, context: AnalysisContext, requeste
     return { heroId: item.heroId, reason: item.reason.trim() };
   });
   const result = body.decision == null ? { recommendations } :
-    { recommendations, decision: readDecision(body.decision, context, recommendations.map(r => r.heroId)) };
+    { recommendations, decision: readDecision(body.decision, context, recommendations) };
   const estimate = body.winEstimate;
   if (!enabled.winEstimate && estimate === null) return { ...result, winEstimate: null };
   if (!enabled.winEstimate || !isRecord(estimate)) throw new Error("胜率估计与当前局面不符。");

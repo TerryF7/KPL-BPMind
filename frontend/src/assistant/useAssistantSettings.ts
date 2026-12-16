@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { savedConnection, type ModelConnection } from "./modelConnection";
 
-export const featureNames = { recommendations: "本手推荐", multiAgent: "多 Agent 会商", chat: "赛事问答", winEstimate: "胜率预测" } as const;
+export const featureNames = { recommendations: "本手推荐", multiAgent: "多 Agent 评审", chat: "赛事问答", winEstimate: "胜率预测" } as const;
 export type Feature = keyof typeof featureNames;
 export type Features = Record<Feature, boolean>;
 

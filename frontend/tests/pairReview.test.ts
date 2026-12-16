@@ -21,7 +21,7 @@ const reviews = ["lineup", "opponent"].map((role, i) => ({
   role, optionId: options[i].id, refs: [options[i].facts[i].id], judgment: "合成判断", risk: "合成风险", response: "合成建议",
 }));
 const result = { status: "disagree", source: "合成", options, reviews };
-const answer = { reply: "合成会商", pairReview: result };
+const answer = { reply: "合成评审", pairReview: result };
 const signal = new AbortController().signal;
 
 test("only turns 6, 8 and 18 offer a review; no chat history enters the review or receives its result", async t => {
@@ -37,7 +37,7 @@ test("only turns 6, 8 and 18 offer a review; no chat history enters the review o
   await assert.rejects(askAssistant(at(7), { pairReview, connection }, signal), /连选的第一手/);
   const verified = await askAssistant(context, { pairReview, connection }, signal);
   assert.deepEqual(verified, answer);
-  const exchange = { local: false, question: "双选会商", label: "第 6 手", prefix: [], answer: verified };
+  const exchange = { local: false, question: "双选评审", label: "第 6 手", prefix: [], answer: verified };
   assert.deepEqual(chatMessages([exchange], [], "继续"), [{ role: "user", content: "继续" }]);
 });
 
@@ -63,7 +63,7 @@ test("local-only requests carry no model connection and stream the review trace 
   });
   assert.deepEqual(reply, local);
   assert.deepEqual(progress, ["核对候选方案与双方可选池 · 进行中"]);
-  assert.equal(traces[0].route, "双选会商");
+  assert.equal(traces[0].route, "双选评审");
   assert.equal(traces[0].steps[0].reason, "仅本地核对");
 });
 

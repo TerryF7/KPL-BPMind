@@ -120,7 +120,7 @@ async def chat(
         if request.headers.get("x-bpmind-local-only") == "1":
             raise CoachError(503, "这个问题需要先在「AI 辅助」连接模型。")
         if isinstance(payload, ReviewInputs) and not expected:
-            raise CoachError(503, "会商需要明确指定当前连接。")
+            raise CoachError(503, "评审需要明确指定当前连接。")
         return model_store.current(expected).connection
 
     if "application/x-ndjson" in request.headers.get("accept", "").lower():

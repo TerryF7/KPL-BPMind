@@ -23,7 +23,7 @@ export function useDraftReview(task: ReviewTask | null, active: boolean, automat
   }, [store, task, active, automatic, state]);
 
   const result = state?.answer?.pairReview;
-  const label = result?.status === "local" ? "本地候选" : result?.status === "disagree" ? "会商分歧" : "会商建议";
+  const label = result?.status === "local" ? "本地候选" : result?.status === "disagree" ? "评审分歧" : "评审建议";
   return { state, active, task, label, pins: reviewPins(result),
     start: () => { if (active && task) void store.run(task, true); },
     cancel: () => store.cancel(key) };
@@ -46,13 +46,13 @@ export function DraftReview({ review }: { review: ReturnType<typeof useDraftRevi
   const action = context.kind === "ban" ? "禁用" : pair ? "连选" : "选人";
   return <section className="panel draft-review" aria-labelledby="draft-review-heading">
     <header className="panel-heading">
-      <h2 id="draft-review-heading"><UsersRound size={17} aria-hidden="true"/>{pair ? "双选会商" : "本手会商"}</h2>
+      <h2 id="draft-review-heading"><UsersRound size={17} aria-hidden="true"/>{pair ? "双选评审" : "本手评审"}</h2>
       <span className="meta-pill">第 {context.turn}{pair && `–${context.turn + 1}`} 手 · {side}{action}</span>
       <span className="draft-route">{route ? (strategy === "adaptive" ? "自适应 · " : "") + execution[route.execution] : label}</span>
       {(!result || canRetry) && <div className="pair-trigger">
-        <small id={notice}>{connection ? "最多 2 次请求，可能计费" : "未连接模型，仅本地核对"}</small>
+        <small id={notice}>{connection ? "最多 2 次请求" : "未连接模型，仅本地核对"}</small>
         <button type="button" className="text-button" aria-describedby={notice} disabled={!active}
-          onClick={state?.pending ? cancel : start}>{state?.pending ? "停止" : canRetry ? "重新会商" : connection ? "开始会商" : "查看候选"}</button>
+          onClick={state?.pending ? cancel : start}>{state?.pending ? "停止" : canRetry ? "重新评审" : connection ? "开始评审" : "查看候选"}</button>
       </div>}
     </header>
     {state && <div className="ai-panel-body">
@@ -63,7 +63,7 @@ export function DraftReview({ review }: { review: ReturnType<typeof useDraftRevi
         {strategy === "adaptive" && route && route.execution !== "local" && <p className="ai-notice">{route.reason}</p>}
       </div>
       {result && !!result.options.length && <details className="draft-details">
-        <summary>查看事实依据与{result.reviews.length ? "战术推断" : "本地候选"}</summary>
+        <summary>{result.reviews.length ? "查看推荐理由与依据" : "查看本地候选与依据"}</summary>
         <PairReviewView result={result} trace={state.trace}/>
       </details>}
       {state.trace && <ChatTraceView key={state.trace.traceId} trace={state.trace} pair/>}

@@ -58,7 +58,6 @@ export function SelectionTray({ turn, compact, picked, pins, onClear, onRemove, 
             {multiple
               ? <small className="choice-progress">已选 1/2 · 可再选 1 名{!compact && "，或直接确认"}</small>
               : <small className="choice-detail">{detail}</small>}
-            {compact && reason}
           </> : pair ? <>
             {!compact && <strong className="choice-title">{teamBadge}已选 2/2</strong>}
             <div className="pair-picks">
@@ -87,7 +86,7 @@ export function SelectionTray({ turn, compact, picked, pins, onClear, onRemove, 
           </> : <span>本局 BP 已完成</span>}
         </div>
       </div>
-      {!compact && reason && <div className="tray-pin" role="group" aria-label="置顶说明" tabIndex={0}>
+      {reason && <div key={single?.id} className="tray-pin" role="group" aria-label="置顶说明" tabIndex={0}>
         {reason}
       </div>}
     </div>

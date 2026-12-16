@@ -12,7 +12,7 @@ from ..tools.bp_relations import current_relations
 from ..tools.preference import enabled, preference
 
 
-PROMPT_VERSION = "strategy-v4"
+PROMPT_VERSION = "strategy-v5"
 
 CHOICE_GUIDANCE = (
     "先满足合法性与分路，再以 choiceEvidence 的职业教练禁选偏好为主，搭档共现和后选交手为辅。"
@@ -67,7 +67,7 @@ def phase_guidance(position: Context) -> str:
     """只投放当前决策需要的策略，使用规则校验过的手次，不解析客户端阶段文案。"""
     turn = position.turn
     early = ("前期以近期加权 BP 率、实际出场次数、加权出场率及同轮偏好判断版本优先级。"
-             "用一项有样本的关键指标说明为何现在处理，缺数据时不要猜热度。")
+             "结合有样本的关键指标判断为何现在处理，缺数据时不要猜热度。")
     if turn <= 4:
         return early + ("首轮禁用，蓝方先选。比较留给一抢与直接禁用的代价，留抢仍可能被对方禁掉。"
                         "优先封锁放给红方双选后难交换的组合支点。" if position.side == "blue" else
@@ -99,6 +99,8 @@ def decision_instructions(base: str, position: Context, snapshot: dict) -> str:
         parts.append(CHOICE_GUIDANCE)
     if "bpEvidence" in snapshot:
         parts.append(RELATION_GUIDANCE)
+    parts.append("reason 只用一句直白的话说明为什么现在选或禁、能解决什么问题。"
+                 "不要在理由里列数字、罗列指标或复述历史记录，程序会在其后附上对应方案的数据。")
     return "\n".join(parts)
 
 
@@ -106,7 +108,8 @@ CHAT_GUIDANCE = (
     "你是 KPL-BPMind 的王者荣耀 BP 助手，用简洁的中文回答。首条消息的 JSON 是当前已确认局面，"
     "由模拟器的规则引擎提供。旧对话仅用于理解追问，本手以当前 JSON 为准，禁选由用户确认。\n"
     f"{DRAFT_GUIDANCE}\n"
-    "问战术或推荐时直接给结论和依据，缺少资料时说明限制。禁止编造胜率、选手偏好和版本数值。"
+    "问战术或推荐时先给出选择，用一句直白的话说清本手能解决什么问题，再列出该方案对应的具体数据和样本范围。"
+    "区分战术推断与事实，缺数据时只说明已知局面和限制。禁止编造胜率、选手偏好和版本数值。"
     "后续手次只给条件方案，等对方实际操作后再核对合法池。"
     "仅查询本手某一分路或全部合法名单时调用 list_legal_heroes。lanes 为空表示样本中没有分路记录。"
     "未开放查询工具时如实说明，不能假装已经查询。不要为本手建议查历史分路。"

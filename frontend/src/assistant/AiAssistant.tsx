@@ -7,7 +7,7 @@ import "./assistant-settings.css";
 const features = [
   { key: "winEstimate", icon: ChartColumn, description: "使用本地 KPL 历史模型，首选后随禁选更新。实验性预测，无需 API Key。" },
   { key: "recommendations", icon: ListChecks, description: "单选和禁用最多置顶 5 名英雄，连选一次推荐 2 名，点选查看理由。" },
-  { key: "multiAgent", icon: UsersRound, description: "每手均可请阵容、对手两方评审。开启「本手推荐」后自动会商，每手最多 2 次模型请求，可能计费。" },
+  { key: "multiAgent", icon: UsersRound, description: "开启「本手推荐」后自动评审，每手最多调用模型 2 次。" },
   { key: "chat", icon: MessagesSquare, description: "核对分路、查询赛事和选手数据。连接模型后还可询问 BP 建议。" },
 ] satisfies { key: Feature; icon: LucideIcon; description: string }[];
 
@@ -29,12 +29,12 @@ export default function AiAssistant({ settings, active, analysisError, chatError
             <div className="ai-feature-content">
               <SettingsSwitch label={featureNames[key]}
                 description={key === "recommendations" && settings.features.multiAgent
-                  ? "连接模型后，每次确认禁选都会自动会商，并在英雄池标明各方建议。" : description}
+                  ? "连接模型后，每次确认禁选都会在英雄池显示评审建议。" : description}
                 checked={settings.enabled && settings.features[key]} disabled={!settings.enabled}
                 onChange={value => settings.toggleFeature(key, value)}/>
               {key === "multiAgent" && settings.enabled && settings.features.multiAgent &&
                 <div className="ai-review-policy">
-                  <div className="ai-review-choices" role="group" aria-label="会商方式">
+                  <div className="ai-review-choices" role="group" aria-label="评审方式">
                     {(["dual", "adaptive"] as const).map(mode =>
                       <button type="button" key={mode} aria-pressed={settings.strategy === mode}
                         onClick={() => settings.changeStrategy(mode)}>{mode === "dual" ? "每手双 Agent" : "自适应"}</button>)}

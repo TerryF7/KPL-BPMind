@@ -22,8 +22,13 @@ class Option(WireModel):
     lanes: list[Lane]
     title: str
     reason: str
+    evidence: str = ""
     risk: str
     response: str
+
+    def explanation(self, reason: str | None = None) -> str:
+        why = reason or self.reason
+        return why + "\n事实依据 · " + self.evidence if self.evidence else why
 
 
 class Plan(WireModel):
@@ -37,7 +42,7 @@ class Plan(WireModel):
         if not self.options:
             return self.source
         first = self.options[0]
-        lines = [first.title, first.reason, "风险 · " + first.risk, "应对 · " + first.response]
+        lines = [first.title, first.explanation(), "风险 · " + first.risk, "应对 · " + first.response]
         if len(self.options) > 1:
             lines.append("备选 · " + " / ".join(o.title for o in self.options[1:3]))
         return "\n".join([*lines, self.source])
@@ -90,13 +95,15 @@ def _ban_signals(data: Season, hero, lane, opponents, own, names):
     partner = max((p for p in opponents if stats.together[p] >= 5 and lift(p) > 0),
                   key=lift, default=None)
     if partner:
-        info.append(f"可拆搭档。{names[hero]}走{lane}时与对方{names[partner]}同队 "
-                    f"{stats.together[partner]} 局，加权共现高于独立基准")
+        info.append((f"拆散对方{names[partner]}和{names[hero]}的组合",
+                     f"{names[hero]}走{lane}时与对方{names[partner]}同队 "
+                     f"{stats.together[partner]} 局，加权共现高于独立基准"))
     target = max((p for p in own if stats.meetings[p] >= 5 and 2 * stats.victories[p] > stats.meetings[p]
                   and edge(p) > 0), key=edge, default=None)
     if target:
-        info.append(f"可保护我方{names[target]}。{names[hero]}走{lane}，后选对阵{names[target]} "
-                    f"{stats.meetings[target]} 局 {stats.victories[target]} 胜，仅作反制线索")
+        info.append((f"保护我方{names[target]}",
+                     f"{names[hero]}走{lane}，后选对阵{names[target]} "
+                     f"{stats.meetings[target]} 局 {stats.victories[target]} 胜，仅作反制线索"))
     return lift(partner) if partner else 0, edge(target) if target else 0, info
 
 
@@ -175,6 +182,28 @@ def _frequency(label, chosen, available):
     return f"{label}加权频率 {chosen / available:.1%}（加权机会 {available:g}）"
 
 
+def _reason(position, lanes, shared, ban_signals):
+    """只解释当前可行的禁选取舍，历史数字单列，不据此断言克制。"""
+    if position.kind == "ban":
+        if ban_signals:
+            return "这一禁可以" + "，同时".join(why for why, _ in ban_signals) + "。"
+        if shared:
+            return f"如果我方不准备抢{shared}，可以先禁掉，避免对方用来补{lanes[0]}。"
+        return f"禁掉后，对方在{lanes[0]}就少了一个选择。"
+    slots = "和".join(lanes)
+    if position.turn >= 18:
+        why = f"补上{slots}，正好凑齐五路"
+    elif len(lanes) == 2:
+        why = f"同时补上{slots}，两人分路不冲突"
+    elif position.turn in (7, 9):
+        why = f"补上{slots}，与刚选的{position.history[-1].hero}分路不冲突"
+    else:
+        why = f"先补上{slots}，留出其他位置应对对方后续选人"
+    if shared:
+        why += f"。对方也能用{shared}补位，可考虑以抢代禁"
+    return why + "。"
+
+
 def _rank(position, use_choice):
     picking = position.kind == "pick"
     side = position.side if picking else ("red" if position.side == "blue" else "blue")
@@ -251,9 +280,9 @@ def _rank(position, use_choice):
         return Plan(shortlist=[], options=[], source=f"本轮暂无推荐。{reason}。{position.lane_source}")
 
     options, shortlist = [], []
-    for _, ids, lanes, info in ranked:
-        if pick_score:
-            info = _pick_evidence(data, ids, friendly, enemy, names)
+    for _, ids, lanes, ban_signals in ranked:
+        info = (_pick_evidence(data, ids, friendly, enemy, names) if pick_score
+                else [fact for _, fact in ban_signals])
         ids_and_lanes = sorted(zip(ids, lanes), key=lambda x: -strengths[x[0]])
         labels, basis = [], []
         if targeted_ban:
@@ -278,18 +307,17 @@ def _rank(position, use_choice):
             if mastery[h, lane]:
                 basis.append(f"{data.teams[team]}有该分路使用记录")
         shared = "、".join(names[h] for h, _ in ids_and_lanes if h in disputed)
-        if can_deny and shared:
-            info.append(f"{shared}也适配对方空位且双方均可选，可考虑以抢代禁")
         if not picking and (not can_reserve or shared) and "nextPickAvailable" in rows.get(ids[0], {}):
             row = rows[ids[0]]
             if row["nextPickAvailable"]:
                 side_name = "蓝方一抢" if position.turn <= 4 else "红方二轮首选"
                 basis.append(_frequency(side_name, row["nextPickChosen"], row["nextPickAvailable"]))
         risk, response = _tradeoff(position, can_reserve, shared)
-        reason = "。".join(filter(None, ["。".join(info), "，".join(basis)]))
+        evidence = "。".join(filter(None, ["。".join(info), "，".join(basis)]))
         options.append(Option(heroIds=[h for h, _ in ids_and_lanes], lanes=[lane for _, lane in ids_and_lanes],
                               title=("选用 " if picking else "禁用 ") + " + ".join(labels),
-                              reason=reason + "。" if reason else "可满足当前分路空位。",
+                              reason=_reason(position, [lane for _, lane in ids_and_lanes], shared, ban_signals),
+                              evidence=evidence + "。" if evidence else "",
                               risk=risk + "。", response=response + "。"))
         for h, _ in ids_and_lanes:
             if h not in shortlist:

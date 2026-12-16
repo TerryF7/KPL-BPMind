@@ -28,7 +28,7 @@ __all__ = [
 
 
 async def consult(request: ChatRequest | LaneCheck | ReviewInputs, connect: Callable[[], ModelConnection]) -> ChatAnswer:
-    """网页和 CLI 共享路由，按需为问答或会商读取连接。"""
+    """网页和 CLI 共享路由，按需为问答或评审读取连接。"""
     with nullcontext() if telemetry.current() else telemetry.tracing():
         try:
             async with asyncio.timeout(telemetry.LIMITS["ms"] / 1000) as deadline:
@@ -107,7 +107,7 @@ async def _pair_review(request: ReviewInputs, connect: Callable[[], ModelConnect
         if exc.status not in (409, 503):
             raise
         telemetry.record("pair_merge", "ok", kind="answer", reason="local_only")
-        hint = "请刷新页面以确认当前连接。" if exc.status == 409 else "请在「AI 辅助」连接模型后再发起会商。"
+        hint = "请刷新页面以确认当前连接。" if exc.status == 409 else "请在「AI 辅助」连接模型后再发起评审。"
         route = route.model_copy(update={"execution": "local", "reason": hint})
         label = "本地候选" if draft else "本地双选方案"
         return routed(ChatAnswer(reply=f"仅展示{label}。" + hint, pairReview=prepared))

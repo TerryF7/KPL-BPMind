@@ -16,7 +16,7 @@ uv run --locked --group analytics python -m eval.winrate.verify
 | 样本、分组、手序和公开时间是否可核对 | `eval.audit --include-replication` | [数据划分与审计](datasets/README.md) |
 | 阵容能否分路，全局消耗如何影响禁选 | `eval --split finals` | [BP 质量与规则对照](bp/README.md) |
 | BP 咨询是否识别完整意图、按需授权并正确引用证据 | `eval.agent` 预览题量与请求上限 | [Agent 评估](agent/README.md) · [混合问题与跨届对照](agent/benchmark/README.md) |
-| 逐手会商能否交付两方意见，分歧有何依据 | `eval.agent.pairs --all-turns` 预览同题对照 | [分阶段实测与复算](agent/README.md#逐手会商) |
+| 逐手评审能否交付两方意见，分歧有何依据 | `eval.agent.pairs --all-turns` 预览同题对照 | [分阶段实测与复算](agent/README.md#逐手评审) |
 | 推荐能否补位，是否响应局面变化 | `eval.collect pick --split finals` 预览题量 | [出题、答卷与评分](recommendations/README.md) |
 | 额外的职业偏好信息能否改变推荐 | `eval.recommendations.choice --split finals` | [A/B/C 对照](recommendations/README.md#本手证据-abc-对照) |
 | 英雄、战队和选手信号能否跨赛事复现 | `eval.validation` | [Phase 6 赛事模型基线](validation/README.md) |

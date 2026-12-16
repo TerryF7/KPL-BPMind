@@ -94,7 +94,7 @@ function ChatSession({ active, connection, context, onError, decision, pairInput
   }
 
   async function send(pair?: PairInputs) {
-    const text = pair ? "双选会商" : question.trim();
+    const text = pair ? "双选评审" : question.trim();
     if (!text || !canAsk || !context || waiting || request.current) return;
     const local = pair ? null : localCheck(text, context);
     if (local && "error" in local) return showInputError(local.error);
@@ -143,8 +143,8 @@ function ChatSession({ active, connection, context, onError, decision, pairInput
       {label && <small className="meta-pill">{label}</small>}
       {pairInputs && <div className="pair-trigger">
         <button type="button" className="text-button" aria-describedby={noticeId}
-          disabled={!canAsk || waiting} onClick={() => void send(pairInputs)}>双选会商</button>
-        <small id={noticeId}>{connection ? "单 Agent 同时分析两个视角，最多 1 次请求，可能计费" : "仅本地核对，连接模型后可查看两方意见"}</small>
+          disabled={!canAsk || waiting} onClick={() => void send(pairInputs)}>双选评审</button>
+        <small id={noticeId}>{connection ? "单 Agent 同时分析两个视角，最多 1 次请求" : "仅本地核对，连接模型后可查看两方意见"}</small>
       </div>}
     </header>
     <div className="ai-panel-body">

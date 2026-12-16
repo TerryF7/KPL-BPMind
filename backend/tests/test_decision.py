@@ -93,10 +93,16 @@ def test_paired_ranking_combines_existing_allies_new_pair_and_directed_opponents
     data.meetings["102", "7"] = data.victories["102", "7"] = 12
     plan = decision(ctx, False)
     assert [o.hero_ids for o in plan.options] == [["102", "581"], ["104", "581"], ["101", "102"]]
-    assert "102与581同队 20 局" in plan.options[0].reason
-    assert "102后选对阵已选7 12 局 12 胜" in plan.options[0].reason
-    assert "已选5与581同队 10 局" in plan.options[1].reason
-    assert "后选对阵" not in plan.options[1].reason
+    assert "102与581同队 20 局" in plan.options[0].evidence
+    assert "102后选对阵已选7 12 局 12 胜" in plan.options[0].evidence
+    assert "已选5与581同队 10 局" in plan.options[1].evidence
+    assert "后选对阵" not in plan.options[1].evidence
+    alternate = plan.options[1]
+    selected = selected_plan(plan, RoundChoice(heroIds=alternate.hero_ids, lanes=alternate.lanes,
+                                             reason="两路一起补，方便接应", risk="风险", response="应对"))
+    lines = selected.render().splitlines()
+    assert lines[:3] == [alternate.title, "战术推断 · 两路一起补，方便接应", "事实依据 · " + alternate.evidence]
+    assert "同队 20 局" not in selected.render()
 
 
 def test_weighted_season_and_team_pool(monkeypatch):
@@ -129,7 +135,7 @@ def test_weighted_season_and_team_pool(monkeypatch):
     assert "未匹配" in team_pool(ctx, "红方选手乙英雄池")
     plan = decision(ctx)
     assert plan.options[0].hero_ids == ["101", "102"] and plan.options[0].lanes == ["中路", "游走"]
-    assert "测试队" in plan.options[0].reason and "5 局 5 胜" in plan.options[0].reason
+    assert "测试队" in plan.options[0].evidence and "5 局 5 胜" in plan.options[0].evidence
     snapshot = asyncio.run(model_snapshot(ctx, plan=plan))
     evidence = snapshot["choiceEvidence"]
     assert evidence["games"] == 18 and evidence["halfLifeDays"] == 90 and evidence["turns"] == [6, 7]
@@ -229,9 +235,10 @@ def test_second_ban_protects_own_and_splits_enemy_only_in_candidate_lane(monkeyp
     wrong.together["6"] = wrong.allies["6"] = 20
     plan = decision(ctx, False)
     assert plan.shortlist[0] == "104"
-    assert "与对方已选5同队 10 局" in plan.options[0].reason
-    assert "保护我方已选6" in plan.options[0].reason and "10 局 9 胜" in plan.options[0].reason
-    assert all("保护我方" not in o.reason and "拆搭档" not in o.reason for o in plan.options[1:])
+    why, facts = plan.render().splitlines()[1:3]
+    assert "对方已选5" in why and "保护我方已选6" in why and "同队" not in why
+    assert "与对方已选5同队 10 局" in facts and "10 局 9 胜" in facts
+    assert all("保护我方" not in o.reason and "拆散" not in o.reason for o in plan.options[1:])
 
 
 def test_early_heat_and_first_pick_opportunity_use_different_denominators(monkeypatch):
@@ -250,6 +257,8 @@ def test_early_heat_and_first_pick_opportunity_use_different_denominators(monkey
                                   "bpReference": {"decisionDate": "2026-10-02"}})
     plan = decision(ctx, True)
     assert plan.shortlist[0] == "102"
+    why, facts = plan.render().splitlines()[1:3]
+    assert "禁掉" in why and "%" not in why and facts.startswith("事实依据 · ")
     assert "BP 率 65.0%，出场 50 局" in plan.render() and "加权 BP 率 80.0%" in plan.render()
     snapshot = asyncio.run(model_snapshot(ctx, plan=plan, include_choice=True))
     evidence = snapshot["choiceEvidence"]

@@ -124,7 +124,7 @@ export function readAssistantReply(body: unknown, context: AdviceContext, pair: 
   const reply = body.reply.trim();
   if (pair || body.pairReview != null || body.reviewRoute != null) {
     if (!pair || (pair === true && (!canPair(context) || body.reviewRoute != null)) || body.analyticsEvidence != null || body.evidence != null)
-      throw new Error("会商结果与当前提问不符。");
+      throw new Error("评审结果与当前提问不符。");
     const pairReview = readPairReview(body.pairReview, context, pair !== true);
     return pair === true ? { reply, pairReview } :
       { reply, pairReview, reviewRoute: readReviewRoute(body.reviewRoute, context, pair, pairReview) };
@@ -174,7 +174,7 @@ export async function askAssistant(context: AdviceContext, question: Question, s
   const connection = "connection" in question ? question.connection : null;
   const pair = "pairReview" in question;
   const expected = "draftReview" in question ? question.draftReview.strategy : pair;
-  if (pair && !canPair(context)) throw new Error("只能在连选的第一手发起双选会商。");
+  if (pair && !canPair(context)) throw new Error("只能在连选的第一手发起双选评审。");
   const body = pair ? { mode: "pairReview", context, ...question.pairReview }
     : "draftReview" in question ? { mode: "draftReview", context, ...question.draftReview }
     : "messages" in question ? { context, messages: question.messages } : { context, ...question };

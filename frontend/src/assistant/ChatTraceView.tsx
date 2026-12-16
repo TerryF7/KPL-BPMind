@@ -23,7 +23,7 @@ export function ChatTraceView({ trace, pair = false }: { trace: ChatTrace; pair?
         {step.step !== step.kind && <p>{step.step}</p>}
         {step.deps.length > 0 && <p>前置步骤 {step.deps.join("、")}</p>}
         {step.callId && <p>调用 <code>{step.callId}</code></p>}
-        {!!step.refs.length && <p>{pair ? "会商依据" : "统计依据"}第 {step.refs.map(i => i + 1).join("、")} {pair ? "条" : "行"}</p>}
+        {!!step.refs.length && <p>{pair ? "评审依据" : "统计依据"}第 {step.refs.map(i => i + 1).join("、")} {pair ? "条" : "行"}</p>}
         {step.reason && <p>原因 {step.reason}</p>}
       </div>
     </>}

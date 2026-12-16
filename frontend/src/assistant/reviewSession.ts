@@ -13,7 +13,7 @@ export function reviewKey(task: ReviewTask) {
   return JSON.stringify([task.session, task.strategy, task.connection?.id, task.context, task.inputs]);
 }
 
-// 仅保留本页会商。已发送的请求即使被中止也可能计费，撤销、切页和失败均不自动重发。
+// 仅保留本页评审。撤销、切页和失败均不自动重发。
 export class ReviewSession {
   private cache = new Map<string, Snapshot>();
   private listeners = new Set<() => void>();
@@ -37,7 +37,7 @@ export class ReviewSession {
     if (this.current?.key !== key) return;
     this.current.controller.abort();
     this.current = undefined;
-    this.update(key, { pending: false, error: "会商已停止。已发出的模型请求仍可能计费。" });
+    this.update(key, { pending: false, error: "评审已停止。" });
   }
 
   async run(task: ReviewTask, manual = false) {
@@ -60,7 +60,7 @@ export class ReviewSession {
     } catch (cause) {
       if (signal.aborted) return;
       const error = cause instanceof TypeError ? "无法访问本地服务，请检查连接。"
-        : cause instanceof Error ? cause.message : "本手会商失败。";
+        : cause instanceof Error ? cause.message : "本手评审失败。";
       this.update(key, { pending: false, error, trace });
     } finally {
       if (this.current?.controller === controller) this.current = undefined;

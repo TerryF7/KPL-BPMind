@@ -77,8 +77,8 @@ function AssistantExtension({ tab, series, catalog, session, draftActive, onRetu
     pool: review.task && assistant.features.recommendations && connected ? {
       label: review.label,
       pins: review.pins,
-      pending: review.state?.pending && <span className="recommendation-status">会商中…</span>,
-      announcement: count => `已置顶 ${count} 名会商候选`,
+      pending: review.state?.pending && <span className="recommendation-status">评审中…</span>,
+      announcement: count => `已置顶 ${count} 名评审候选`,
     } : connected && turn && assistant.features.recommendations && !multi ? {
       label: turn.kind === "ban" ? "推荐禁用" : pair ? "双选组合" : "推荐选用",
       pins: analysis.recommendations,
