@@ -139,7 +139,11 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
 }
 .pair-opinions section { padding: 12px; background: var(--parchment); border-radius: var(--radius-md); }
-.pair-opinions strong { color: var(--primary-text); }
+.pair-opinions strong, .pair-difference strong { color: var(--primary-text); }
+.pair-review .pair-difference {
+  margin-block: 8px; padding: 8px 12px; background: var(--primary-tint);
+  border-radius: var(--radius-md); color: var(--ink-80); font-size: 13px;
+}
 .pair-opinions p + p { margin-top: 6px; }
 .pair-review .pair-source, .pair-review .pair-basis { color: var(--muted); font-size: 13px; }
 .pair-review .pair-source { margin-top: 6px; }

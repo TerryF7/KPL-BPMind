@@ -6,11 +6,13 @@ const roles = { lineup: "阵容分析", opponent: "对手分析" };
 export function PairReviewView({ result, trace }: { result: PairReview; trace?: ChatTrace }) {
   if (!result.options.length) return null;
   const facts = result.options.flatMap(option => option.facts);
+  const difference = result.status === "disagree" && result.reviews.find(r => r.role === "opponent")?.comparison;
   const contests = result.options.map(o => o.facts.find(f => f.id === o.id + "_contest")?.text);
   // 模型可能把相同的争抢记录解读成差异。直接展示原文，保留“未知”和“无”的区别。
   const commonContest = contests.length > 1 && contests.every(t => t === contests[0]) && contests[0];
   return <div className="pair-review">
-    {commonContest && <p className="ai-notice">程序核对 · 各组均显示「{commonContest}」</p>}
+    {difference && <p className="pair-difference"><strong>分歧核对</strong>　{difference}</p>}
+    {!difference && commonContest && <p className="ai-notice">程序核对 · 各组均显示「{commonContest}」</p>}
     {trace?.steps.filter(s => s.reason && (s.step === roles.lineup || s.step === roles.opponent)).map(s =>
       <p className="ai-notice" key={s.step}>{s.step} · {s.reason}</p>)}
     {!!result.reviews.length && <div className="pair-opinions">
@@ -19,7 +21,7 @@ export function PairReviewView({ result, trace }: { result: PairReview; trace?: 
         return <section key={review.role} aria-label={roles[review.role]}>
           <p><strong>{roles[review.role]}</strong>　{option.title}</p>
           <p className="pair-basis">事实依据 · {option.facts.filter(f => review.refs.includes(f.id)).map(f => f.text).join(" ")}</p>
-          {review.comparison && <p className="pair-basis">程序对比 · {review.comparison}</p>}
+          {!difference && review.comparison && <p className="pair-basis">程序对比 · {review.comparison}</p>}
           <p>战术推断 · {review.judgment}</p>
           <p>潜在风险 · {review.risk}</p>
           <p>应对建议 · {review.response}</p>

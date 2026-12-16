@@ -43,6 +43,7 @@ export function readPairReview(value: unknown, context: AdviceContext): PairRevi
   const heroes = new Map(context.legalHeroes.map(hero => [hero.id, hero]));
   const options = new Map<string, PairOption>();
   const facts = new Set<string>();
+  const pairs = new Set<string>();
   for (const option of value.options) {
     if (!record(option) || !text(option.id) || options.has(option.id) || !text(option.title) ||
         !Array.isArray(option.heroIds) || option.heroIds.length !== 2 ||
@@ -51,10 +52,18 @@ export function readPairReview(value: unknown, context: AdviceContext): PairRevi
     const [first, second] = option.heroIds.map(id => heroes.get(id));
     if (!first || !second || !option.title.includes(first.name) || !option.title.includes(second.name) ||
         actionUsesHero({ side: context.side, kind: "pick", phase: 0, heroId: first.id, hero: first.name }, second)) throw invalid;
+    const pair = [first.id, second.id].sort().join("/");
+    if (pairs.has(pair)) throw invalid;
+    pairs.add(pair);
+    const required = new Map<string, Role>([[option.id + "_fit", "lineup"], [option.id + "_contest", "opponent"]]);
+    if (context.turn === 18) required.set(option.id + "_last", "opponent");
     for (const fact of option.facts) {
       if (!record(fact) || !text(fact.id) || facts.has(fact.id) || !role(fact.role) || !text(fact.text)) throw invalid;
+      if (!fact.id.startsWith(option.id + "_") || (fact.id === option.id + "_last" && context.turn !== 18)) throw invalid;
+      if (required.get(fact.id) === fact.role) required.delete(fact.id);
       facts.add(fact.id);
     }
+    if (required.size) throw invalid;
     options.set(option.id, option as PairOption);
   }
 

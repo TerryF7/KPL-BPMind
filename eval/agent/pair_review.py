@@ -207,7 +207,10 @@ class Script:
                         fid.endswith("_contest") and not text.startswith(("争抢:无 ", "争抢未知"))
                         for fid, text in o["facts"][role].items())), option)
                 refs = list(option["facts"][role])
-                return dict(optionId=option["id"], refs=refs[:3], judgment="模拟评审", risk="模拟风险", response="模拟应对")
+                actions = (dict(setup="模拟先手", follow="模拟接团") if role == "lineup"
+                           else dict(threat="模拟压线", counter="模拟反打"))
+                return dict(optionId=option["id"], refs=refs[:3], focus=option["lanes"][0],
+                            **actions, risk="模拟风险", response="模拟应对")
 
             if name == "PairCombined":
                 payload = {role: select(role) for role in ("lineup", "opponent")}

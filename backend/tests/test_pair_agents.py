@@ -39,8 +39,10 @@ def body(turn=18):
 
 def choice(role, option="p1"):
     refs = [option + "_fit"] if role == "lineup" else [option + "_contest", option + "_last"]
-    return dict(optionId=option, refs=refs,
-                judgment="优先补位", risk="可能暴露意图", response="调整开团节奏")
+    actions = (dict(setup="先清线", follow="转边压塔") if role == "lineup"
+               else dict(threat="打野可能绕后", counter="清线后控住侧翼"))
+    return dict(optionId=option, refs=refs, focus="中路", **actions,
+                risk="可能暴露意图", response="调整开团节奏")
 
 
 def provider(monkeypatch, handle, model="synthetic-model"):
@@ -61,6 +63,9 @@ def provider(monkeypatch, handle, model="synthetic-model"):
         snapshot = json.loads(payload["input"][-1]["content"])
         assert set(snapshot) == {"source", "options"}
         assert len(snapshot["options"]) >= 2
+        fields = payload["text"]["format"]["schema"]["properties"]
+        assert ("setup" in fields and "follow" in fields) == (role == "lineup")
+        assert ("threat" in fields and "counter" in fields) == (role == "opponent")
         for option in snapshot["options"]:
             assert set(option["facts"]) == {role} and option["facts"][role]
         calls.append(role)
@@ -148,7 +153,12 @@ def test_parallel_roles_verified_and_merged_in_stable_order(client, monkeypatch,
         assert review["optionId"] in {"p1", "p2"}
     answer = client.post(PATH, json=body(), headers=LINK).json()
     assert answer["pairReview"] == result
+    assert result["reviews"][0]["judgment"] == "中路先清线，游走转边压塔"
+    assert result["reviews"][1]["judgment"] == "对方打野可能绕后，我方中路清线后控住侧翼"
     if not agree:
+        comparison = result["reviews"][1]["comparison"]
+        assert "红方末选合法英雄均为" in comparison
+        assert "英雄101" in comparison and "英雄103" in comparison
         assert "双方都选英雄102" in answer["reply"]
         assert "英雄101" in answer["reply"] and "英雄103" in answer["reply"]
 
@@ -156,9 +166,9 @@ def test_parallel_roles_verified_and_merged_in_stable_order(client, monkeypatch,
 @pytest.mark.parametrize("fault", [
     {"optionId": "p0"}, {"refs": ["p2_contest"]}, {"refs": ["p1_fit"]}, {"refs": ["invented"]},
     {"refs": []}, {"refs": ["p1_contest", "p1_contest"]}, {"heroIds": ["101", "103"]},
-    {"risk": "先开团\n再撤退"}, {"judgment": "胜率提升"}, {"risk": "必然克制"}, {"response": "拿英雄103"}, {"judgment": "打了十场"},
-    {"optionId": None, "refs": [], "judgment": "", "risk": "", "response": ""},
-    {"judgment": "拿到优先权有百分之九十概率获胜"}, {"risk": "百分之百克制对手"},
+    {"risk": "先开团\n再撤退"}, {"threat": "胜率提升"}, {"risk": "必然克制"}, {"response": "拿英雄103"}, {"threat": "打了十场"},
+    {"optionId": None, "refs": [], "threat": "", "risk": "", "response": ""},
+    {"threat": "拿到优先权有百分之九十概率获胜"}, {"risk": "百分之百克制对手"},
     {"refs": ["p1_contest"]}, {"refs": ["p1_last"]},
     "timeout", "unavailable", "truncated", "output_limit", "refusal", "null_output", "missing_content", "tool_call",
 ])
@@ -277,16 +287,16 @@ def test_early_contest_requires_no_last_pick_reference(client, monkeypatch, turn
 def test_lineup_cannot_replace_fit_with_history():
     prepared = prepare_review(request_at())
     prepared.options[0].facts.append(PairFact(id="p1_duo", role="lineup", text="合成共现"))
-    response = pair_review._Choice(**(choice("lineup") | {"refs": ["p1_duo"]}))
+    response = pair_review._Lineup(**(choice("lineup") | {"refs": ["p1_duo"]}))
     with pytest.raises(pair_review._Rejected, match="missing_reference"):
         pair_review._verify(prepared, "lineup", response, ())
 
 
 @pytest.mark.parametrize("field,claim", [
-    ("judgment", "争抢持平，优先开团"),
+    ("threat", "争抢持平，优先开团"),
     ("risk", "本队有该位使用记录"),
     ("response", "较另两组多争一处对方空位"),
-    ("judgment", "两位选手有同队磨合经历"),
+    ("threat", "两位选手有同队磨合经历"),
     ("response", "后续补位选前排"),
 ])
 def test_unverified_comparison_or_late_pick_is_removed(client, monkeypatch, field, claim):
@@ -336,3 +346,32 @@ def test_tactical_claim_must_match_lane_and_known_pool():
     assert not pair_review._claim_error("边路可后选应对", option, "opponent", False)
     option._last_fits = 0
     assert conflict("红方末选仍有适配空间")
+
+
+@pytest.mark.parametrize("role,changes,reason", [
+    ("lineup", {"focus": "发育路"}, "lane_conflict"),
+    ("lineup", {"follow": "我方中路先清线"}, "lane_conflict"),
+    ("lineup", {"setup": "中路"}, "invalid_format"),
+    ("lineup", {"setup": "仍空，应提前支援"}, "lane_conflict"),
+    ("lineup", {"follow": "本队 中路先清线"}, "lane_conflict"),
+    ("lineup", {"follow": "拿英雄102"}, "hero_mention"),
+    ("opponent", {"threat": "打野仍空"}, "lane_conflict"),
+    ("opponent", {"threat": "敌方中路"}, "invalid_format"),
+    ("opponent", {"threat": "己方打野绕后"}, "invalid_format"),
+    ("opponent", {"counter": "对方中路先清线"}, "lane_conflict"),
+    ("opponent", {"counter": "再补游走"}, "pick_stage"),
+])
+def test_action_slots_reject_wrong_lane_and_perspective(role, changes, reason):
+    prepared = prepare_review(request_at())
+    schema = pair_review._Lineup if role == "lineup" else pair_review._Opponent
+    proposal = schema(**(choice(role) | changes))
+    with pytest.raises(pair_review._Rejected, match=reason):
+        pair_review._verify(prepared, role, proposal, ["英雄102"])
+
+
+def test_already_filled_lane_is_not_reported_vacant_before_lock():
+    prepared = prepare_review(request_at(8))
+    option = prepared.options[0]
+    assert "打野" not in option.lanes
+    assert pair_review._claim_error("我方打野仍空", option, "lineup", False) == "lane_conflict"
+    assert pair_review._claim_error("对方发育路仍空", option, "opponent", False) is None

@@ -273,6 +273,10 @@ class PairFact(WireModel):
 class PairOption(WireModel):
     _contest_lanes: frozenset[str] | None = PrivateAttr(default=None)
     _last_fits: int | None = PrivateAttr(default=None)
+    _last_legal: int | None = PrivateAttr(default=None)
+    _last_missing: int | None = PrivateAttr(default=None)
+    _filled: frozenset[str] = PrivateAttr(default_factory=frozenset)
+    _enemy_gaps: frozenset[str] | None = PrivateAttr(default=None)
     id: str
     hero_ids: list[HeroId] = Field(min_length=2, max_length=2)
     lanes: list[Lane] = Field(min_length=2, max_length=2)

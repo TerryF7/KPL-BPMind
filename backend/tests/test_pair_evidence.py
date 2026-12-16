@@ -157,3 +157,36 @@ def test_time_limited_evidence_has_no_annual_lookup(monkeypatch):
     result = prepare_review(request)
     assert "[2026-09-24, 2026-10-02)" in result.source
     assert all(not f.id.endswith(("_duo", "_versus")) for o in result.options for f in o.facts)
+
+
+def test_difference_uses_selected_hero_identity_and_preserves_unknowns():
+    from bpmind.draft.pair_review import compare_choices
+
+    request = request_at()
+    names = {h.id: h.name for h in request.roster}
+    left, right = prepare_review(request).options
+    comparison = compare_choices(left, right, names)
+    assert "英雄101" in comparison and "英雄103" in comparison
+    assert "都争抢" not in comparison
+    assert "红方末选合法英雄均为 2 名" in comparison
+    assert "主分路可补位均为 1 名" in comparison
+
+    request.context.history[5].lanes = []
+    left, right = prepare_review(request).options
+    unknown = compare_choices(left, right, names)
+    assert "争抢点未知" in unknown and "主分路可补位未知" in unknown
+    assert "均无" not in unknown and "合法英雄均为 2 名" in unknown
+
+
+def test_same_contest_after_role_swap_compares_sets_not_counts_or_order():
+    from bpmind.draft.pair_review import compare_choices
+
+    request = request_at()
+    names = {h.id: h.name for h in request.roster}
+    left, right = prepare_review(request).options
+    left._contest_lanes = right._contest_lanes = frozenset({"游走"})
+    right._last_fits = 0
+    text = compare_choices(left, right, names)
+    assert "两组都争抢英雄102" in text and "0 名（对手分析）" in text
+    left._contest_lanes = right._contest_lanes = frozenset()
+    assert "两组均无争抢点" in compare_choices(left, right, names)

@@ -131,3 +131,15 @@ test("a last-window opinion must cite both contest and remaining space for its o
   assert.throws(() => parse(["option1_contest", "option0_last"]));
   assert.ok(parse(["option1_contest", "option1_last"]));
 });
+
+test("comparison verifies both options, including facts not cited by the selected reviewers", () => {
+  const parse = (first: typeof options[number]) => readAssistantReply({
+    ...answer, pairReview: { ...result, options: [first, options[1]] },
+  }, context, true);
+  const [fit, contest] = options[0].facts;
+  for (const facts of [
+    [fit], [fit, { ...contest, role: "lineup" }], [fit, { ...contest, id: "other_contest" }],
+    [fit, contest, { ...contest, id: "option0_last" }],
+  ]) assert.throws(() => parse({ ...options[0], facts }));
+  assert.throws(() => parse({ ...options[0], title: options[1].title, heroIds: [...options[1].heroIds].reverse() }));
+});
