@@ -159,7 +159,7 @@ def test_parallel_roles_verified_and_merged_in_stable_order(client, monkeypatch,
 @pytest.mark.parametrize("fault", [
     {"optionId": "p0"}, {"refs": ["p2_contest"]}, {"refs": ["p1_fit"]}, {"refs": ["invented"]},
     {"refs": []}, {"refs": ["p1_contest", "p1_contest"]}, {"heroIds": ["101", "103"]},
-    {"judgment": "胜率提升"}, {"risk": "必然克制"}, {"response": "拿英雄103"}, {"judgment": "打了十场"},
+    {"risk": "先开团\n再撤退"}, {"judgment": "胜率提升"}, {"risk": "必然克制"}, {"response": "拿英雄103"}, {"judgment": "打了十场"},
     {"optionId": None, "refs": [], "judgment": "", "risk": "", "response": ""},
     {"judgment": "拿到优先权有百分之九十概率获胜"}, {"risk": "百分之百克制对手"},
     {"refs": ["p1_contest"]}, {"refs": ["p1_last"]},
@@ -209,7 +209,8 @@ def test_single_bad_role_keeps_checked_opinion(client, monkeypatch, fault):
     elif "refs" in fault or "optionId" in fault:
         reason = "invalid_reference"
     else:
-        reason = "unsupported_claim"
+        reason = {"必然克制": "certainty_claim", "拿英雄103": "hero_mention",
+                  "先开团\n再撤退": "multiline"}.get(next(iter(fault.values())), "numeric_claim")
     assert step["reason"] == reason
 
 
@@ -298,7 +299,8 @@ def test_unverified_comparison_or_late_pick_is_removed(client, monkeypatch, fiel
     provider(monkeypatch, handle, "gpt-6-luna")
     result, trace = stream(client, body())
     assert result["status"] == "partial"
-    assert [s["reason"] for s in trace["steps"] if s["step"] == "opponent" and s["reason"]] == ["fact_conflict"]
+    assert [s["reason"] for s in trace["steps"] if s["step"] == "opponent" and s["reason"]] == [
+        "pick_stage" if claim == "后续补位选前排" else "stat_restatement"]
     assert claim not in json.dumps(result, ensure_ascii=False)
 
 
@@ -320,7 +322,7 @@ def test_tactical_claim_must_match_lane_and_known_pool():
     option = prepare_review(request_at()).options[0]
 
     def conflict(text):
-        return pair_review._conflicts(text, option, "opponent", True)
+        return pair_review._claim_error(text, option, "opponent", True)
 
     option._contest_lanes = None
     assert conflict("中路争抢，边路未知")
@@ -334,6 +336,6 @@ def test_tactical_claim_must_match_lane_and_known_pool():
     assert conflict("中路有争抢")
     assert conflict("己方中路仍空")
     assert conflict("边路可后选应对")
-    assert not pair_review._conflicts("边路可后选应对", option, "opponent", False)
+    assert not pair_review._claim_error("边路可后选应对", option, "opponent", False)
     option._last_fits = 0
     assert conflict("红方末选仍有适配空间")

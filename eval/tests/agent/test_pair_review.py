@@ -33,6 +33,9 @@ def test_offline_budget_and_missing_options():
     empty.context.history[4].lanes = []
     report = asyncio.run(compare([(request, None), (empty, None)]))
     assert report["audit"]["empty_18"] == 1
+    adaptive = report["groups"]["adaptive"]
+    assert adaptive["calls"] == 1 + report["audit"].get("dual_windows", 0)
+    assert adaptive["delivered"] == 1 and adaptive["samples"] == 2
     for mode, calls in (("A", 0), ("B", 1), ("C", 2), ("C_equal", 2)):
         row = report["groups"][mode]
         assert row["samples"] == 2 and row["delivered"] == 1 and row["calls"] == calls
@@ -91,3 +94,48 @@ def test_missing_counts_are_audited_in_last_pick():
     last.text = last.text.replace("另有 1 名", "另有 0 名")
     with pytest.raises(ValueError, match="末选"):
         audit(request, prepared)
+
+
+def test_dual_only_for_known_differences_before_review():
+    from eval.agent.pair_review import needs_dual
+
+    prepared = prepare_review(sample())
+    assert len(prepared.options) >= 2
+    for option in prepared.options:
+        option._contest_lanes = None
+        option._last_fits = None
+    first, second = prepared.options[:2]
+    first._contest_lanes = frozenset()
+    first._last_fits = 0
+    assert not needs_dual(prepared)
+    second._contest_lanes = frozenset({"打野"})
+    assert needs_dual(prepared)
+    second._contest_lanes = frozenset()
+    second._last_fits = 1
+    assert needs_dual(prepared)
+    second._last_fits = 0
+    assert not needs_dual(prepared)
+
+
+def test_reasoning_control_only_changes_effort():
+    from bpmind.agent import pair_review
+    from bpmind.services import telemetry
+    from eval.agent.pair_review import Script
+
+    class Capture(Script):
+        model_name = "gpt-6-luna"
+
+        def bind(self, **params):
+            options.append(params.copy())
+            params.pop("reasoning_effort", None)
+            return super().bind(**params)
+
+    prepared = prepare_review(sample())
+    options = []
+    for low in (True, False):
+        with telemetry.tracing():
+            asyncio.run(pair_review.run_review(prepared, Capture(2000), names={}, low_effort=low))
+    assert len(options) == 4
+    for low, default in zip(options[:2], options[2:], strict=True):
+        assert low.pop("reasoning_effort") == "low"
+        assert low == default

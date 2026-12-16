@@ -32,6 +32,11 @@ const steps = new Map(Object.entries({
 const reasons = new Map(Object.entries({
   disagree: "两方意见不同", local_only: "仅本地核对",
   invalid_reference: "方案或引用编号不符", missing_reference: "缺少必引的补位、争抢或末选依据",
+  multiline: "战术字段含换行", hero_mention: "战术推断含英雄名", numeric_claim: "战术推断含数字或胜率",
+  certainty_claim: "战术推断含绝对化判断", stat_restatement: "战术推断复述统计或比较结论",
+  pick_stage: "己方已选满，仍建议补选", lane_conflict: "所称空位与己方补位不符",
+  contest_scope: "阵容评审引用了对手争抢信息", contest_unknown: "争抢情况未知，无法支持该判断",
+  contest_conflict: "争抢判断与候选分路不符", last_pick_conflict: "红方末选依据不支持该判断",
   fact_conflict: "战术推断含未核验的统计或与局面不符",
   invalid_format: "模型返回格式错误", unsupported_claim: "战术推断含未核验的事实或英雄名", refusal: "模型拒答",
   abstain: "依据不足，暂不推荐", invalid_answer: "回答或引用未通过校验", budget: "已达预算", invalid_call: "工具请求未通过校验",

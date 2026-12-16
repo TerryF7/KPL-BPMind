@@ -252,9 +252,16 @@ async def exercise(prepared, mode, names):
     return answer.pairReview, trace.requests, ms
 
 
+def needs_dual(prepared):
+    """只用请求前可核验的候选差异决定是否独立评审。未知不参与比较。"""
+    contests = {len(o._contest_lanes) for o in prepared.options if o._contest_lanes is not None}
+    fits = {o._last_fits for o in prepared.options if o._last_fits is not None}
+    return len(contests) > 1 or len(fits) > 1
+
+
 async def compare(samples):
     counts = Counter()
-    stats = {k: Counter() for k in ("A", *MODES)}
+    stats = {k: Counter() for k in ("A", *MODES, "adaptive")}
     stats["A"]["calls"] = 0
     times = {k: [] for k in stats}
     for i, (request, edges) in enumerate(samples):
@@ -270,27 +277,31 @@ async def compare(samples):
         times["A"].append(shared_ms)
         if not prepared.options:
             counts[f"empty_{turn}"] += 1
-            for mode in MODES:
+            for mode in (*MODES, "adaptive"):
                 times[mode].append(shared_ms)
             continue
 
         # A 直接显示本地首组。后三组共享准备开销，交替调度，均须核对原排序和证据。
         stats["A"]["delivered"] += 1
+        adaptive = "C" if needs_dual(prepared) else "B"
+        counts["dual_windows" if adaptive == "C" else "single_windows"] += 1
         offset = i % len(MODES)
         baseline = None
         citations = {}
         names = {h.id: h.name for h in request.roster}
         for mode in MODES[offset:] + MODES[:offset]:
             result, calls, ms = await exercise(prepared, mode, names)
-            times[mode].append(shared_ms + ms)
-            row = stats[mode]
-            row["delivered"] += 1
-            row["calls"] += calls
             citations[mode] = {(r.option_id, r.role, ref) for r in result.reviews for ref in r.refs}
-            row["verified_refs"] += len(citations[mode])
-            row["disagree"] += result.status == "disagree"
             lineup, opponent = (next(r for r in result.reviews if r.role == role) for role in ("lineup", "opponent"))
-            row["differs_from_A"] += any(r.option_id != prepared.options[0].id for r in result.reviews)
+            # 按需组只复用请求前选定的那组，不因模型输出改变选择。
+            for group in ((mode, "adaptive") if mode == adaptive else (mode,)):
+                times[group].append(shared_ms + ms)
+                row = stats[group]
+                row["delivered"] += 1
+                row["calls"] += calls
+                row["verified_refs"] += len(citations[mode])
+                row["disagree"] += result.status == "disagree"
+                row["differs_from_A"] += any(r.option_id != prepared.options[0].id for r in result.reviews)
             if baseline is not None and baseline != (lineup, opponent):
                 raise ValueError("相同角色脚本在单、双请求下交付不一致")
             baseline = lineup, opponent

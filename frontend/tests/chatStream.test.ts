@@ -155,3 +155,13 @@ test("pair review distinguishes missing evidence, bad references, unsupported cl
     "模型返回格式错误", "模型拒答", "模型达到输出上限", "依据不足，暂不推荐",
   ]);
 });
+
+test("pair diagnostics distinguish expression restrictions from draft conflicts", async () => {
+  const events = receive();
+  const steps = ["hero_mention", "numeric_claim", "contest_unknown", "pick_stage"].map(
+    reason => ({ ...step, kind: "plan", status: "partial", step: "opponent", reason }));
+  await streamReply(stream({ ...terminal, trace: { ...trace, route: "pair_review", steps } }), signal, events);
+  assert.deepEqual(events.traces[0].steps.map(s => s.reason), [
+    "战术推断含英雄名", "战术推断含数字或胜率", "争抢情况未知，无法支持该判断", "己方已选满，仍建议补选",
+  ]);
+});

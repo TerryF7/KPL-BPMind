@@ -56,7 +56,7 @@ flowchart TB
 
 回答的 `pairReview` 包含 `options`、`reviews`、`source` 和 `status`。双方选择同组为 `agree`，不同组为 `disagree`。一方弃权、超时或校验失败时保留另一方有效意见并标为 `partial`。无有效意见或未连接时仅返回本地方案 `local`，无可行组合时直接返回 `empty`。所有状态均由教练手动确认禁选。
 
-流式回答在角色步骤中记录原因。达到输出上限为 `output_limit`，格式错误为 `invalid_format`，引用越界和缺少必引项分别为 `invalid_reference`、`missing_reference`。战术文本含未核验数字、英雄名等记为 `unsupported_claim`。证据不足主动弃权为 `abstain`，模型拒答为 `refusal`。战术判断、风险或应对中出现统计复述、争抢分路冲突或选满后继续补选等情况记为 `fact_conflict`。文字规则可能误拦，也无法覆盖所有同义表达。轨迹不保留未通过的草稿。
+流式回答在角色步骤中记录原因。达到输出上限为 `output_limit`，格式错误为 `invalid_format`，引用越界和缺少必引项分别为 `invalid_reference`、`missing_reference`。战术字段换行、英雄名、数字或胜率、绝对化结论分别记为 `multiline`、`hero_mention`、`numeric_claim`、`certainty_claim`。证据不足主动弃权为 `abstain`，模型拒答为 `refusal`。统计复述、选满后补选、己方空位冲突分别记为 `stat_restatement`、`pick_stage`、`lane_conflict`。争抢证据越权、未知、冲突和末选依据不符分别记为 `contest_scope`、`contest_unknown`、`contest_conflict`、`last_pick_conflict`。每个角色只记录首个命中原因。文字规则可能误拦，也无法覆盖所有同义表达。轨迹不保留未通过的草稿。
 
 [同题对照](../eval/agent/README.md#双选会商离线对照)中，单 Agent 一次完成两个视角，双 Agent 各完成一个视角。相同脚本下两种方式都在年总 714 个窗口中交付 711 次，呈现 103 次分歧，双请求未增加有效引用。在 gpt-6-luna 的 30 道同题上，压缩证据、降低推理强度并加强校验后，标准双 Agent 总 Token 从 130,958 降至 52,705，中位耗时从 11.79 秒降至 3.97 秒。完整交付从 26 题降至 16 题，主要损失来自战术文本未通过校验。单 Agent 经最终规则回放后完整交付 25 题。每题每组只测一次，无法分离各项改动的贡献。双选会商仍按需启用。
 
