@@ -1,0 +1,87 @@
+"""合成的会商评估用例，不用模型密钥或历史比赛。"""
+
+import asyncio
+
+import pytest
+
+from bpmind.draft.pair_review import prepare_review
+from bpmind.schemas import PairReviewRequest
+from eval.agent.pair_review import audit, check_reviews, compare, exercise
+from kpl_core.rules import TURNS
+
+
+def sample(turn=18):
+    lanes = {5: "中路", 6: "打野", 7: "对抗路", 8: "游走", 9: "打野", 10: "中路", 17: "发育路",
+             18: "发育路", 19: "对抗路", 20: "发育路", 21: "游走"}
+    if turn == 6:
+        lanes[18] = lanes[20] = "中路"
+    actions = [dict(side="blue" if camp == 1 else "red", kind=kind, heroId=str(i), hero=f"英雄{i}",
+                    lanes=[lanes[i]] if i in lanes else None) for i, (camp, kind) in enumerate(TURNS[:turn - 1], 1)]
+    roster = [dict(id=str(i), name=f"英雄{i}") for i in [*range(1, turn), *range(18, 22)]]
+    req = PairReviewRequest(mode="pairReview", roster=roster, blueSpent=[], redSpent=[], context=dict(
+        game=1, bestOf=5, globalBP=True, gameVersion="合成", turn=turn, phase="双选", history=actions,
+        team="A", side="blue" if turn == 18 else "red", kind="pick", legalHeroes=[
+            dict(**item, roles=[], lanes=[lanes[int(item["id"])]]) for item in roster[turn - 1:]]))
+    req.context._lane_sample = dict(games=20, league="合成", name="合成",
+                                    counts={str(i): {role: 1} for i, role in lanes.items()})
+    return req
+
+
+def test_offline_budget_and_missing_options():
+    request = sample()
+    empty = sample()
+    empty.context.history[4].lanes = []
+    report = asyncio.run(compare([(request, None), (empty, None)]))
+    assert report["audit"]["empty_18"] == 1
+    for mode, calls in (("A", 0), ("B", 1), ("C", 2), ("C_equal", 2)):
+        row = report["groups"][mode]
+        assert row["samples"] == 2 and row["delivered"] == 1 and row["calls"] == calls
+        if mode.startswith("C"):
+            assert row["verified_refs"] > 0 and row["extra_refs_vs_B"] == 0
+
+
+def test_red_pool_and_five_lane_completion_audited_independently():
+    request = sample()
+    prepared = prepare_review(request)
+    audit(request, prepared)
+    with pytest.raises(ValueError, match="分路"):
+        audit(request, prepared, {h.id: set() for h in request.context.legal_heroes})
+    next(f for f in prepared.options[0].facts if f.id.endswith("_last")).text = "错误的统计"
+    with pytest.raises(ValueError, match="末选"):
+        audit(request, prepared)
+
+
+def test_reject_cross_role_and_cross_option_evidence():
+    request = sample()
+    prepared = prepare_review(request)
+    result, _, _ = asyncio.run(exercise(prepared, "C", {h.id: h.name for h in request.roster}))
+    review = result.reviews[0]
+    for option in prepared.options:
+        wrong = next(f for f in option.facts if f.role != review.role or option.id != review.option_id)
+        review.refs = [wrong.id]
+        with pytest.raises(ValueError, match="引用"):
+            check_reviews(prepared, result)
+
+
+def test_contested_uses_first_lane_when_counts_tie():
+    request = sample(6)
+    ctx = request.context
+    ctx.history[4].lanes = ["中路", "游走"]
+    ctx.lane_sample["counts"]["5"] = {"中路": 10, "游走": 10}
+    prepared = prepare_review(request)
+    assert any("中路" in option.lanes for option in prepared.options)
+    audit(request, prepared)
+
+
+def test_missing_counts_are_audited_in_last_pick():
+    request = sample()
+    counts = request.context.lane_sample["counts"]
+    del counts["21"]
+    request.context.legal_heroes[-1].lanes = []
+    prepared = prepare_review(request)
+    audit(request, prepared)
+    last = next(f for f in prepared.options[0].facts if f.id.endswith("_last"))
+    assert "另有 1 名" in last.text
+    last.text = last.text.replace("另有 1 名", "另有 0 名")
+    with pytest.raises(ValueError, match="末选"):
+        audit(request, prepared)

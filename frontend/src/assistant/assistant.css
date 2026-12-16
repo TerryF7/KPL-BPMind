@@ -125,3 +125,26 @@
 @media (any-pointer: coarse) {
   .ai-trace-controls button { min-height: 44px; }
 }
+
+.pair-trigger { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-inline-start: auto; }
+.pair-trigger .text-button { background: var(--primary-tint); font-weight: 600; }
+.pair-trigger .text-button:hover:enabled { background: var(--primary); color: var(--canvas); }
+@media (any-pointer: coarse) {
+  .pair-trigger .text-button { min-height: 44px; }
+}
+.pair-trigger small { color: var(--muted); font-size: 12px; }
+.bp-chat:has(.pair-trigger, .pair-review):has(.ai-exchange) { block-size: 28rem; }
+.pair-opinions {
+  display: grid; gap: 12px; margin-block: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+.pair-opinions section { padding: 12px; background: var(--parchment); border-radius: var(--radius-md); }
+.pair-opinions strong { color: var(--primary-text); }
+.pair-opinions p + p { margin-top: 6px; }
+.pair-review .pair-source, .pair-review .pair-basis { color: var(--muted); font-size: 13px; }
+.pair-review .pair-source { margin-top: 6px; }
+.pair-review summary:focus-visible { outline: 2px solid var(--primary-focus); outline-offset: -2px; }
+@media (max-width: 680px) {
+  .pair-trigger { flex-basis: 100%; }
+  .pair-trigger small { flex: 1; }
+}

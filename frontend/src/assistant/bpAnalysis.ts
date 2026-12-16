@@ -1,5 +1,6 @@
 import { actionUsesHero, turns } from "../draft/bpRules.ts";
 import { adviceContext, canPair, confirmedHistory, type AdviceContext } from "./advice.ts";
+import type { PairInputs } from "./pairReview.ts";
 import type { Catalog } from "../heroes/catalog.ts";
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import { currentTurns, isPeak, otherTeam, seriesWinner, teamOnSide, type Series, type Team } from "../draft/series.ts";
@@ -29,6 +30,13 @@ export function forecastMatchup(series: Series, teamIds: Partial<Record<Team, st
   const blue = series.blueTeam;
   const red = otherTeam(blue);
   return { blueTeamId: teamIds[blue], redTeamId: teamIds[red], blueSpent: spent[blue], redSpent: spent[red] };
+}
+
+// 对手仍可能选到己方前局已用的英雄，所以会商需要图鉴和双方消耗。
+export function pairReviewInputs(series: Series, catalog: Catalog): PairInputs {
+  const { blueSpent, redSpent } = forecastMatchup(series, {});
+  const roster = catalog.heroes.filter(hero => !hero.scopeNote).map(({ id, name }) => ({ id, name }));
+  return { roster, blueSpent, redSpent };
 }
 
 export function analysisContext(series: Series, catalog: Catalog | null, teamIds: Partial<Record<Team, string>> = {}): AnalysisContext | null {

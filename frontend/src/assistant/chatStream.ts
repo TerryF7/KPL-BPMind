@@ -14,10 +14,12 @@ const statuses = new Map(Object.entries({
   cached: "复用结果", retry: "重试", cancelled: "已取消", timeout: "超时",
 }));
 const routes = new Map(Object.entries({
-  clarify: "补充信息", mixed: "复盘与本手", review: "赛事复盘", comparison: "跨届比较",
+  pair_review: "双选会商", clarify: "补充信息", mixed: "复盘与本手", review: "赛事复盘", comparison: "跨届比较",
   local: "本地核对", agent: "工具查询", direct: "直接回答",
 }));
 const steps = new Map(Object.entries({
+  pair_evidence: "核对双选方案与双方可选池", lineup: "阵容分析", opponent: "对手分析",
+  model_lineup: "请求阵容分析", model_opponent: "请求对手分析", pair_merge: "核验并汇总评审",
   analytics_init: "初始化赛事统计数据",
   report_fit: "生成单届完整统计", report_interval: "按系列赛重抽 500 次",
   decision: "校验本轮分路与组合", validate: "检查调用权限", citation: "核对引用", statistics: "统计依据", snapshot: "生成局面快照",
@@ -28,7 +30,8 @@ const steps = new Map(Object.entries({
   get_event_stats: "赛事概况", get_player_stats: "选手统计", get_hero_lane_stats: "历史分路", get_bp_relations: "近期搭配",
 }));
 const reasons = new Map(Object.entries({
-  invalid_answer: "回答或引用未通过校验", budget: "已达预算", invalid_call: "工具请求未通过校验",
+  disagree: "两方意见不同", local_only: "仅本地核对",
+  abstain: "依据不足，暂不推荐", invalid_answer: "回答或引用未通过校验", budget: "已达预算", invalid_call: "工具请求未通过校验",
   output_limit: "模型达到输出上限", incomplete_reply: "模型未完成回答", empty_reply: "模型未返回正文",
   missing: "证据不完整", missing_data: "缺少数据", tool_error: "工具执行失败",
   model_error: "模型未正常返回", lookup: "数据无法匹配", scope: "超出查询范围", deadline: "已达时限",

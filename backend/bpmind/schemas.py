@@ -237,6 +237,61 @@ class ChatRequest(WireModel):
 Lane = Literal["对抗路", "中路", "打野", "发育路", "游走"]
 
 
+class RosterHero(WireModel):
+    id: HeroId
+    name: Name
+
+
+class PairReviewRequest(WireModel):
+    """独立于聊天消息。当前双方各自的消耗按本局蓝红方传入。"""
+
+    mode: Literal["pairReview"]
+    context: Context
+    roster: list[RosterHero] = Field(min_length=1, max_length=256)
+    blue_spent: list[HeroId] = Field(max_length=40)
+    red_spent: list[HeroId] = Field(max_length=40)
+
+    @model_validator(mode="after")
+    def double_pick_start(self) -> Self:
+        turn = self.context.turn
+        if self.context.kind != "pick" or TURNS[turn:turn + 1] != TURNS[turn - 1:turn]:
+            raise ValueError("会商只在双选第一手开放。")
+        return self
+
+
+PairRole = Literal["lineup", "opponent"]
+
+
+class PairFact(WireModel):
+    id: str
+    role: PairRole
+    text: str
+
+
+class PairOption(WireModel):
+    id: str
+    hero_ids: list[HeroId] = Field(min_length=2, max_length=2)
+    lanes: list[Lane] = Field(min_length=2, max_length=2)
+    title: str
+    facts: list[PairFact]
+
+
+class PairOpinion(WireModel):
+    role: PairRole
+    option_id: str
+    refs: list[str]
+    judgment: str
+    risk: str
+    response: str
+
+
+class PairReviewResult(WireModel):
+    status: Literal["agree", "disagree", "partial", "local", "empty"]
+    source: str
+    options: list[PairOption] = Field(max_length=3)
+    reviews: list[PairOpinion] = Field(max_length=2)
+
+
 class EvidenceHero(StrictModel):
     id: str
     name: str
@@ -277,3 +332,4 @@ class ChatAnswer(StrictModel):
     reply: str
     evidence: CandidateEvidence | None = None
     analyticsEvidence: AnalyticsEvidence | None = None
+    pairReview: PairReviewResult | None = None

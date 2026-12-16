@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { adviceContext, askAssistant, canPair, readAssistantReply } from "../src/assistant/advice.ts";
+import { chatMessages } from "../src/assistant/chatMemory.ts";
+import type { ChatTrace } from "../src/assistant/chatStream.ts";
+import { pairReviewInputs } from "../src/assistant/bpAnalysis.ts";
+import { finishGame, newSeries, recordHero } from "../src/draft/series.ts";
+
+const heroes = Array.from({ length: 24 }, (_, i) => ({
+  id: String(100 + i), name: "合成" + i, roles: [], lanes: ["游走"], avatar: "",
+}));
+const catalog = { heroes, fetchedAt: "2026-10-01", sourceUrl: "" };
+const pairReview = pairReviewInputs(newSeries(), catalog);
+const at = (turn: number) => adviceContext(heroes.slice(0, turn - 1).reduce(recordHero, newSeries()), catalog)!;
+const context = at(6);
+const options = [0, 1].map(i => ({
+  id: "option" + i, title: "合成20 + 合成" + (21 + i), heroIds: ["120", String(121 + i)], lanes: ["中路", "游走"],
+  facts: ["lineup", "opponent"].map(role => ({ id: role + i, role, text: "合成依据" })),
+}));
+const reviews = ["lineup", "opponent"].map((role, i) => ({
+  role, optionId: options[i].id, refs: [role + i], judgment: "合成判断", risk: "合成风险", response: "合成建议",
+}));
+const result = { status: "disagree", source: "合成", options, reviews };
+const answer = { reply: "合成会商", pairReview: result };
+const signal = new AbortController().signal;
+
+test("only turns 6, 8 and 18 offer a review; no chat history enters the review or receives its result", async t => {
+  const windows = Array.from({ length: 20 }, (_, i) => i + 1).filter(turn => canPair(at(turn)));
+  assert.deepEqual(windows, [6, 8, 18]);
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "/api/ai/chat");
+    assert.equal(new Headers(init.headers).get("x-bpmind-connection"), "connection");
+    assert.deepEqual(JSON.parse(init.body as string), { mode: "pairReview", context, ...pairReview });
+    return Response.json(answer);
+  });
+  const connection = { id: "connection", provider: "openai" as const, model: "synthetic", baseUrl: "https://example.com" };
+  await assert.rejects(askAssistant(at(7), { pairReview, connection }, signal), /连选的第一手/);
+  const verified = await askAssistant(context, { pairReview, connection }, signal);
+  assert.deepEqual(verified, answer);
+  const exchange = { local: false, question: "双选会商", label: "第 6 手", prefix: [], answer: verified };
+  assert.deepEqual(chatMessages([exchange], [], "继续"), [{ role: "user", content: "继续" }]);
+});
+
+test("local-only requests carry no model connection and stream the review trace without model output", async t => {
+  const traceId = "0123456789abcdef".repeat(2);
+  const step = { step: "pair_merge", status: "partial", ms: 2, retry: 0, deps: ["pair_evidence"], refs: [],
+    kind: "answer", reason: "local_only" };
+  const trace = { traceId, route: "pair_review", ms: 3, status: "partial", steps: [step] };
+  const local = { reply: "本地", pairReview: { ...result, status: "local", reviews: [] } };
+  t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get("x-bpmind-local-only"), "1");
+    assert.ok(!headers.has("x-bpmind-connection"));
+    const frames = [
+      { type: "progress", step: "pair_evidence", traceId, status: "running", content: "private" },
+      { type: "answer", traceId, answer: local, trace },
+    ];
+    return new Response(frames.map(f => JSON.stringify(f)).join("\n"), { headers: { "Content-Type": "application/x-ndjson" } });
+  });
+  const traces: ChatTrace[] = [], progress: string[] = [];
+  const reply = await askAssistant(context, { pairReview, connection: null }, signal, {
+    trace: row => traces.push(row), progress: text => progress.push(text),
+  });
+  assert.deepEqual(reply, local);
+  assert.deepEqual(progress, ["核对双选方案与双方可选池 · 进行中"]);
+  assert.equal(traces[0].route, "双选会商");
+  assert.equal(traces[0].steps[0].reason, "仅本地核对");
+});
+
+test("pair reviews bind the status, distinct roles, legal pairs and citations to one another", () => {
+  const parse = (changes: object) => readAssistantReply({ ...answer, pairReview: { ...result, ...changes } }, context, true);
+  assert.throws(() => readAssistantReply(answer, context));
+  assert.throws(() => readAssistantReply({ reply: "合成" }, context, true));
+  assert.throws(() => parse({ status: "agree" }));
+  assert.throws(() => parse({ reviews: [reviews[0], reviews[0]], status: "agree" }));
+  for (const refs of [[], ["lineup1"], ["opponent0"], ["lineup0", "lineup0"]]) {
+    assert.throws(() => parse({ reviews: [{ ...reviews[0], refs }, reviews[1]] }));
+  }
+  for (const fields of [{ heroIds: ["120", "120"] }, { heroIds: ["100", "121"] }, { lanes: ["游走", "游走"] },
+    { title: "合成20" }, { facts: options[1].facts }, { id: options[1].id }]) {
+    assert.throws(() => parse({ options: [{ ...options[0], ...fields }, options[1]] }));
+  }
+  assert.ok(parse({ status: "partial", reviews: [reviews[1]] }));
+  assert.ok(parse({ status: "agree", reviews: [reviews[0], { ...reviews[1], optionId: "option0", refs: ["opponent0"] }] }));
+  assert.ok(parse({ status: "empty", options: [], reviews: [] }));
+});
+
+test("the review roster keeps spent heroes, excludes catalog-only entries and follows teams across side swaps", () => {
+  const first = heroes.slice(0, 20).reduce(recordHero, newSeries());
+  const second = { ...finishGame(first, "A"), blueTeam: "B" as const };
+  const pool = { ...catalog, heroes: [...heroes, { ...heroes[0], id: "800", scopeNote: "仅图鉴" }] };
+  const inputs = pairReviewInputs(second, pool);
+  const picks = first.history.filter(a => a.kind === "pick");
+  assert.deepEqual(inputs.blueSpent, picks.filter(a => a.side === "red").map(a => a.heroId));
+  assert.deepEqual(inputs.redSpent, picks.filter(a => a.side === "blue").map(a => a.heroId));
+  assert.deepEqual(inputs.roster, heroes.map(({ id, name }) => ({ id, name })));
+  assert.deepEqual(pairReviewInputs({ ...second, globalBP: false }, pool), pairReview);
+});
+
+test("cancelling a pair review discards its answer and leaves ordinary chat available", async t => {
+  const controller = new AbortController();
+  t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+    if (JSON.parse(init.body as string).mode === "pairReview") {
+      assert.equal(init.signal, controller.signal);
+      controller.abort();
+      return new Response(new ReadableStream(), { headers: { "Content-Type": "application/x-ndjson" } });
+    }
+    return Response.json({ reply: "普通问答" });
+  });
+  const unexpected = () => assert.fail("a cancelled request must not publish progress or a trace");
+  await assert.rejects(askAssistant(context, { pairReview, connection: null }, controller.signal, {
+    progress: unexpected, trace: unexpected,
+  }), { name: "AbortError" });
+  assert.deepEqual(await askAssistant(context, {
+    connection: null, messages: [{ role: "user", content: "核对" }],
+  }, signal), { reply: "普通问答" });
+});

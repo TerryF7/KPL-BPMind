@@ -6,6 +6,8 @@ import type { ModelConnection } from "./modelConnection";
 import { featureNames } from "./useAssistantSettings";
 import { SimulationTeams } from "../teams/TeamPicker";
 import { chatMessages, confirmedPrefix, gameKey } from "./chatMemory";
+import { PairReviewView } from "./PairReviewView";
+import type { PairInputs } from "./pairReview";
 import { ChatTraceView } from "./ChatTraceView";
 import type { ChatTrace } from "./chatStream";
 
@@ -49,7 +51,7 @@ function EvidenceDetails({ evidence }: { evidence: LookupEvidence }) {
 }
 
 type ChatProps = {
-  decision?: Decision;
+  decision?: Decision; pairInputs?: PairInputs;
   active: boolean; connection: ModelConnection | null; context: AdviceContext | null; onError: (message: string) => void;
 };
 
@@ -59,8 +61,9 @@ export function BPChat(props: ChatProps) {
   return <ChatSession {...props} key={key}/>;
 }
 
-function ChatSession({ active, connection, context, onError, decision }: ChatProps) {
+function ChatSession({ active, connection, context, onError, decision, pairInputs }: ChatProps) {
   const inputId = useId();
+  const noticeId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [question, setQuestion] = useState("");
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
@@ -69,7 +72,7 @@ function ChatSession({ active, connection, context, onError, decision }: ChatPro
   const transcript = useRef<HTMLDivElement>(null);
   const canAsk = Boolean(active && context?.legalHeroes.length);
 
-  const position = context && JSON.stringify(confirmedPrefix(context));
+  const position = context && JSON.stringify([confirmedPrefix(context), context.bpReference, pairInputs]);
   useEffect(() => () => request.current?.abort(), [canAsk, connection?.id, position]);
   useEffect(() => {
     const log = transcript.current;
@@ -90,14 +93,15 @@ function ChatSession({ active, connection, context, onError, decision }: ChatPro
     input.current?.setCustomValidity("");
   }
 
-  async function send() {
-    const text = question.trim();
+  async function send(pair?: PairInputs) {
+    const text = pair ? "双选会商" : question.trim();
     if (!text || !canAsk || !context || waiting || request.current) return;
-    const local = localCheck(text, context);
+    const local = pair ? null : localCheck(text, context);
     if (local && "error" in local) return showInputError(local.error);
     const prefix = confirmedPrefix(context);
-    const query: Question = local ?? { messages: chatMessages(exchanges, prefix, text), connection };
-    setQuestion("");
+    const query: Question = pair ? { pairReview: pair, connection }
+      : local ?? { messages: chatMessages(exchanges, prefix, text), connection };
+    if (!pair) setQuestion("");
     const cached = decision && /^(?:这(?:一)?|本)轮的?(?:BP)?推荐[。?？]?$/i.test(text.replace(/\s+/g, ""));
     if (cached && decision) {
       const first = decision.options[0];
@@ -106,7 +110,7 @@ function ChatSession({ active, connection, context, onError, decision }: ChatPro
       setExchanges(items => [...items, { id: ++sequence.current, prefix, label, question: text, local: true, answer: { reply } }]);
       return;
     }
-    const exchange = { id: ++sequence.current, prefix, label, question: text, local: Boolean(local) };
+    const exchange = { id: ++sequence.current, prefix, label, question: text, local: Boolean(local || (pair && !connection)) };
     const controller = new AbortController();
     request.current = controller;
     setExchanges(items => [...items, exchange]);
@@ -114,8 +118,8 @@ function ChatSession({ active, connection, context, onError, decision }: ChatPro
       setExchanges(items => items.map(item => item.id === exchange.id ? { ...item, ...result } : item));
     try {
       const answer = await askAssistant(context, query, controller.signal, {
-        progress: progress => update({ progress }),
-        trace: trace => update({ trace }),
+        progress: progress => { if (!controller.signal.aborted) update({ progress }); },
+        trace: trace => { if (!controller.signal.aborted) update({ trace }); },
       });
       if (!controller.signal.aborted) update({ answer });
       else update({ error: "提问已中止。" });
@@ -124,8 +128,10 @@ function ChatSession({ active, connection, context, onError, decision }: ChatPro
       else {
         const message = error instanceof Error ? error.message : "提问失败，请重试。";
         update({ error: message });
-        setQuestion(draft => draft || text);
-        if (!local && connection) onError(message);
+        if (!pair) {
+          setQuestion(draft => draft || text);
+          if (!local && connection) onError(message);
+        }
       }
     } finally {
       request.current = null;
@@ -135,6 +141,11 @@ function ChatSession({ active, connection, context, onError, decision }: ChatPro
   return <section className="bp-chat panel" aria-labelledby="bp-chat-title">
     <header className="panel-heading"><h2 id="bp-chat-title"><MessagesSquare size={16} aria-hidden="true"/>{featureNames.chat}</h2>
       {label && <small className="meta-pill">{label}</small>}
+      {pairInputs && <div className="pair-trigger">
+        <button type="button" className="text-button" aria-describedby={noticeId}
+          disabled={!canAsk || waiting} onClick={() => void send(pairInputs)}>双选会商</button>
+        <small id={noticeId}>{connection ? "最多 2 次模型请求，可能产生费用" : "仅本地核对，连接模型后可查看两方意见"}</small>
+      </div>}
     </header>
     <div className="ai-panel-body">
       <div ref={transcript} className="ai-transcript" role="log" aria-label="本局对话" tabIndex={exchanges.length > 0 ? 0 : undefined}>
@@ -147,9 +158,10 @@ function ChatSession({ active, connection, context, onError, decision }: ChatPro
                 <span>{item.progress ?? "正在回复"}</span>
                 <span className="loading-dots" aria-hidden="true"><i/><i/><i/></span>
               </p>}
+          {item.answer?.pairReview && <PairReviewView result={item.answer.pairReview}/>}
           {item.answer?.evidence && <EvidenceDetails evidence={item.answer.evidence}/>}
           {item.answer?.analyticsEvidence && <TournamentDetails evidence={item.answer.analyticsEvidence}/>}
-          {item.trace && <ChatTraceView trace={item.trace}/>}
+          {item.trace && <ChatTraceView trace={item.trace} pair={!!item.answer?.pairReview}/>}
         </div>)}
       </div>
       <form className="ai-compose field-surface" autoComplete="off" onSubmit={event => {

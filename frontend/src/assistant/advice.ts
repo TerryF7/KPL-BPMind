@@ -1,3 +1,4 @@
+import { readPairReview, type PairInputs, type PairReview } from "./pairReview.ts";
 import { streamReply, type ChatEvents } from "./chatStream.ts";
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import { snapshotDate, type Catalog } from "../heroes/catalog.ts";
@@ -87,7 +88,7 @@ export type AnalyticsEvidence = {
   notes: string[];
   scope?: ReviewScope;
 };
-export type AssistantReply = { reply: string; evidence?: LookupEvidence; analyticsEvidence?: AnalyticsEvidence };
+export type AssistantReply = { reply: string; pairReview?: PairReview; evidence?: LookupEvidence; analyticsEvidence?: AnalyticsEvidence };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -117,11 +118,16 @@ export function assistantMessage(answer: AssistantReply): Message {
   return { role: "assistant", content: answer.reply.slice(0, 4000) };
 }
 
-export function readAssistantReply(body: unknown, context: AdviceContext): AssistantReply {
+export function readAssistantReply(body: unknown, context: AdviceContext, pair = false): AssistantReply {
   if (!isRecord(body) || typeof body.reply !== "string" || !body.reply.trim()) {
     throw new Error("本地 AI 服务未能返回回复，请重试。");
   }
   const reply = body.reply.trim();
+  if (pair || body.pairReview != null) {
+    if (!pair || !canPair(context) || body.analyticsEvidence != null || body.evidence != null)
+      throw new Error("会商结果与当前提问不符。");
+    return { reply, pairReview: readPairReview(body.pairReview, context) };
+  }
   let analyticsEvidence: AnalyticsEvidence | undefined;
   if (body.analyticsEvidence != null) {
     const data = body.analyticsEvidence;
@@ -160,25 +166,29 @@ export function readAssistantReply(body: unknown, context: AdviceContext): Assis
   return { ...result, evidence: { callId, lane, heroes, unknownLaneCount, ...(unseen.length && { unseen }) } };
 }
 
-export type Question = LaneCheck | { messages: Message[]; connection: ModelConnection | null };
+export type Question = LaneCheck | ({ connection: ModelConnection | null } &
+  ({ messages: Message[] } | { pairReview: PairInputs }));
 
 export async function askAssistant(context: AdviceContext, question: Question, signal: AbortSignal, events?: ChatEvents): Promise<AssistantReply> {
-  const connection = "messages" in question ? question.connection : null;
-  const body = "messages" in question ? { context, messages: question.messages } : { context, ...question };
+  const connection = "connection" in question ? question.connection : null;
+  const pair = "pairReview" in question;
+  if (pair && !canPair(context)) throw new Error("只能在连选的第一手发起双选会商。");
+  const body = pair ? { mode: "pairReview", context, ...question.pairReview }
+    : "messages" in question ? { context, messages: question.messages } : { context, ...question };
   const response = await fetch("/api/ai/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: events ? "application/x-ndjson" : "application/json", ...connectionHeaders(connection),
-      ...("messages" in question && !connection && { "X-BPMind-Local-Only": "1" }) },
+      ...("connection" in question && !connection && { "X-BPMind-Local-Only": "1" }) },
     cache: "no-store", redirect: "error",
     body: JSON.stringify(body),
     signal,
   });
   if (events && response.ok && response.headers.get("content-type")?.split(";")[0] === "application/x-ndjson") {
-    return readAssistantReply(await streamReply(response, signal, events), context);
+    return readAssistantReply(await streamReply(response, signal, events), context, pair);
   }
   const result = await response.json().catch(() => null);
   if (!response.ok) {
     throw new Error(typeof result?.detail === "string" ? result.detail : "本地 AI 服务未能返回回复，请重试。");
   }
-  return readAssistantReply(result, context);
+  return readAssistantReply(result, context, pair);
 }

@@ -33,6 +33,7 @@ class Trace:
         self.status = "running"
         self.publish = publish
         self.requests = self.tokens = 0
+        self.request_limit = LIMITS["requests"]
         self.duration = None
         self.deadline = None
         self.report_ms = 0
@@ -41,6 +42,7 @@ class Trace:
         used = {"ms": self.duration if self.duration is not None else elapsed(self.start),
                 "requests": self.requests, "steps": len(self.steps), "tokens": self.tokens}
         budget = {k: max(0, v - used[k]) for k, v in LIMITS.items()}
+        budget["requests"] = max(0, self.request_limit - self.requests)
         budget["ms"] = max(0, LIMITS["ms"] - (used["ms"] - self.report_ms))
         if self.requests > sum(s["kind"] == "model" and s["tokens"] is not None for s in self.steps):
             budget["tokens"] = None
@@ -100,10 +102,12 @@ def report_wait():
             deadline.reschedule(end + duration)
 
 
-def route(name):
+def route(name, *, max_requests=None):
     trace = current()
     if trace:
         trace.route = _code(name)
+        if max_requests is not None:
+            trace.request_limit = min(trace.request_limit, max_requests)
         record("route", "ok", kind="plan")
 
 
@@ -126,26 +130,26 @@ def record(step, status, *, kind="tool", ms=0, call_id=None, deps=(), refs=(), r
         trace.publish({k: row[k] for k in ("step", "kind", "status")} | {"traceId": trace.id, "type": "progress"})
 
 
-async def model_request(invoke):
+async def model_request(invoke, *, step="model"):
     """限制每轮请求和报告的用量。供应商不报用量时仍受请求数及单次输出上限约束。"""
     trace = current()
     if trace:
-        if trace.requests >= LIMITS["requests"] or trace.tokens >= LIMITS["tokens"]:
+        if trace.requests >= trace.request_limit or trace.tokens >= LIMITS["tokens"]:
             raise CoachError(429, "咨询已达到模型预算，请缩短问题。")
         trace.requests += 1
-    record("model", "running", kind="model")
+    record(step, "running", kind="model")
     start = perf_counter()
     try:
         result = await invoke()
     except BaseException as exc:
         status = "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed"
-        record("model", status, kind="model", ms=elapsed(start), reason="model_error")
+        record(step, status, kind="model", ms=elapsed(start), reason="model_error")
         raise
     msg = result.result[0] if hasattr(result, "result") else result
     usage = (getattr(msg, "usage_metadata", None) or {}).get("total_tokens")
     if trace and type(usage) is int:
         trace.tokens += usage
-    record("model", "ok", kind="model", ms=elapsed(start), tokens=usage)
+    record(step, "ok", kind="model", ms=elapsed(start), tokens=usage)
     if trace and trace.tokens > LIMITS["tokens"]:
         raise CoachError(429, "本轮用量已超过模型预算，请缩短问题。")
     return result

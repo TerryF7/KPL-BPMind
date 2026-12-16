@@ -19,7 +19,7 @@ async def chat_frames(payload, connect):
         try:
             with tracing(publish) as trace:
                 answer = await consult(payload, connect)
-            frame = {"type": "answer", "answer": answer.model_dump(exclude_unset=True)}
+            frame = {"type": "answer", "answer": answer.model_dump(exclude_unset=True, by_alias=True)}
         except CoachError as exc:
             frame = {"type": "error", "detail": str(exc)}
         except Exception:

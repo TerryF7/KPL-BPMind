@@ -1,0 +1,236 @@
+"""合成会商。通过 HTTP 模拟供应商检查真实 SDK、并发、失败恢复和脱敏。"""
+
+import asyncio
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from openai import AsyncOpenAI
+
+from backend.tests.test_pair_evidence import request_at
+from bpmind.agent import pair_review
+from bpmind.api import app
+from bpmind.model import store
+from bpmind.model.connection import ModelConnection
+from bpmind.services import coach, telemetry
+
+PATH = "/api/ai/chat"
+LINK = {"X-BPMind-Connection": "synthetic-link"}
+STREAM = {**LINK, "Accept": "application/x-ndjson"}
+
+
+@pytest.fixture
+def client(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("会商不得读取保存的连接或访问真实模型")
+
+    monkeypatch.setattr(store, "load", unexpected)
+    monkeypatch.setattr(ModelConnection, "client", unexpected)
+    with TestClient(app, base_url="http://localhost") as session:
+        yield session
+
+
+def body(turn=18):
+    return request_at(turn).model_dump(by_alias=True, exclude_none=True)
+
+
+def choice(role, option="p1"):
+    return dict(optionId=option, refs=[option + ("_fit" if role == "lineup" else "_contest")],
+                judgment="优先补位", risk="可能暴露意图", response="调整开团节奏")
+
+
+def provider(monkeypatch, handle):
+    source = ModelConnection("openai", "synthetic-model", "synthetic-key", "https://private.invalid/v1")
+    calls = []
+
+    def current(expected):
+        assert expected == "synthetic-link"
+        return store.SavedConnection(expected, source)
+
+    async def endpoint(request):
+        payload = json.loads(request.content)
+        assert payload["max_output_tokens"] == 2000
+        assert not payload.get("tools") and not payload["store"]
+        role = {"PairLineup": "lineup", "PairOpponent": "opponent"}[payload["text"]["format"]["name"]]
+        assert len(payload["input"]) == 2
+        snapshot = json.loads(payload["input"][-1]["content"])
+        assert set(snapshot) == {"source", "options"}
+        assert len(snapshot["options"]) >= 2
+        for option in snapshot["options"]:
+            assert {f["role"] for f in option["facts"]} == {role}
+        calls.append(role)
+        result = await handle(role)
+        if isinstance(result, httpx.Response):
+            return result
+        return httpx.Response(200, json={
+            "object": "response", "status": "completed", "id": "synthetic-response",
+            "usage": {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
+            "output": [{"id": "msg_pair", "type": "message", "role": "assistant", "content": [
+                {"type": "output_text", "text": json.dumps(result), "annotations": []},
+            ]}],
+        })
+
+    def create(conn):
+        http = httpx.AsyncClient(transport=httpx.MockTransport(endpoint))
+        return AsyncOpenAI(api_key=conn.api_key, base_url=conn.endpoint, http_client=http, max_retries=0)
+
+    monkeypatch.setattr(store, "current", current)
+    monkeypatch.setattr(ModelConnection, "client", create)
+    return calls
+
+
+def stream(client, payload):
+    response = client.post(PATH, json=payload, headers=STREAM)
+    assert response.status_code == 200
+    *progress, last = map(json.loads, response.iter_lines())
+    assert last["type"] == "answer", last
+    trace = last["trace"]
+    assert trace["route"] == "pair_review"
+    assert all(f["type"] == "progress" and f["traceId"] == trace["traceId"] for f in progress)
+    assert [(f["step"], f["status"]) for f in progress] == [(s["step"], s["status"]) for s in trace["steps"]]
+    logged = json.dumps([progress, trace], ensure_ascii=False)
+    assert not any(word in logged for word in ["synthetic", "private", "英雄", "优先补位", "p1_"])
+    return last["answer"]["pairReview"], trace
+
+
+@pytest.mark.parametrize("turn", [6, 8, 18])
+def test_explicit_local_review_has_no_model_or_chat_history(client, turn):
+    data = body(turn)
+    response = client.post(PATH, json=data, headers={**LINK, "X-BPMind-Local-Only": "1"})
+    assert response.status_code == 200
+    report = response.json()["pairReview"]
+    assert report["status"] == "local" and not report["reviews"]
+    assert all(len(o["heroIds"]) == 2 for o in report["options"])
+    assert client.post(PATH, json=data).json() == response.json()
+    assert client.post(PATH, json={**data, "messages": [{"role": "user", "content": "旧对话"}]}).status_code == 422
+
+
+def test_empty_options_skip_connection(client):
+    data = body()
+    for hero in data["context"]["legalHeroes"]:
+        hero["lanes"] = []
+    result, trace = stream(client, data)
+    assert result["status"] == "empty" and not result["options"]
+    assert trace["budget"]["requests"] == 2
+
+
+def test_stale_connection_cannot_use_new_credentials(client, monkeypatch):
+    source = ModelConnection("openai", "synthetic-model", "synthetic-key")
+    monkeypatch.setattr(store, "load", lambda: store.SavedConnection("new", source))
+    answer = client.post(PATH, json=body(), headers=LINK).json()
+    assert answer["pairReview"]["status"] == "local" and "刷新" in answer["reply"]
+
+
+@pytest.mark.parametrize("agree", [True, False])
+def test_parallel_roles_verified_and_merged_in_stable_order(client, monkeypatch, agree):
+    ready = asyncio.Barrier(2)
+
+    async def handle(role):
+        await asyncio.wait_for(ready.wait(), 2)
+        return choice(role, "p1" if agree or role == "lineup" else "p2")
+
+    calls = provider(monkeypatch, handle)
+    result, trace = stream(client, body())
+    assert sorted(calls) == ["lineup", "opponent"]
+    assert trace["budget"]["requests"] == 0 and trace["budget"]["tokens"] == 65536 - 30
+    assert trace["status"] == "ok"
+    assert result["status"] == ("agree" if agree else "disagree")
+    assert [r["role"] for r in result["reviews"]] == ["lineup", "opponent"]
+    facts = [f for option in result["options"] for f in option["facts"]]
+    for review in result["reviews"]:
+        step, = [s for s in trace["steps"] if s["step"] == review["role"] and s["status"] == "ok"]
+        assert [facts[i]["id"] for i in step["refs"]] == review["refs"]
+        assert review["optionId"] in {"p1", "p2"}
+    answer = client.post(PATH, json=body(), headers=LINK).json()
+    assert answer["pairReview"] == result
+    if not agree:
+        assert "双方都选英雄102" in answer["reply"]
+        assert "英雄101" in answer["reply"] and "英雄103" in answer["reply"]
+
+
+@pytest.mark.parametrize("fault", [
+    {"optionId": "p0"}, {"refs": ["p2_contest"]}, {"refs": ["p1_fit"]}, {"refs": ["invented"]},
+    {"refs": []}, {"refs": ["p1_contest", "p1_contest"]}, {"heroIds": ["101", "103"]},
+    {"judgment": "胜率提升"}, {"risk": "必然克制"}, {"response": "拿英雄103"}, {"judgment": "打了十场"},
+    {"optionId": None, "refs": [], "judgment": "", "risk": "", "response": ""},
+    {"judgment": "拿到优先权有百分之九十概率获胜"}, {"risk": "百分之百克制对手"},
+    "timeout", "unavailable", "truncated", "refusal", "null_output", "missing_content", "tool_call",
+])
+def test_single_bad_role_keeps_checked_opinion(client, monkeypatch, fault):
+    async def handle(role):
+        if role == "lineup":
+            return choice(role)
+        if fault == "timeout":
+            await asyncio.sleep(4)
+        if fault == "unavailable":
+            return httpx.Response(429, json={"error": {"message": "private"}})
+        if fault == "truncated":
+            return httpx.Response(200, json={"object": "response", "status": "incomplete", "output": []})
+        if fault in ("null_output", "missing_content", "tool_call"):
+            outputs = {"null_output": None, "missing_content": [{"type": "message", "role": "assistant"}],
+                       "tool_call": [{"type": "function_call", "call_id": "bad", "name": "tool", "arguments": "{}"}]}
+            return httpx.Response(200, json={"object": "response", "status": "completed", "output": outputs[fault]})
+        if fault == "refusal":
+            return httpx.Response(200, json={"object": "response", "status": "completed", "output": [
+                {"id": "r", "type": "message", "role": "assistant",
+                 "content": [{"type": "refusal", "refusal": "private"}]}]})
+        return choice(role) | fault
+
+    if fault == "timeout":
+        monkeypatch.setattr(pair_review, "ROLE_TIMEOUT", .25)
+    calls = provider(monkeypatch, handle)
+    result, trace = stream(client, body())
+    assert len(calls) == 2 and trace["status"] == result["status"] == "partial"
+    assert [r["role"] for r in result["reviews"]] == ["lineup"]
+    assert "private" not in json.dumps(result)
+
+
+def test_hero_name_filter_distinguishes_common_word(client, monkeypatch):
+    async def handle(role):
+        return choice(role) | {"risk": "可能影响开团" if role == "lineup" else "对手可能抢影"}
+
+    provider(monkeypatch, handle)
+    data = body()
+    for hero in [*data["roster"], *data["context"]["legalHeroes"]]:
+        if hero["id"] == "104":
+            hero["name"] = "影"
+    result, _ = stream(client, data)
+    assert result["status"] == "partial"
+    assert [r["role"] for r in result["reviews"]] == ["lineup"]
+
+
+def test_both_invalid_and_budget_exhaustion(client, monkeypatch):
+    async def handle(role):
+        return choice(role) | {"refs": ["fake"]}
+
+    calls = provider(monkeypatch, handle)
+    result, trace = stream(client, body())
+    assert result["status"] == "local" and not result["reviews"] and trace["status"] == "partial"
+    assert len(calls) == 2
+    monkeypatch.setitem(telemetry.LIMITS, "requests", 0)
+    result, trace = stream(client, body())
+    assert len(calls) == 2 and result["status"] == "local"
+    assert sum(s["reason"] == "budget" for s in trace["steps"]) == 2
+
+
+def test_cancellation_reaches_both_branches(monkeypatch):
+    async def run():
+        ready = asyncio.Barrier(3)
+        cancelled = []
+
+        async def handle(role):
+            await ready.wait()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.append(role)
+
+        provider(monkeypatch, handle)
+        task = asyncio.create_task(coach.consult(request_at(), lambda: store.current("synthetic-link").connection))
+        await asyncio.wait_for(ready.wait(), 3)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert sorted(cancelled) == ["lineup", "opponent"]
+    asyncio.run(run())

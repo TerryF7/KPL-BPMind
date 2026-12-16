@@ -8,11 +8,12 @@ from time import perf_counter
 from ..draft.checks import LaneCheck, local_report
 from ..draft.decision import decision
 from ..draft.lanes import double_pick
+from ..draft.pair_review import prepare_review
 from ..history.lanes import with_match_lanes
 from ..model.connection import (
     PROVIDER_URLS, CoachError, ModelConnection, model_session, normalize_base_url, prepare_model, probe_connection,
 )
-from ..schemas import Action, BPReference, ChatAnswer, ChatRequest, Context, Hero, HeroId, WireModel
+from ..schemas import Action, BPReference, ChatAnswer, ChatRequest, Context, Hero, HeroId, PairReviewRequest, WireModel
 from . import telemetry
 from .conversation import bounded_request
 from .planning import Task, candidate_answer, execute, plan_tasks
@@ -26,8 +27,8 @@ __all__ = [
 ]
 
 
-async def consult(request: ChatRequest | LaneCheck, connect: Callable[[], ModelConnection]) -> ChatAnswer:
-    """网页和 CLI 共享路由，只有自由问答才读取连接。"""
+async def consult(request: ChatRequest | LaneCheck | PairReviewRequest, connect: Callable[[], ModelConnection]) -> ChatAnswer:
+    """网页和 CLI 共享路由，按需为问答或手动会商读取连接。"""
     with nullcontext() if telemetry.current() else telemetry.tracing():
         try:
             async with asyncio.timeout(telemetry.LIMITS["ms"] / 1000) as deadline:
@@ -47,6 +48,8 @@ async def consult(request: ChatRequest | LaneCheck, connect: Callable[[], ModelC
 async def _consult(request, connect):
     position = await with_match_lanes(request.context)
     request = request.model_copy(update={"context": position})
+    if isinstance(request, PairReviewRequest):
+        return await _pair_review(request, connect)
     if isinstance(request, ChatRequest):
         start = perf_counter()
         request = bounded_request(request)
@@ -82,6 +85,29 @@ async def _consult(request, connect):
     reply = await asyncio.to_thread(local_report, request)
     telemetry.record("local_check", "ok", ms=telemetry.elapsed(start))
     return ChatAnswer(reply=reply)
+
+
+async def _pair_review(request: PairReviewRequest, connect: Callable[[], ModelConnection]) -> ChatAnswer:
+    telemetry.route("pair_review", max_requests=2)
+    start = perf_counter()
+    prepared = await asyncio.to_thread(prepare_review, request)
+    telemetry.record("pair_evidence", "ok", kind="context", ms=telemetry.elapsed(start))
+    if not prepared.options:
+        return ChatAnswer(reply=prepared.source, pairReview=prepared)
+    try:
+        connection = connect()
+    except CoachError as exc:
+        if exc.status not in (409, 503):
+            raise
+        telemetry.record("pair_merge", "ok", kind="answer", reason="local_only")
+        hint = "请刷新页面以确认当前连接。" if exc.status == 409 else "请在「AI 辅助」连接模型后再发起会商。"
+        return ChatAnswer(reply="仅展示本地双选方案。" + hint, pairReview=prepared)
+
+    await prepare_model()
+    from ..agent.pair_review import run_review
+
+    async with model_session(connection, max_tokens=2000) as model:
+        return await run_review(prepared, model, names={h.id: h.name for h in request.roster})
 
 
 async def answer(request: ChatRequest, connection: ModelConnection, *, draft_only=False) -> ChatAnswer:

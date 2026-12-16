@@ -15,7 +15,7 @@ export function gameKey(context: AdviceContext | null, first: string, second: st
 export function chatMessages(exchanges: Previous[], prefix: string[], text: string): Message[] {
   const messages: Message[] = [];
   // 只沿用当前局面的祖先。撤销并改选后，另一条分支的回答不能作为追问依据。
-  const previous = exchanges.filter(item => !item.local && item.answer &&
+  const previous = exchanges.filter(item => !item.local && item.answer && !item.answer.pairReview &&
     item.prefix.every((hero, i) => prefix[i] === hero)).slice(-3);
   for (const item of previous) {
     messages.push({ role: "user", content: `${item.label}：${item.question}` }, assistantMessage(item.answer!));

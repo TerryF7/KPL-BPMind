@@ -3,7 +3,8 @@ import { MessagesSquare } from "lucide-react";
 import type { ExtensionProps } from "../app/Simulator";
 import { SimulationTeams } from "../teams/TeamPicker";
 import { currentTurns } from "../draft/series.ts";
-import { adviceContext } from "./advice";
+import { pairReviewInputs } from "./bpAnalysis";
+import { adviceContext, canPair } from "./advice";
 import { BPChat } from "./BPChat";
 import { BPInsights } from "./BPInsights";
 import { useBPAnalysis } from "./useBPAnalysis";
@@ -36,6 +37,10 @@ function AssistantExtension({ tab, series, catalog, session, draftActive, onRetu
   const { A, B } = clubs;
   const chatContext = useMemo(() => chatEnabled && series ? adviceContext(series, catalog, { A: A?.id, B: B?.id }) : null,
     [chatEnabled, series, catalog, A, B]);
+  const pairInputs = useMemo(() => {
+    if (!chatContext || !canPair(chatContext) || !series || !catalog) return;
+    return pairReviewInputs(series, catalog);
+  }, [chatContext, series, catalog]);
   const plan = analysis.decision;
   const first = plan?.options[0];
   const pair = first?.heroIds.length === 2;
@@ -57,7 +62,7 @@ function AssistantExtension({ tab, series, catalog, session, draftActive, onRetu
       {series && showEstimate && <BPInsights blueTeam={series.blueTeam} estimate={analysis.winEstimate}
         error={analysis.estimateError} retry={analysis.retryEstimate}/>}
       <div className="bp-chat-slot" hidden={!chatOpen}>
-        <BPChat key={chatKey} decision={plan} active={chatOpen && assistant.visible} context={chatContext} connection={connected && !chatError ? assistant.connection : null}
+        <BPChat key={chatKey} pairInputs={pairInputs} decision={plan} active={chatOpen && assistant.visible} context={chatContext} connection={connected && !chatError ? assistant.connection : null}
           onError={message => setChatFailure({ key: chatKey, message })}/>
       </div>
     </div>,

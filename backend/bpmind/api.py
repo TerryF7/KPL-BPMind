@@ -10,7 +10,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .draft.checks import LaneCheck
 from .model import store as model_store
 from .model.connection import PROVIDER_URLS, CoachError, ModelConnection, normalize_base_url, probe_connection
-from .schemas import ChatAnswer, ChatRequest
+from .schemas import ChatAnswer, ChatRequest, PairReviewRequest
 from .services.analysis import AnalysisRequest, BPAnalysis, analyze
 from .services.coach import consult
 from .services.stream import chat_frames
@@ -110,13 +110,15 @@ async def bp_analysis(request: Request, payload: AnalysisRequest) -> BPAnalysis:
 
 @app.post("/api/ai/chat", response_model=ChatAnswer, response_model_exclude_unset=True,
           responses={200: {"content": {"application/x-ndjson": {"schema": {"type": "string"}}}}})
-async def chat(request: Request, payload: ChatRequest | LaneCheck) -> ChatAnswer | StreamingResponse:
+async def chat(request: Request, payload: ChatRequest | LaneCheck | PairReviewRequest) -> ChatAnswer | StreamingResponse:
     reject_connection_overrides(request)
     expected = request.headers.get("x-bpmind-connection")
 
     def connect():
         if request.headers.get("x-bpmind-local-only") == "1":
             raise CoachError(503, "这个问题需要先在「AI 辅助」连接模型。")
+        if isinstance(payload, PairReviewRequest) and not expected:
+            raise CoachError(503, "双选会商需要明确指定当前连接。")
         return model_store.current(expected).connection
 
     if "application/x-ndjson" in request.headers.get("accept", "").lower():

@@ -37,7 +37,24 @@ flowchart TB
     tool --> cite["撤下工具 · 回填结果与引用约束"]
     cite --> verify["按调用编号核对引用和事实行"]
     lanes & mixed & compare & ask & direct & verify --> reply["回答、证据与请求级轨迹"]
+    pair["手动双选会商"] --> options["本地核对组合与双方可选池"]
+    options --> lineup["阵容分析"]
+    options --> opponent["对手分析"]
+    lineup & opponent --> merge["校验引用 · 保留分歧"]
+    merge --> reply
 ```
+
+### 双选会商
+
+本地模拟台只在普通局第 6、8、18 手提供入口。`POST /api/ai/chat` 发送 `mode: "pairReview"`、`context`、可参赛图鉴 `roster`（每项含 `id`、`name`）和按本局阵营映射的前局选用 ID 数组 `blueSpent`、`redSpent`。不接收聊天消息，也不把评审意见带进后续问答。只有显式指定匹配的 `X-BPMind-Connection` 才能调用模型。
+
+[本地核对](../backend/bpmind/draft/pair_review.py)沿用本手排序，最多保留三组。先按已确认禁选、全局消耗与共享形态还原双方可选池。阵容分析看己方补位、同队记录，对手分析看双方争抢点、对方空位和后选交手。第 18 手逐组扣除蓝方连选，分别报告红方末选的合法人数、按首分路可补位人数和缺样本人数。交手胜负只描述历史记录。
+
+[评审图](../backend/bpmind/agent/pair_review.py)复用 LangGraph 并行分支。两个角色使用同一连接，分别读取局面、候选和本角色的事实，各请求一次，不读取彼此的结论。单次限 25 秒、2,000 Token，整轮限 45 秒。代码核对方案、角色及引用编号并汇总，省去第三次裁决请求，让教练看到双方的原始取舍。程序能过滤明显越界的文字，无法证明战术判断正确。
+
+回答的 `pairReview` 包含 `options`、`reviews`、`source` 和 `status`。双方选择同组为 `agree`，不同组为 `disagree`。一方弃权、超时或校验失败时保留另一方有效意见并标为 `partial`。无有效意见或未连接时仅返回本地方案 `local`，无可行组合时直接返回 `empty`。所有状态均由教练手动确认禁选。
+
+[同题对照](../eval/agent/README.md#双选会商离线对照)中，单 Agent 一次完成两个视角，双 Agent 各完成一个视角。相同脚本下两种方式都在年总 714 个窗口中交付 711 次，呈现 103 次分歧，双请求未增加有效引用。线上质量、延迟和费用仍需实测，因此会商仅按需启用。
 
 ### 跨届查询如何处理超时
 
