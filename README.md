@@ -2,11 +2,45 @@
 
 面向《王者荣耀》职业赛事的 BP 咨询 Agent 与复盘工作台。教练可以在模拟禁选时查询历史数据、比较阵容，并核对每条建议的依据。
 
-[在线模拟器](https://terryf7.github.io/KPL-BPMind/) · [本地运行](#本地运行) · [系统架构](docs/architecture.md)
+[在线模拟器](https://terryf7.github.io/KPL-BPMind/) · [Quick Start](#quick-start) · [系统架构](docs/architecture.md)
 
-在线版支持全局 BP、巅峰对决、英雄图鉴和赛事复盘。禁选按 [2026 年 KPL 赛事规则第 6 节](https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782) 校验。AI 辅助仅在本地开发模式下提供。
+![KPL-BPMind 双选评审，展示禁选局面、胜率预测和两位 Agent 的战术判断与数据依据](demo/features.webp)
 
-![KPL-BPMind 功能展示：BP 模拟与胜率预测、AI 禁选推荐、赛事数据问答、Agent 执行轨迹和赛事分析](demo/features.webp)
+*2026 年 KPL 年度总决赛，KSG 对阵北京 WB。回放到蓝方第 18–19 手连选时，两位 Agent 都建议拿曹操，打野位分别推荐杨戬和赵云。*
+
+## Quick Start
+
+**在线体验**　在线模拟器支持全局 BP、巅峰对决、英雄图鉴和赛事复盘，按 [2026 年 KPL 赛事规则第 6 节](https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782) 校验禁选。要体验图中的 AI 辅助，请在本地运行。
+
+### 启动本地模拟器
+
+准备 Node.js 24 和 Python 3.12，在终端运行以下命令。
+
+```sh
+git clone https://github.com/TerryF7/KPL-BPMind.git
+cd KPL-BPMind
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+首次启动会自动下载并校验 [KPL-Dataset v0.3.0](https://github.com/TerryF7/KPL-Dataset/releases/tag/v0.3.0)（约 71 MiB）。下载失败时，可将 `KPL_DATASET_PATH` 设为同版本 `kpl-data.sqlite3` 的绝对路径。
+
+打开终端显示的地址（默认 `http://127.0.0.1:5173/`），进入「BP 模拟」即可开始禁选。
+
+### 启用 AI 辅助（可选）
+
+安装 uv，在项目根目录另开一个终端启动后端。
+
+```sh
+uv run --locked --group analytics uvicorn bpmind.api:app --host 127.0.0.1 --port 8000
+```
+
+进入「AI 辅助 → 助手设置」，打开「AI 辅助」。
+
+- **无需密钥**　开启「胜率预测」，回到「BP 模拟」选定第一名英雄后即可看到预测。分路核对和候选查询也可直接使用。
+- **双 Agent 评审**　在「模型连接」中配置 OpenAI、OpenRouter 或兼容接口，保存后开启「本手推荐」和「多 Agent 评审」，选择「每手双 Agent」。回到「BP 模拟」，每手都能看到两方建议。
+
+自由问答和模型评审会向所选服务发送相关问题、局面和证据，可能产生费用。
 
 ## Agent 如何辅助 BP
 
@@ -16,7 +50,18 @@ Agent 分别查询历史数据和当前局面。蓝方有 114 次机会一抢鲁
 
 - **赛事问答**　LangChain 按当前局面开放只读工具，服务端核对引用和数据来源。跨届比较由 LangGraph 并发查询，单项超时重试一次，仍失败则标明缺失项并保留其余结果。
 - **BP 推荐**　先核对分路，再按当年职业禁选偏好排序，近期比赛权重更高。首轮看热度和先选权，二轮禁用兼顾保护己方和拆散对方组合，连选一次推荐一组搭档。点选英雄先看禁选理由，再看对应的出场、同队或交手数据。
-- **多 Agent 评审**　普通局每手都能从阵容和对手两个视角评审候选。禁用时比较封锁和留抢，连选时核对搭档，蓝方锁阵前核对红方末选空间。页面分开展示事实、战术推断与分歧，由用户确认禁选。
+- **多 Agent 评审**　普通局每手都能从阵容和对手两个视角评审候选。禁用时比较封锁和留抢，连选时核对搭档，蓝方锁阵前核对红方末选空间。页面先概括共识与分歧，再分别列出战术判断和数据依据，由用户确认禁选。
+
+「多 Agent 评审」默认关闭。「每手双 Agent」由两方并行独立评审，「自适应」根据候选差异选择一次合并分析或两次独立评审。关闭「本手推荐」后可手动发起评审，未连接模型时可查看本地候选。关闭多 Agent 后仍可在「赛事问答」用单 Agent 分析双选。
+
+### 赛事问答与数据准备
+
+可以直接在「赛事问答」提问，无需先打开「赛事分析」或手动生成报告。助手优先复用同版统计，缺少时在本地按需计算，完成后自动继续回答。
+
+- 查询 BP 率、战绩和英雄池时，复用或生成与「赛事分析」共用的基础统计。
+- 查询条件选择、赛段或校正表现时，只拟合所问的那届赛事。追问「那重抽区间呢？」时，按系列赛重抽 500 次，展示校正系数的第 5 至第 95 百分位数。
+
+首次计算可能需要等待，可在「执行轨迹」查看进度。计算范围与缓存规则见[赛事分析说明](analytics/README.md#本地助手)。
 
 ## 评估
 
@@ -48,38 +93,6 @@ Agent 分别查询历史数据和当前局面。蓝方有 114 次机会一抢鲁
 | `analytics/` | 赛事统计、模型训练与网页数据生成 |
 | `eval/` | 离线评估、题库、测试和复现说明 |
 | `scripts/` | 数据集校验与赛后数据导出 |
-
-## 本地运行
-
-推荐使用 Node.js 24、Python 3.12 和 uv。
-
-```sh
-git clone https://github.com/TerryF7/KPL-BPMind.git
-cd KPL-BPMind
-npm --prefix frontend ci
-npm --prefix frontend run dev
-```
-
-首次启动会自动下载并校验 [KPL-Dataset v0.3.0](https://github.com/TerryF7/KPL-Dataset/releases/tag/v0.3.0)（约 71 MiB）。下载失败时，可将 `KPL_DATASET_PATH` 设为同版本 `kpl-data.sqlite3` 的绝对路径。
-
-### 启用 AI 辅助
-
-在项目根目录另开终端启动后端，然后在网页中开启「AI 辅助」。
-
-```sh
-uv run --locked --group analytics uvicorn bpmind.api:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend --reload-dir analytics
-```
-
-分路核对、候选查询和胜率预测无需密钥。自由问答和模型推荐需配置 OpenAI、OpenRouter 或兼容接口，会向所选服务发送问题、局面和相关证据，可能产生费用。
-
-在「AI 辅助 → 助手设置」打开「多 Agent 评审」（默认关闭）。「每手双 Agent」并行独立评审，「自适应」根据候选差异选择一次合并分析或两次独立评审。只开启此项时需手动发起，同时打开「本手推荐」并连接模型后逐手自动评审。未连接时可手动查看本地候选。关闭多 Agent 后仍可在「赛事问答」用单 Agent 分析双选。
-
-可以直接在「赛事问答」提问，无需先打开「赛事分析」或手动生成报告。助手优先复用同版统计，缺少时在本地按需计算，完成后自动继续回答。
-
-- 查询 BP 率、战绩和英雄池时，复用或生成与「赛事分析」共用的基础统计。
-- 查询条件选择、赛段或校正表现时，只拟合所问的那届赛事。追问「那重抽区间呢？」时，按系列赛重抽 500 次，展示校正系数的第 5 至第 95 百分位数。
-
-首次计算可能需要等待，可在「执行轨迹」查看进度。计算范围与缓存规则见[赛事分析说明](analytics/README.md#本地助手)。
 
 ## 测试与构建
 
