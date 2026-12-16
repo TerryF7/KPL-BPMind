@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { before, test, type TestContext } from "node:test";
 import { act } from "react";
-import { newSeries } from "../src/draft/series.ts";
-import { serializeSession, type TeamIds } from "../src/draft/simulationSession.ts";
+import { finishGame, newSeries, recordHero, type Series } from "../src/draft/series.ts";
+import { restoreSession, serializeSession, type TeamIds } from "../src/draft/simulationSession.ts";
 import { snapshotDate } from "../src/heroes/catalog.ts";
 import { click, loadComponent, render, typeInto } from "./dom.ts";
 
@@ -29,6 +29,7 @@ const connection = { id: "fixture", provider: "openai", model: "mock" };
 
 type Scenario = {
   teamIds?: TeamIds;
+  regular?: Series;
   multi?: boolean;
   directory?: () => Response | Promise<Response>;
   chat?: (signal: AbortSignal) => Response | Promise<Response>;
@@ -36,9 +37,15 @@ type Scenario = {
   importFailure?: boolean;
 };
 
-async function start(t: TestContext, { teamIds, multi = false, directory, chat, lanes, importFailure }: Scenario = {}) {
+const storageKey = "bpmind:kpl-2026-01:series:v1";
+function session() {
+  return restoreSession(JSON.parse(localStorage.getItem(storageKey)!));
+}
+
+async function start(t: TestContext, scenario: Scenario = {}) {
+  const { teamIds, regular = newSeries(), multi = false, directory, chat, lanes, importFailure } = scenario;
   const requests: { path: string; turn: number; blue?: string; red?: string }[] = [];
-  localStorage.setItem("bpmind:kpl-2026-01:series:v1", serializeSession({ regular: newSeries(), practice: null, teamIds }));
+  localStorage.setItem(storageKey, serializeSession({ regular, practice: null, teamIds }));
   localStorage.setItem("bpmind:ai-enabled", "true");
   localStorage.setItem("bpmind:ai-recommendations", "true");
   localStorage.setItem("bpmind:ai-multiAgent", String(multi));
@@ -103,6 +110,12 @@ test("a stale non-KPL selection never becomes an implicit generic request", asyn
   await click("不选择 · 使用 A 队");
   assert.deepEqual(requests, [{ path: "/api/ai/analysis", turn: 1, blue: undefined, red: undefined }]);
 });
+
+function firstHero() {
+  const hero = document.querySelector<HTMLInputElement>('input[aria-label="合成英雄"]');
+  assert.ok(hero);
+  return hero;
+}
 
 function question() {
   const field = document.querySelector<HTMLInputElement>('input[name="question"]');
@@ -173,13 +186,12 @@ for (const multi of [false, true]) {
     const requests = await start(t, { multi, lanes: () => failed
       ? Response.json({ annual: { ...annual, counts: { "100": { 假分路: 1 } } } }) : Response.json({ annual }) });
     assert.deepEqual(requests, []);
-    const hero = () => document.querySelector<HTMLInputElement>('input[aria-label="合成英雄"]')!;
-    await act(async () => hero().click());
+    await act(async () => firstHero().click());
     await typeInto(question(), "保留草稿");
     failed = false;
     await click("重新加载分路");
     assert.equal(question().value, "保留草稿");
-    assert.ok(hero().checked);
+    assert.ok(firstHero().checked);
     assert.equal(requests.length, 1);
     assert.doesNotMatch(document.body.textContent, /重新加载分路/);
   });
@@ -196,15 +208,101 @@ test("a season with no completed games stays distinct from a failed sample", asy
 
 test("a failed assistant import keeps manual BP and navigation usable", async t => {
   const requests = await start(t, { importFailure: true });
-  const hero = () => document.querySelector<HTMLInputElement>('input[aria-label="合成英雄"]')!;
-  await act(async () => hero().click());
-  assert.ok(hero().checked);
+  await act(async () => firstHero().click());
+  assert.ok(firstHero().checked);
   await click("AI 辅助");
   assert.match(document.querySelector('[role="alert"]')!.textContent, /AI 辅助暂时不可用.*刷新网页/);
   assert.doesNotMatch(document.body.textContent, /需在本地版运行/);
   await click("BP 模拟");
-  assert.ok(hero().checked);
+  assert.ok(firstHero().checked);
   await click("确认禁用");
   assert.match(document.body.textContent, /第 2 手/);
   assert.deepEqual(requests, []);
+});
+
+function completedGame(series: Series, winner: "A" | "B", firstId = 200) {
+  for (let offset = 0; offset < 20; offset++) {
+    series = recordHero(series, { id: String(firstId + offset), name: "合成" + offset });
+  }
+  return finishGame(series, winner);
+}
+
+test("history and cancel preserve a draft, clearing only this game retains teams, score and sides", async t => {
+  const regular = { ...completedGame(newSeries(7), "B"), blueTeam: "B" as const, nextBlueTeam: "A" as const };
+  await start(t, { regular, teamIds: saved });
+  await act(async () => firstHero().click());
+  await typeInto(question(), "本局草稿");
+  await click("历史对局");
+  await click("返回本局");
+  assert.equal(question().value, "本局草稿");
+  await click("设置");
+  await click("清空本局 BP");
+  await click("取消");
+  assert.ok(firstHero().checked);
+  await click("确认禁用");
+  assert.equal(session().regular.history.length, 1);
+  await click("设置");
+  await click("清空本局 BP");
+  await click("清空本局 BP");
+  assert.deepEqual(session(), { regular, practice: null, teamIds: saved });
+  assert.equal(question().value, "");
+  assert.ok(!firstHero().checked);
+  await click("设置");
+  await click("重新开始系列赛");
+  await click("清空并开始");
+  assert.deepEqual(session(), { regular: newSeries(7), practice: null, teamIds: saved });
+});
+
+test("practice isolates the blind lineup, then restores the ordinary preselection and undo", async t => {
+  const requests = await start(t);
+  await act(async () => firstHero().click());
+  await click("设置");
+  await click("模拟巅峰对决");
+  assert.deepEqual(session().practice?.returnSelection, ["100"]);
+  assert.ok(!firstHero().checked);
+  assert.equal(document.querySelector('input[name="question"]'), null);
+  assert.equal(requests.length, 1);
+  await click("设置");
+  await click("返回常规局");
+  assert.ok(firstHero().checked);
+  assert.equal(session().practice, null);
+  await click("确认禁用");
+  await click("撤销上一手");
+  assert.equal(session().regular.history.length, 0);
+  assert.ok(!firstHero().checked);
+  assert.equal(requests.length, 1);
+});
+
+test("correcting a series winner reopens the game and offers side selection", async t => {
+  const won = completedGame(completedGame(newSeries(3), "A"), "A", 300);
+  await start(t, { regular: won });
+  await click("历史对局");
+  await click("更正第 2 局胜方");
+  await click("改为 B 队 获胜");
+  assert.equal(session().regular.games[1].winner, "B");
+  assert.match(document.querySelector("dialog[open]")!.textContent, /第 3 局选边/);
+  await click("交换阵营");
+  await click("确认选边");
+  assert.equal(session().regular.blueTeam, "B");
+  assert.ok(!firstHero().disabled);
+});
+
+test("an incompatible format prompts before clearing the series and respects cancellation", async t => {
+  const regular = completedGame(completedGame(newSeries(5), "A"), "B", 300);
+  await start(t, { regular, teamIds: saved });
+  async function chooseBO1() {
+    await click("设置");
+    const format = document.querySelector<HTMLSelectElement>('select[name="bestOf"]')!;
+    await act(async () => {
+      format.value = "1";
+      format.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    assert.match(document.querySelector("dialog[open]")!.textContent, /按新设置开始系列赛/);
+  }
+  await chooseBO1();
+  await click("取消");
+  assert.deepEqual(session().regular, regular);
+  await chooseBO1();
+  await click("清空并开始");
+  assert.deepEqual(session(), { regular: newSeries(1), practice: null, teamIds: saved });
 });

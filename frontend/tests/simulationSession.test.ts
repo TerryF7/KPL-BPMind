@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { finishGame, getScore, newPeakSeries, newSeries, recordHero, recordPeakLineup } from "../src/draft/series.ts";
 import { draftTurn } from "../src/draft/turn.ts";
 import { extensionSeries, restoreSession, serializeSession } from "../src/draft/simulationSession.ts";
+import { initialSimulation, simulatorReducer } from "../src/draft/simulatorState.ts";
 
 const lineup = Array.from({ length: 5 }, (_, i) => ({ id: String(i + 100), name: `英雄 ${i + 1}` }));
 
@@ -55,4 +56,41 @@ test("unexpected and duplicate team IDs cannot invalidate an otherwise usable sa
   assert.deepEqual(restoreSession({ ...regular, teamIds: { A: "../", B: 22 } }), { regular, practice: null });
   assert.deepEqual(restoreSession({ ...regular, teamIds: { A: "11", B: "11" } }),
     { regular, practice: null, teamIds: { A: "11" } });
+});
+
+test("a hidden practice lineup cannot be reopened or undone until blue is explicitly revealed", () => {
+  const regular = recordHero(newSeries(), lineup[0]);
+  const start = initialSimulation({ regular, practice: null, teamIds: { B: "22" } });
+  const practice = simulatorReducer(start, { type: "practice", selection: ["101"] });
+  const next = recordPeakLineup(practice.workspace.practice!.series, "blue", lineup);
+  const locked = simulatorReducer(practice, { type: "confirm", next });
+  assert.equal(simulatorReducer(locked, { type: "undo" }), locked);
+  assert.equal(simulatorReducer(locked, { type: "reopenBlue" }), locked);
+  const visible = simulatorReducer(locked, { type: "reveal", visible: true });
+  const reopened = simulatorReducer(visible, { type: "reopenBlue" });
+  assert.deepEqual(reopened.selectedIds, lineup.map(hero => hero.id));
+  assert.deepEqual(reopened.workspace.practice!.series.history, []);
+  const cleared = simulatorReducer(reopened, { type: "reset", target: "game" });
+  assert.equal(cleared.revealLocked, false);
+  assert.deepEqual(cleared.selectedIds, []);
+  assert.equal(cleared.session, 1);
+  const restored = simulatorReducer(cleared, { type: "return" });
+  assert.deepEqual(restored.selectedIds, ["101"]);
+  assert.deepEqual(restored.workspace, start.workspace);
+});
+
+test("correcting an earlier game keeps an active preview unless the draft mode or outcome changes", () => {
+  const regular = newSeries(7);
+  const initial = initialSimulation({ regular, practice: null });
+  const current = { ...initial, historyOpen: true, selectedIds: ["100"] };
+  const ongoing = { ...regular, games: [{ winner: "A" as const, blueTeam: "B" as const, history: [] }] };
+  const corrected = simulatorReducer(current, { type: "correct", next: ongoing });
+  assert.equal(corrected.historyOpen, true);
+  assert.deepEqual(corrected.selectedIds, ["100"]);
+  const decided = { ...regular, games: Array(4).fill(ongoing.games[0]) };
+  const finished = simulatorReducer(corrected, { type: "correct", next: decided });
+  assert.deepEqual(finished.selectedIds, []);
+  assert.equal(finished.historyOpen, true);
+  const reopened = simulatorReducer(finished, { type: "correct", next: ongoing });
+  assert.equal(reopened.historyOpen, false);
 });

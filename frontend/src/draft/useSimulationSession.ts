@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { restoreSession, serializeSession } from "./simulationSession";
+import { initialSimulation, simulatorReducer } from "./simulatorState";
 
 const storageKey = "bpmind:kpl-2026-01:series:v1";
 
@@ -12,7 +13,8 @@ function loadSession() {
 }
 
 export function useSimulationSession() {
-  const [workspace, setWorkspace] = useState(loadSession);
+  const [state, dispatch] = useReducer(simulatorReducer, undefined, () => initialSimulation(loadSession()));
+  const { workspace } = state;
   const [persisted, setPersisted] = useState(true);
 
   useEffect(() => {
@@ -20,5 +22,5 @@ export function useSimulationSession() {
     catch { setPersisted(false); }
   }, [workspace]);
 
-  return { workspace, setWorkspace, persisted };
+  return { ...state, series: workspace.practice?.series ?? workspace.regular, dispatch, persisted };
 }

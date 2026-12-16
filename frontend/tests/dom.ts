@@ -14,6 +14,7 @@ Object.assign(globalThis, {
   ResizeObserver: class { observe() {} disconnect() {} },
 });
 Object.assign(window, { matchMedia: () => Object.assign(new window.EventTarget(), { matches: false }) });
+window.HTMLElement.prototype.hidePopover = () => {};
 window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
 window.HTMLDialogElement.prototype.close = function () {
   this.open = false;
@@ -46,8 +47,9 @@ export async function render(content: ReactNode) {
 }
 
 export function button(label: string) {
-  const target = [...document.querySelectorAll("button")].find(el =>
-    !el.closest("[hidden]") && (el.getAttribute("aria-label") ?? el.textContent.trim()) === label);
+  const scope = document.querySelector("dialog[open]") ?? document;
+  const target = [...scope.querySelectorAll("button")].find(el =>
+    !el.closest("[hidden], dialog:not([open])") && (el.getAttribute("aria-label") ?? el.textContent.trim()) === label);
   assert.ok(target, "Missing button: " + label);
   return target;
 }
