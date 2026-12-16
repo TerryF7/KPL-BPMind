@@ -296,6 +296,8 @@ class PairOpinion(WireModel):
 
 class PairReviewResult(WireModel):
     _comparison: str = PrivateAttr(default="")
+    _position: str = PrivateAttr(default="")
+    _enemies: tuple[str, ...] = PrivateAttr(default=())
     status: Literal["agree", "disagree", "partial", "local", "empty"]
     source: str
     options: list[PairOption] = Field(max_length=3)

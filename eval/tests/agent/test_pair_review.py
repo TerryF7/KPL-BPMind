@@ -130,17 +130,19 @@ def test_reasoning_control_only_changes_effort():
             params.pop("reasoning_effort", None)
             return super().bind(**params)
 
-    prepared = prepare_review(sample())
+    request = sample()
+    prepared = prepare_review(request)
+    names = {h.id: h.name for h in request.roster}
     options = []
     for low in (True, False):
         with telemetry.tracing():
-            asyncio.run(pair_review.run_review(prepared, Capture(2000), names={}, low_effort=low))
+            asyncio.run(pair_review.run_review(prepared, Capture(2000), names=names, low_effort=low))
     assert len(options) == 4
     for low, default in zip(options[:2], options[2:], strict=True):
         assert low.pop("reasoning_effort") == "low"
         assert low == default
     with telemetry.tracing() as trace:
-        asyncio.run(pair_review.run_review(prepared, Capture(4000), names={}, single=True, output_limit=4000))
+        asyncio.run(pair_review.run_review(prepared, Capture(4000), names=names, single=True, output_limit=4000))
     assert trace.requests == 1 and len(options) == 5
     assert "reasoning_effort" not in options[-1]
     assert options[-1]["max_tokens"] == sum(opt["max_tokens"] for opt in options[2:4])

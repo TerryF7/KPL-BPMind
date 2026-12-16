@@ -73,7 +73,7 @@ def _last_pick(ctx, pool, ids, gaps):
     return text + f" {fits} 名，另有 {missing} 名缺少分路样本。", len(remaining), fits, missing
 
 
-def _source(ctx, basis):
+def _position(ctx):
     own = "蓝方" if ctx.side == "blue" else "红方"
     rows = [f"第 {ctx.game} 局第 {ctx.turn}–{ctx.turn + 1} 手，{own}连选。"]
     for side, label in (("blue", "蓝方"), ("red", "红方")):
@@ -82,7 +82,7 @@ def _source(ctx, basis):
     if ref := ctx.bp_reference:
         start = ref.since if ref.league_id or ref.start or ref.before else ref.cutoff.replace(month=1, day=1)
         rows.append(f"统计范围 [{start}, {ref.cutoff})。")
-    return "".join(rows) + basis
+    return "".join(rows)
 
 
 def prepare_review(request: PairReviewRequest) -> PairReviewResult:
@@ -174,7 +174,11 @@ def prepare_review(request: PairReviewRequest) -> PairReviewResult:
         candidate._filled = filled.union(option.lanes)
         candidate._enemy_gaps = enemy_gaps
         options.append(candidate)
-    result = PairReviewResult(status="local", source=_source(ctx, plan.source), options=options, reviews=[])
+    position = _position(ctx)
+    result = PairReviewResult(status="local", source=position + plan.source, options=options, reviews=[])
+    # 年度题面已注明参考时段。排序权重与同轮机会数供教练核对，不作为角色可引用的战术证据。
+    result._position = position if data else result.source
+    result._enemies = tuple(a.hero for a in enemies)
 
     def series(values):
         return "未知" if None in values else " / ".join(map(str, values))

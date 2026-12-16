@@ -97,9 +97,14 @@ def transport(monkeypatch, *, error=False, low=False):
         option = json.loads(data["input"][-1]["content"])["options"][0]
         output = {}
         for role, facts in option["facts"].items():
-            actions = (dict(setup="清线", follow="接团") if role == "lineup"
-                       else dict(threat="游走包夹", counter="控河道"))
-            output[role] = dict(optionId=option["id"], refs=list(facts)[:3], focus=option["lanes"][0],
+            if role == "lineup":
+                actions = dict(setup="清线", follow="接团")
+            else:
+                schema = data["text"]["format"]["schema"]
+                opponent = schema["$defs"]["_Opponent"] if combined else schema
+                enemy = opponent["properties"]["enemy"]["anyOf"][0]["enum"][0]
+                actions = dict(enemy=enemy, threat="包夹边路", counter="控河道")
+            output[role] = dict(optionId=option["id"], refs=list(facts)[:3], focus=next(iter(option["lanes"])),
                                 **actions, risk="敌方游走包夹", response="打野反蹲")
         if not combined:
             output, = output.values()

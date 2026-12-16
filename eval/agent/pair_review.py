@@ -186,6 +186,7 @@ class Script:
 
     def bind(self, *, response_format, max_tokens):
         name = response_format["json_schema"]["name"]
+        schema = response_format["json_schema"]["schema"]
         if max_tokens != self.limit:
             raise ValueError("输出预算不一致")
         self.calls.append(name)
@@ -207,9 +208,13 @@ class Script:
                         fid.endswith("_contest") and not text.startswith(("争抢:无 ", "争抢未知"))
                         for fid, text in o["facts"][role].items())), option)
                 refs = list(option["facts"][role])
-                actions = (dict(setup="模拟先手", follow="模拟接团") if role == "lineup"
-                           else dict(threat="模拟压线", counter="模拟反打"))
-                return dict(optionId=option["id"], refs=refs[:3], focus=option["lanes"][0],
+                if role == "lineup":
+                    actions = dict(setup="模拟先手", follow="模拟接团")
+                else:
+                    opponent = schema["$defs"]["_Opponent"] if name == "PairCombined" else schema
+                    enemy = opponent["properties"]["enemy"]["anyOf"][0]["enum"][0]
+                    actions = dict(enemy=enemy, threat="模拟压线", counter="模拟反打")
+                return dict(optionId=option["id"], refs=refs[:3], focus=next(iter(option["lanes"])),
                             **actions, risk="模拟风险", response="模拟应对")
 
             if name == "PairCombined":

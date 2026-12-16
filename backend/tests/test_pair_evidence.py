@@ -136,6 +136,9 @@ def test_annual_evidence_uses_raw_counts_in_the_right_direction(monkeypatch):
     monkeypatch.setattr("bpmind.draft.pair_review.season", lambda _: data)
     result = prepare_review(request)
     assert "[2026-01-01, 2026-10-02)" in result.source
+    assert "[2026-01-01, 2026-10-02)" in result._position and result.source.startswith(result._position)
+    assert len(result._position) < len(result.source)
+    assert "_position" not in result.model_dump_json()
     option = next(o for o in result.options if "101" in o.hero_ids)
     briefs = {f.id.split("_")[-1]: f._brief for f in option.facts}
     assert "同队12/" in briefs["duo"]

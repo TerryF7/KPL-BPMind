@@ -35,6 +35,7 @@ const reasons = new Map(Object.entries({
   multiline: "战术字段含换行", hero_mention: "战术推断含英雄名", numeric_claim: "战术推断含数字或胜率",
   certainty_claim: "战术推断含绝对化判断", stat_restatement: "战术推断复述统计或比较结论",
   pick_stage: "己方已选满，仍建议补选", lane_conflict: "战术分路与候选或已知空位不符",
+  unconfirmed_enemy: "预判对象不在对方已选阵容中", passive_threat: "未说明对方如何主动施压",
   contest_scope: "阵容评审引用了对手争抢信息", contest_unknown: "争抢情况未知，无法支持该判断",
   contest_conflict: "争抢判断与候选分路不符", last_pick_conflict: "红方末选依据不支持该判断",
   fact_conflict: "战术推断含未核验的统计或与局面不符",

@@ -52,13 +52,15 @@ flowchart TB
 
 [评审图](../backend/bpmind/agent/pair_review.py)复用 LangGraph 并行分支。两个角色使用同一连接，分别读取局面、候选和按事实编号压缩的本角色依据，各请求一次，不读取彼此的结论。沿用服务端默认推理设置。单次限 25 秒、2,000 输出 Token，整轮限 45 秒。代码核对方案、角色及引用编号并汇总，省去第三次裁决请求，让教练看到双方的原始取舍。程序能过滤明显越界的文字，无法证明战术判断正确。
 
-阵容角色引用所选组的 `_fit`，分别说明先手分路的动作和搭档如何配合。对手角色引用 `_contest`，说明对方如何施压、己方哪路如何反制。第 18 手还须引用同组的 `_last`。两者分别给出风险和应变。程序从选中组合还原分路主语，检查空位和视角冲突，再合成 `judgment`。分路与引用可核对，战术动作是否合理仍需教练判断。
+阵容角色引用所选组的 `_fit`，分别说明先手分路的动作和搭档如何配合。对手角色引用 `_contest`，第 18 手还须引用同组的 `_last`。程序按当手已确认的对方选人生成 `enemy` 枚举，收到回答后再次核对。对手角色只需写该英雄如何施压、己方哪路如何反制。两者分别给出风险和应变。程序还原分路和预判对象，检查空位和视角冲突，再合成 `judgment`。英雄是否已选、分路与引用均可核对，技能和战术动作是否合理仍需教练判断。
 
 对手意见的 `comparison` 由程序生成。双方意见不同时只对照实际选中的两组，按英雄身份核对争抢对象，列出补位差异与红方末选空间。即使人数相同，争抢对象也可能不同。其余情况按候选顺序给出各组人数。资料不足标为未知，教练可展开原始依据。
 
 回答的 `pairReview` 包含 `options`、`reviews`、`source` 和 `status`。双方选择同组为 `agree`，不同组为 `disagree`。一方弃权、超时或校验失败时保留另一方有效意见并标为 `partial`。无有效意见或未连接时仅返回本地方案 `local`，无可行组合时直接返回 `empty`。所有状态均由教练手动确认禁选。
 
-流式回答在角色步骤中记录原因。达到输出上限为 `output_limit`，格式错误为 `invalid_format`，引用越界和缺少必引项分别为 `invalid_reference`、`missing_reference`。战术字段换行、英雄名、数字或胜率、绝对化结论分别记为 `multiline`、`hero_mention`、`numeric_claim`、`certainty_claim`。证据不足主动弃权为 `abstain`，模型拒答为 `refusal`。统计复述、选满后补选、己方空位冲突分别记为 `stat_restatement`、`pick_stage`、`lane_conflict`。争抢证据越权、未知、冲突和末选依据不符分别记为 `contest_scope`、`contest_unknown`、`contest_conflict`、`last_pick_conflict`。每个角色只记录首个命中原因。文字规则可能误拦，也无法覆盖所有同义表达。轨迹不保留未通过的草稿。
+流式回答在角色步骤中记录原因。达到输出上限为 `output_limit`，格式错误为 `invalid_format`，引用越界和缺少必引项分别为 `invalid_reference`、`missing_reference`。战术正文换行、英雄名、数字或胜率、绝对化结论分别记为 `multiline`、`hero_mention`、`numeric_claim`、`certainty_claim`。证据不足主动弃权为 `abstain`，模型拒答为 `refusal`。
+
+预判对象未被对方选用记为 `unconfirmed_enemy`，把对方承受的压力当成主动进攻记为 `passive_threat`。统计复述、选满后补选、分路冲突分别记为 `stat_restatement`、`pick_stage`、`lane_conflict`。争抢证据越权、未知、冲突和末选依据不符分别记为 `contest_scope`、`contest_unknown`、`contest_conflict`、`last_pick_conflict`。每个角色只记录首个命中原因。文字规则可能误拦，也无法覆盖所有同义表达。轨迹不保留未通过的草稿。
 
 [同题对照](../eval/agent/README.md#双选会商离线对照)中，单 Agent 一次完成两个视角，双 Agent 各完成一个视角。2026 年总 30 个局面上，gpt-6-luna 默认推理、总输出上限同为 4,000 Token 时，两种方式均完整交付 29 题。双路并行使中位耗时从 12.53 秒降至 8.52 秒，总 Token 增加 19.2%。两组均交付的 28 题中，各有 7 题出现分歧且争抢或末选依据不同。样本有限，无法据此判断战术优劣。
 

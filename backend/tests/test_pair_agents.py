@@ -40,9 +40,51 @@ def body(turn=18):
 def choice(role, option="p1"):
     refs = [option + "_fit"] if role == "lineup" else [option + "_contest", option + "_last"]
     actions = (dict(setup="先清线", follow="转边压塔") if role == "lineup"
-               else dict(threat="打野可能绕后", counter="清线后控住侧翼"))
+               else dict(enemy="英雄7", threat="绕后", counter="清线后控住侧翼"))
     return dict(optionId=option, refs=refs, focus="中路", **actions,
                 risk="可能暴露意图", response="调整开团节奏")
+
+
+@pytest.mark.parametrize("roles", [("lineup",), ("opponent",), ("lineup", "opponent")])
+def test_model_projection_preserves_lane_mapping_and_scoped_evidence(roles):
+    request = request_at()
+    names = {h.id: h.name for h in request.roster}
+    prepared = prepare_review(request)
+    _, message = pair_review._messages(prepared, roles, names)
+    data = json.loads(message.content)
+    assert data["source"] == prepared.source
+    for row, option in zip(data["options"], prepared.options, strict=True):
+        assert list(row["lanes"].items()) == list(zip(option.lanes, [names[h] for h in option.hero_ids]))
+        assert set(row) == {"id", "lanes", "facts"} and set(row["facts"]) == set(roles)
+        for role in roles:
+            assert row["facts"][role] == {f.id: f._brief for f in option.facts if f.role == role}
+
+
+@pytest.mark.parametrize("model", [pair_review._Lineup, pair_review._Opponent, pair_review._Combined])
+def test_schema_omits_only_display_titles(model):
+    def untitled(value):
+        if isinstance(value, dict):
+            return {k: untitled(v) for k, v in value.items() if k != "title"}
+        if isinstance(value, list):
+            return [untitled(v) for v in value]
+        return value
+
+    assert pair_review._schema(model) == untitled(model.model_json_schema())
+
+
+@pytest.mark.parametrize("model", [pair_review._Opponent, pair_review._Combined])
+def test_opposing_subjects_only_use_confirmed_picks_without_leaking_between_requests(model):
+    def allowed(turn):
+        prepared = prepare_review(request_at(turn))
+        schema = pair_review._response_schema(model, prepared)
+        obj = schema["$defs"]["_Opponent"] if model is pair_review._Combined else schema
+        return obj["properties"]["enemy"]["anyOf"][0]["enum"]
+
+    late = allowed(18)
+    assert allowed(6) == ["英雄5"]
+    assert allowed(8) == ["英雄6", "英雄7"]
+    assert late == ["英雄6", "英雄7", "英雄10", "英雄17"]
+    assert "_enemies" not in prepare_review(request_at()).model_dump_json()
 
 
 def provider(monkeypatch, handle, model="synthetic-model"):
@@ -154,7 +196,7 @@ def test_parallel_roles_verified_and_merged_in_stable_order(client, monkeypatch,
     answer = client.post(PATH, json=body(), headers=LINK).json()
     assert answer["pairReview"] == result
     assert result["reviews"][0]["judgment"] == "中路先清线，游走转边压塔"
-    assert result["reviews"][1]["judgment"] == "对方打野可能绕后，我方中路清线后控住侧翼"
+    assert result["reviews"][1]["judgment"] == "对方英雄7可能绕后，我方中路清线后控住侧翼"
     if not agree:
         comparison = result["reviews"][1]["comparison"]
         assert "红方末选合法英雄均为" in comparison
@@ -277,6 +319,7 @@ def test_early_contest_requires_no_last_pick_reference(client, monkeypatch, turn
         result = choice(role)
         if role == "opponent":
             result["refs"] = ["p1_contest"]
+            result["enemy"] = "英雄5" if turn == 6 else "英雄7"
         return result
 
     provider(monkeypatch, handle)
@@ -358,6 +401,12 @@ def test_tactical_claim_must_match_lane_and_known_pool():
     ("opponent", {"threat": "打野仍空"}, "lane_conflict"),
     ("opponent", {"threat": "敌方中路"}, "invalid_format"),
     ("opponent", {"threat": "己方打野绕后"}, "invalid_format"),
+    ("opponent", {"enemy": "英雄5"}, "unconfirmed_enemy"),
+    ("opponent", {"enemy": "英雄1"}, "unconfirmed_enemy"),
+    ("opponent", {"enemy": "英雄101"}, "unconfirmed_enemy"),
+    ("opponent", {"threat": "可能遭远程消耗"}, "passive_threat"),
+    ("opponent", {"threat": "发育路可能被强开"}, "passive_threat"),
+    ("lineup", {"setup": "利用齐五路适配先控河道"}, "stat_restatement"),
     ("opponent", {"counter": "对方中路先清线"}, "lane_conflict"),
     ("opponent", {"counter": "再补游走"}, "pick_stage"),
 ])
