@@ -55,22 +55,28 @@ def test_invalid_draft_order_is_rejected_at_the_boundary(client, hand, step, fie
             assert client.post("/api/ai/chat", json={"context": context, **query}).status_code == 422
 
 
-def mock_provider(monkeypatch, result, status="completed", *, refusal=False):
+def mock_response(monkeypatch, payload):
     captured = []
+
     def endpoint(request):
         captured.append(json.loads(request.content))
         assert request.url.path == "/v1/responses"
-        content = [{"type": "output_text", "text": json.dumps(result), "annotations": []}]
-        if refusal:
-            content.append({"type": "refusal", "refusal": "private-refusal"})
-        return httpx.Response(200, json={
-            "object": "response", "status": status, "id": "analysis-fixture",
-            "output": [{"id": "msg_analysis", "type": "message", "role": "assistant", "content": content}],
-        })
+        return httpx.Response(200, json=payload)
+
     monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
     ))
     return captured
+
+
+def mock_provider(monkeypatch, result, status="completed", *, refusal=False):
+    content = [{"type": "output_text", "text": json.dumps(result), "annotations": []}]
+    if refusal:
+        content.append({"type": "refusal", "refusal": "private-refusal"})
+    return mock_response(monkeypatch, {
+        "object": "response", "status": status, "id": "analysis-fixture",
+        "output": [{"id": "msg_analysis", "type": "message", "role": "assistant", "content": content}],
+    })
 
 
 def post(client, context, recommendations=True, estimate=True, headers=None):
@@ -268,6 +274,19 @@ def test_reject_incomplete_structured_response(client, monkeypatch):
     mock_provider(monkeypatch, {"recommendations": suggest(3)}, status="incomplete")
     response = post(client, position(), estimate=False)
     assert response.status_code == 502 and "未完成" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("hand", [5, 6])
+@pytest.mark.parametrize("output", [
+    {}, {"output": None},
+    {"output": [{"type": "message", "role": "assistant"}]},
+    {"output": [{"type": "message", "role": "assistant", "content": None}]},
+])
+def test_malformed_provider_response_is_rejected_once(client, monkeypatch, hand, output):
+    calls = mock_response(monkeypatch, {"object": "response", "status": "completed", "id": "private-id", **output})
+    result = post(client, position(hand, 2), estimate=False)
+    assert result.status_code == 502 and len(calls) == 1
+    assert "private-id" not in result.text and "recommendations" not in result.json()
 
 
 def test_skip_empty_requests_and_protect_blind_decider(client, monkeypatch):

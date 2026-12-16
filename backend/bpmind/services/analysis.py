@@ -17,6 +17,7 @@ from ..history.lanes import with_match_lanes
 from ..model.connection import CoachError, ModelConnection, model_session, prepare_model
 from ..model.prompts import DETAIL_INSTRUCTIONS, INSTRUCTIONS, decision_instructions, model_snapshot
 from ..schemas import Context, FinishedPosition, HeroId, WireModel
+from .telemetry import model_request
 
 
 TeamId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,9}$")]
@@ -147,13 +148,14 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
             structured = round_model(model) if pair else model.with_structured_output(
                 ModelAnalysis, method="json_schema", strict=True, include_raw=True,
             )
-            response = await structured.ainvoke([
+            messages = [
                 SystemMessage(content=instructions),
                 HumanMessage(content=json.dumps(payload, ensure_ascii=False)),
-            ])
+            ]
+            response = await model_request(lambda: structured.ainvoke(messages))
         raw = response if pair else response["raw"]
         if usage is not None:
-            usage["tokens"] = (raw.usage_metadata or {}).get("total_tokens")
+            usage["tokens"] = (getattr(raw, "usage_metadata", None) or {}).get("total_tokens")
         validate_response(raw)
         if pair:
             result = RoundChoice.model_validate_json(raw.text)
