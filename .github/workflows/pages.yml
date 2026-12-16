@@ -35,9 +35,12 @@ jobs:
         run: uv run --locked python -m analytics.web build
       - name: Test the backend, data scripts, tournament analytics and simulator integration
         run: uv run --locked pytest -q
-      - name: Test agent evaluation and replay draft reviews without model credentials
+      - name: Build the full point-estimate report for evaluation fixtures
+        run: uv run --locked python -m analytics --draws 0
+      - name: Run all evaluation tests without model credentials
+        run: uv run --locked pytest -q eval/tests
+      - name: Replay agent and draft review scenarios with mock responses
         run: |
-          uv run --locked pytest -q eval/tests/agent/test_pair*.py eval/tests/agent/test_records.py eval/tests/agent/test_trace.py
           uv run --locked python -m eval.agent --mock --suite synthetic --run agent-ci --check
           uv run --locked python -m eval.agent.pairs --mock --run pair-ci --size 3 --check
           uv run --locked python -m eval.agent.pairs --run pair-ci --check

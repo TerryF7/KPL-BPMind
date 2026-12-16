@@ -108,7 +108,7 @@ npm --prefix frontend run build
 npm --prefix frontend run check:pages
 ```
 
-Agent 合成测试无需赛事库或模型密钥。完整实验的样本划分、数据准备和复算命令见[评估说明](eval/README.md)。
+完整评估测试另用 `uv run --locked pytest -q eval/tests`。首次运行前按[评估说明](eval/README.md#运行全部评估测试)准备赛事库和全量报告。测试均无需模型密钥。
 
 ## 许可证
 
