@@ -17,20 +17,20 @@ def test_challenges_cover_all_windows_and_only_the_final_pick_checks_last():
 
 
 def test_challenges_detect_a_validator_that_accepts_unconfirmed_targets(monkeypatch):
-    verify = challenges._verify
+    verify = challenges.verify_opinion
 
     def faulty(prepared, role, proposal, names):
         if role == "opponent":
             proposal = proposal.model_copy(update={"enemy": prepared._enemies[0]})
         return verify(prepared, role, proposal, names)
 
-    monkeypatch.setattr(challenges, "_verify", faulty)
+    monkeypatch.setattr(challenges, "verify_opinion", faulty)
     with pytest.raises(ValueError, match="candidate_as_enemy"):
         challenges.exercise([(sample(6), None)])
 
 
 def test_challenges_detect_a_renderer_that_swaps_an_actor(monkeypatch):
-    verify = challenges._verify
+    verify = challenges.verify_opinion
 
     def faulty(prepared, role, proposal, names):
         opinion = verify(prepared, role, proposal, names)
@@ -38,6 +38,6 @@ def test_challenges_detect_a_renderer_that_swaps_an_actor(monkeypatch):
             opinion.judgment = opinion.judgment.replace(proposal.enemy, "其他英雄")
         return opinion
 
-    monkeypatch.setattr(challenges, "_verify", faulty)
+    monkeypatch.setattr(challenges, "verify_opinion", faulty)
     with pytest.raises(ValueError, match="动作执行者"):
         challenges.exercise([(sample(8), None)])

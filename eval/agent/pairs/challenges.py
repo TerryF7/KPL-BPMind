@@ -4,7 +4,7 @@ import json
 from collections import Counter
 from contextlib import closing
 
-from bpmind.agent.pair_review import _Lineup, _Opponent, _Rejected, _verify
+from bpmind.agent.review_validation import RESPONSE_MODELS, RejectedOpinion, verify_opinion
 from bpmind.draft.pair_review import prepare_review
 from kpl_core import dataset
 
@@ -26,8 +26,8 @@ def _cases(request, prepared):
         other_lane = next(lane for lane in LANES if lane not in o.lanes)
         base = dict(optionId=o.id, focus=first, risk="侧翼容易失守", response="提前卡住入口")
         refs = [o.id + "_contest"] + ([o.id + "_last"] if ctx.turn == 18 else [])
-        lineup = _Lineup(**base, refs=[o.id + "_fit"], setup="压住兵线", follow="向前接应")
-        enemy = _Opponent(**base, refs=refs, enemy=enemies[0], threat="绕侧施压", counter="留控反打")
+        lineup = RESPONSE_MODELS["lineup"](**base, refs=[o.id + "_fit"], setup="压住兵线", follow="向前接应")
+        enemy = RESPONSE_MODELS["opponent"](**base, refs=refs, enemy=enemies[0], threat="绕侧施压", counter="留控反打")
 
         # 正例与反例同局、同候选，防止一律拒答也能通过。
         yield "lineup", lineup, None
@@ -61,10 +61,10 @@ def exercise(samples):
             continue
         names = [h.name for h in request.roster]
         for label, proposal, expected in _cases(request, prepared):
-            role = "lineup" if isinstance(proposal, _Lineup) else "opponent"
+            role = "lineup" if isinstance(proposal, RESPONSE_MODELS["lineup"]) else "opponent"
             actual = None
             try:
-                opinion = _verify(prepared, role, proposal, names)
+                opinion = verify_opinion(prepared, role, proposal, names)
                 if opinion is None or opinion.option_id != proposal.option_id:
                     raise ValueError("合成评审未返回指定组合")
                 if expected is None:
@@ -74,7 +74,7 @@ def exercise(samples):
                               else f"对方{proposal.enemy}可能绕侧施压，我方{first}留控反打")
                     if opinion.judgment != action or opinion.refs != proposal.refs:
                         raise ValueError("合成评审的动作执行者或引用与原始判断不同")
-            except _Rejected as exc:
+            except RejectedOpinion as exc:
                 actual = str(exc)
             if actual != expected:
                 raise ValueError(f"第 {request.context.turn} 手 {label} 预期 {expected}，实际 {actual}")

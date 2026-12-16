@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from openai import AsyncOpenAI
 
 from backend.tests.test_pair_evidence import request_at
-from bpmind.agent import pair_review
+from bpmind.agent import pair_review, review_choices, review_prompts, review_validation
+from bpmind.agent.review_validation import RESPONSE_MODELS, RejectedOpinion, verify_opinion
 from bpmind.api import app
 from bpmind.draft.pair_review import prepare_review
 from bpmind.schemas import PairFact
@@ -52,9 +53,9 @@ def test_matchup_only_supports_the_exact_actors(matchup):
     option = prepared.options[0]
     option.facts.append(PairFact(id="p1_versus", role="opponent", text="合成交手背景"))
     option._matchup = matchup
-    proposal = pair_review._Opponent(**choice("opponent"))
+    proposal = RESPONSE_MODELS["opponent"](**choice("opponent"))
     proposal.refs.append("p1_versus")
-    opinion = pair_review._verify(prepared, "opponent", proposal, [h.name for h in request.roster])
+    opinion = verify_opinion(prepared, "opponent", proposal, [h.name for h in request.roster])
     direct = matchup == ("中路", "英雄7")
     assert opinion.refs == (proposal.refs if direct else ["p1_contest", "p1_last"])
     assert opinion.background_ref == (None if direct else "p1_versus")
@@ -66,7 +67,7 @@ def test_model_projection_preserves_lane_mapping_and_scoped_evidence(roles):
     request = request_at()
     names = {h.id: h.name for h in request.roster}
     prepared = prepare_review(request)
-    _, message = pair_review._messages(prepared, roles, names)
+    _, message = review_prompts.build_request(prepared, roles, names, concise=False, menu=False).messages
     data = json.loads(message.content)
     assert data["source"] == prepared.source
     for row, option in zip(data["options"], prepared.options, strict=True):
@@ -76,7 +77,7 @@ def test_model_projection_preserves_lane_mapping_and_scoped_evidence(roles):
             assert row["facts"][role] == {f.id: f._brief for f in option.facts if f.role == role}
 
 
-@pytest.mark.parametrize("model", [pair_review._Lineup, pair_review._Opponent, pair_review._Combined])
+@pytest.mark.parametrize("model", RESPONSE_MODELS.values())
 def test_schema_omits_only_display_titles(model):
     def untitled(value):
         if isinstance(value, dict):
@@ -85,15 +86,15 @@ def test_schema_omits_only_display_titles(model):
             return [untitled(v) for v in value]
         return value
 
-    assert pair_review._schema(model) == untitled(model.model_json_schema())
+    assert review_prompts._schema(model) == untitled(model.model_json_schema())
 
 
-@pytest.mark.parametrize("model", [pair_review._Opponent, pair_review._Combined])
-def test_opposing_subjects_only_use_confirmed_picks_without_leaking_between_requests(model):
+@pytest.mark.parametrize("label", ["opponent", "combined"])
+def test_opposing_subjects_only_use_confirmed_picks_without_leaking_between_requests(label):
     def allowed(turn):
         prepared = prepare_review(request_at(turn))
-        schema = pair_review._response_schema(model, prepared)
-        obj = schema["$defs"]["_Opponent"] if model is pair_review._Combined else schema
+        schema = review_prompts._response_schema(label, prepared)
+        obj = schema["$defs"]["_Opponent"] if label == "combined" else schema
         return obj["properties"]["enemy"]["anyOf"][0]["enum"]
 
     late = allowed(18)
@@ -106,15 +107,15 @@ def test_opposing_subjects_only_use_confirmed_picks_without_leaking_between_requ
 @pytest.mark.parametrize("turn", [6, 8, 18])
 def test_combined_and_parallel_schemas_agree_on_available_choices(turn):
     prepared = prepare_review(request_at(turn))
-    combined = pair_review._response_schema(pair_review._Combined, prepared)
-    for role in (pair_review._Lineup, pair_review._Opponent):
-        schema = pair_review._response_schema(role, prepared)
-        assert schema == combined["$defs"][role.__name__]
+    combined = review_prompts._response_schema("combined", prepared)
+    for role in ("lineup", "opponent"):
+        schema = review_prompts._response_schema(role, prepared)
+        assert schema == combined["$defs"][RESPONSE_MODELS[role].__name__]
         props = schema["properties"]
         assert props["optionId"]["anyOf"][0]["enum"] == [o.id for o in prepared.options]
         assert set(props["focus"]["anyOf"][0]["enum"]) == {lane for o in prepared.options for lane in o.lanes}
         assert list(props)[-2:] == ["risk", "response"]
-        assert ("enemy" in props) == (role is pair_review._Opponent)
+        assert ("enemy" in props) == (role == "opponent")
 
 
 def provider(monkeypatch, handle, model="synthetic-model"):
@@ -383,12 +384,25 @@ def test_early_contest_requires_no_last_pick_reference(client, monkeypatch, turn
     assert result["status"] == "agree"
 
 
+@pytest.mark.parametrize("role,required", [("lineup", "p1_fit"), ("opponent", "p1_contest")])
+def test_menu_cannot_offer_missing_or_cross_role_evidence(role, required):
+    prepared = prepare_review(request_at())
+    first = prepared.options[0]
+    first.facts = [fact for fact in first.facts if fact.id != required]
+    other = "opponent" if role == "lineup" else "lineup"
+    first.facts.append(PairFact(id=required, role=other, text="其他角色的依据"))
+    menu = review_choices.fields(prepared, role)["basis"]
+    assert not any(basis.startswith("p1|") for basis in menu)
+    assert any(basis.startswith("p2|") for basis in menu)
+    assert "弃权" in menu
+
+
 def test_lineup_cannot_replace_fit_with_history():
     prepared = prepare_review(request_at())
     prepared.options[0].facts.append(PairFact(id="p1_duo", role="lineup", text="合成共现"))
-    response = pair_review._Lineup(**(choice("lineup") | {"refs": ["p1_duo"]}))
-    with pytest.raises(pair_review._Rejected, match="missing_reference"):
-        pair_review._verify(prepared, "lineup", response, ())
+    response = RESPONSE_MODELS["lineup"](**(choice("lineup") | {"refs": ["p1_duo"]}))
+    with pytest.raises(RejectedOpinion, match="missing_reference"):
+        verify_opinion(prepared, "lineup", response, ())
 
 
 @pytest.mark.parametrize("field,claim", [
@@ -428,7 +442,7 @@ def test_tactical_claim_must_match_lane_and_known_pool():
     option = prepare_review(request_at()).options[0]
 
     def conflict(text):
-        return pair_review._claim_error(text, option, "opponent", True)
+        return review_validation._claim_error(text, option, "opponent", True)
 
     option._contest_lanes = None
     assert conflict("中路争抢，边路未知")
@@ -442,7 +456,7 @@ def test_tactical_claim_must_match_lane_and_known_pool():
     assert conflict("中路有争抢")
     assert conflict("己方中路仍空")
     assert conflict("边路可后选应对")
-    assert not pair_review._claim_error("边路可后选应对", option, "opponent", False)
+    assert not review_validation._claim_error("边路可后选应对", option, "opponent", False)
     option._last_fits = 0
     assert conflict("红方末选仍有适配空间")
 
@@ -468,15 +482,15 @@ def test_tactical_claim_must_match_lane_and_known_pool():
 ])
 def test_action_slots_reject_wrong_lane_and_perspective(role, changes, reason):
     prepared = prepare_review(request_at())
-    schema = pair_review._Lineup if role == "lineup" else pair_review._Opponent
+    schema = RESPONSE_MODELS[role]
     proposal = schema(**(choice(role) | changes))
-    with pytest.raises(pair_review._Rejected, match=reason):
-        pair_review._verify(prepared, role, proposal, ["英雄102"])
+    with pytest.raises(RejectedOpinion, match=reason):
+        verify_opinion(prepared, role, proposal, ["英雄102"])
 
 
 def test_already_filled_lane_is_not_reported_vacant_before_lock():
     prepared = prepare_review(request_at(8))
     option = prepared.options[0]
     assert "打野" not in option.lanes
-    assert pair_review._claim_error("我方打野仍空", option, "lineup", False) == "lane_conflict"
-    assert pair_review._claim_error("对方发育路仍空", option, "opponent", False) is None
+    assert review_validation._claim_error("我方打野仍空", option, "lineup", False) == "lane_conflict"
+    assert review_validation._claim_error("对方发育路仍空", option, "opponent", False) is None

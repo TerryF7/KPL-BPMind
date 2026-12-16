@@ -329,6 +329,19 @@ class PairOption(WireModel):
     title: str
     facts: list[PairFact]
 
+    def facts_for(self, role: PairRole) -> list[PairFact]:
+        return [fact for fact in self.facts if fact.role == role]
+
+    def required_refs(self, role: PairRole) -> list[str]:
+        """短语菜单和自由输出使用相同的必引项，顺序与题面一致。"""
+        if role == "lineup":
+            return [self.id + "_fit"]
+        refs = [self.id + "_contest"]
+        last = self.id + "_last"
+        if any(fact.id == last for fact in self.facts_for(role)):
+            refs.append(last)
+        return refs
+
     @model_validator(mode="after")
     def assignment(self) -> Self:
         if (len(self.hero_ids) != len(self.lanes) or len(set(self.hero_ids)) != len(self.hero_ids)

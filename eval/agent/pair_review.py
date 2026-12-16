@@ -219,7 +219,10 @@ class Script:
                 if role == "lineup":
                     actions = dict(setup="模拟先手", follow="模拟接团")
                 else:
-                    opponent = schema["$defs"]["_Opponent"] if name == "PairCombined" else schema
+                    opponent = schema
+                    if name == "PairCombined":
+                        key = schema["properties"][role]["$ref"].rsplit("/", 1)[-1]
+                        opponent = schema["$defs"][key]
                     field = opponent["properties"]["enemy"]
                     enemy = None if field.get("type") == "null" else field["anyOf"][0]["enum"][0]
                     actions = dict(enemy=enemy, threat="模拟压线", counter="模拟反打")

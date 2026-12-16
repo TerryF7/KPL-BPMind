@@ -40,9 +40,11 @@ def enabled(model: str, effort: str | None) -> bool:
 def _bases(prepared: PairReviewResult, role: PairRole) -> list[str]:
     choices = []
     for option in prepared.options:
-        facts = [f.id for f in option.facts if f.role == role]
-        required = [f for f in facts if f.endswith(("_fit", "_contest", "_last"))]
-        optional = [f for f in facts if f not in required]
+        facts = [f.id for f in option.facts_for(role)]
+        required = option.required_refs(role)
+        if not all(ref in facts for ref in required):
+            continue
+        optional = [ref for ref in facts if ref not in required]
         for lane in option.lanes:
             for n in range(min(3 - len(required), len(optional)) + 1):
                 for extra in combinations(optional, n):
@@ -59,13 +61,6 @@ def fields(prepared: PairReviewResult, role: PairRole) -> dict[str, list[str]]:
         result.update(enemy=list(prepared._enemies) if not ban and prepared._enemies else ["无"],
                       threat=list(_THREATS), counter=list(_COUNTERS))
     return {**result, "riskPlan": list(_RISKS)}
-
-
-def constrain(schema: dict, menus: dict) -> None:
-    for role, fields in menus.items():
-        obj = schema["$defs"]["_" + role.title()] if len(menus) == 2 else schema
-        obj["properties"] = {key: {"type": "string", "enum": values} for key, values in fields.items()}
-        obj["required"] = list(fields)
 
 
 def decode(data: dict, menus: dict) -> dict:

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 
-from bpmind.agent import pair_review
+from bpmind.agent.review_validation import RESPONSE_MODELS, verify_opinion
 from bpmind.api import app
 from bpmind.draft.decision import decision
 from bpmind.draft.pair_review import compare_choices, prepare_review, review_route
@@ -200,4 +200,4 @@ def test_rejects_unavailable_actors_and_future_picks(turn, change, error):
                 enemy=next(iter(prepared._enemies), None) if req.context.kind == "pick" else None,
                 focus=option.lanes[0], threat="施压", counter="转线接应", risk="视野不足", response="补充视野")
     with pytest.raises(ValueError, match=error):
-        pair_review._verify(prepared, "opponent", pair_review._Opponent(**(data | change)), [])
+        verify_opinion(prepared, "opponent", RESPONSE_MODELS["opponent"](**(data | change)), [])
