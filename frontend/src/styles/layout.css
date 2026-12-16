@@ -84,6 +84,9 @@ nav[data-glide-ready="true"] button.active {
 /* Workspace */
 .workspace { padding-block: 20px 40px; }
 .workspace[data-page="bp"] { padding-block-start: 16px; }
+.workspace > .team-file-status, .data-notice {
+  min-height: 0; margin: 12px 0; text-align: center; color: var(--muted); font-size: 14px;
+}
 .series-menu:popover-open {
   position: fixed;
   inset: var(--trigger-bottom) var(--trigger-right) auto auto;

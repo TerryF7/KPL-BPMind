@@ -102,6 +102,9 @@ export function Simulator({ extension: Extension = LocalGuide }: SimulatorProps)
     const { A, B, eligible } = simulationRoster(directory.data?.teams ?? [], teamIds);
     return { clubs: { A, B }, eligible, names: { A: A?.name ?? defaultTeamNames.A, B: B?.name ?? defaultTeamNames.B } };
   }, [directory.data, teamIds]);
+  // An unassigned side is ready immediately. A saved club must pass the same
+  // KPL roster check as a fresh selection before we send any draft requests.
+  const teamsReady = clubs.A?.id === teamIds?.A && clubs.B?.id === teamIds?.B;
   const series = workspace.practice?.series ?? workspace.regular;
   const [historyOpen, setHistoryOpen] = useState(false);
   const [seriesSession, setSeriesSession] = useState(0);
@@ -307,8 +310,11 @@ export function Simulator({ extension: Extension = LocalGuide }: SimulatorProps)
             else delete ids[editingTeam];
             return { ...previous, teamIds: ids.A || ids.B ? ids : undefined };
           })}/>}
+        {bpVisible && !teamsReady && (directory.data
+          ? <p className="data-notice" role="status">已保存的战队不在 KPL 名单中，请重新选择战队或使用默认队伍。</p>
+          : <TeamFileStatus {...directory}/>)}
         <Extension tab={tab} series={extensionSeries(series)} catalog={catalog} session={seriesSession}
-          draftActive={bpVisible && !historyOpen && !peak} onReturn={() => navigate("bp")}>
+          draftActive={bpVisible && !historyOpen && !peak && teamsReady} onReturn={() => navigate("bp")}>
           {({ dock, pool, page }) => <>
             {dock}
             {!winner && <DeferredTab key={viewKeys.pool} active={bpVisible && !historyOpen} name={pageName.bp}>
