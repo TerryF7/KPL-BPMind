@@ -14,7 +14,8 @@ type PairOption = {
   facts: { id: string; role: Role; text: string }[];
 };
 type Review = {
-  role: Role; optionId: string; refs: string[]; comparison?: string | null; judgment: string; risk: string; response: string;
+  role: Role; optionId: string; refs: string[]; comparison?: string | null; backgroundRef?: string | null;
+  judgment: string; risk: string; response: string;
 };
 export type PairReview = {
   status: "agree" | "disagree" | "partial" | "local" | "empty";
@@ -74,9 +75,16 @@ export function readPairReview(value: unknown, context: AdviceContext): PairRevi
         !review.refs.length || new Set(review.refs).size !== review.refs.length) throw invalid;
     if (review.comparison != null && (review.role !== "opponent" || !text(review.comparison))) throw invalid;
     const option = options.get(review.optionId);
-    if (!option || !review.refs.every(id => option.facts.some(f => f.id === id && f.role === review.role))) throw invalid;
+    if (!option) throw invalid;
+    const cited = [...review.refs];
+    if (review.backgroundRef != null) {
+      if (review.role !== "opponent" || review.backgroundRef !== option.id + "_versus" ||
+          cited.includes(review.backgroundRef)) throw invalid;
+      cited.push(review.backgroundRef);
+    }
+    if (cited.length > 3 || !cited.every(id => option.facts.some(f => f.id === id && f.role === review.role))) throw invalid;
     const required = option.id + (review.role === "lineup" ? "_fit" : "_contest");
-    if (!review.refs.includes(required) || review.refs.length > 3 ||
+    if (!review.refs.includes(required) ||
         (review.role === "opponent" && context.turn === 18 && !review.refs.includes(option.id + "_last"))) throw invalid;
     reviews.set(review.role, review as Review);
   }

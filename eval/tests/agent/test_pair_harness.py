@@ -9,8 +9,9 @@ import pytest
 from bpmind.draft.pair_review import prepare_review
 from bpmind.model import store
 from bpmind.model.connection import ModelConnection
+from bpmind.schemas import PairFact
 from eval.agent import records
-from eval.agent.pairs import batch, report, runner
+from eval.agent.pairs import alignment, batch, report, runner
 from eval.agent.pairs.__main__ import main
 from eval.agent.trace import ObservedConnection
 from eval.tests.agent.test_pair_review import sample
@@ -80,6 +81,59 @@ def test_ledger_rejects_edits_and_mixed_plans():
     path.write_text(json.dumps(obj))
     with pytest.raises(ValueError, match="跨角色"):
         batch.read("a")
+
+
+def test_offline_alignment_uses_only_the_frozen_display(monkeypatch):
+    main(["--mock", "--size", "3", "--run", "view"])
+    monkeypatch.setattr(batch, "sample", lambda *_: pytest.fail("不能重建题面"))
+    alignment.main(["--run", "view", "--check"])
+    current = batch.read("view")
+    option = current.questions[0].prepared.options[0]
+    opinion = current.results["1"]["dual"].reviews[1]
+    assert opinion.option_id == option.id and opinion.role == "opponent"
+    opinion.judgment = "对方英雄5可能绕后，我方中路留控"
+    fact = PairFact(id=option.id + "_versus", role="opponent", text="英雄18后选对阵英雄5 3 局，英雄18一方 1 胜。")
+    option.facts.append(fact)
+    opinion.refs.append(fact.id)
+
+    def audit():
+        return alignment.audit(current)["dual"]
+
+    assert audit()["aligned"] == 1 and audit()["problems"] == {}
+    opinion.judgment = "对方英雄5可能绕后，我方对抗路留控"
+    assert audit()["problems"] == {1: ["direct_mismatch"]}
+    opinion.background_ref = opinion.refs.pop()
+    assert audit()["direct"] == 0 and audit()["background"] == 1 and not audit()["problems"]
+    opinion.judgment = "对方英雄5可能绕后，我方中路留控"
+    assert audit()["problems"] == {1: ["misclassified"]}
+    fact.text = "交手文字格式变更"
+    assert audit()["problems"] == {1: ["unknown_format"]}
+    opinion.judgment = "对方英雄50可能绕后，我方中路留控"
+    assert audit()["problems"] == {1: ["opponent_actors"]}
+    current.results["2"]["dual"].reviews[0].judgment = "发育路清线，发育路支援"
+    assert audit()["problems"][2] == ["lineup_actors"]
+    current.plan = batch.plan_key(current.questions)
+    current.save()
+    with pytest.raises(SystemExit) as failure:
+        alignment.main(["--run", "view", "--check"])
+    assert failure.value.code == 1
+
+
+def test_background_cannot_duplicate_or_substitute_a_required_reference():
+    main(["--mock", "--size", "3", "--run", "background"])
+    current = batch.read("background")
+    q = current.questions[0]
+    result = current.results["1"]["dual"]
+    opponent = result.reviews[1]
+    opponent.background_ref = opponent.option_id + "_contest"
+    with pytest.raises(ValueError, match="历史背景"):
+        result.check(q, "dual")
+    opponent.background_ref = opponent.option_id + "_versus"
+    with pytest.raises(ValueError, match="跨角色"):
+        result.check(q, "dual")
+    opponent.refs.append(opponent.background_ref)
+    with pytest.raises(ValueError, match="重复"):
+        result.check(q, "dual")
 
 
 def transport(monkeypatch, *, error=False, low=False):
@@ -189,6 +243,38 @@ def test_partial_and_interrupted_are_not_complete_opinions():
 def test_small_sign_probabilities_and_uninformative_pairs():
     assert 0 < report.sign_test(2, 28) < 1e-6
     assert report.sign_test(0, 0) is None and report.sign_test(4, 4) == 1
+
+
+def test_partial_usage_compares_only_pairs_measured_on_both_sides(monkeypatch):
+    conn = ModelConnection("openai", "gpt-6-luna", "synthetic-key", "https://example.invalid")
+    transport(monkeypatch)
+    qs, names = questions()
+    current = batch.Batch.create("missing", qs, ["single", "dual"], conn, 9)
+    asyncio.run(runner.collect(current, names, conn))
+    assert report._paired_usage(report.groups(current)) is None
+    current.results["1"]["dual"] = batch.Result.interrupted("dual")
+    single = current.results["2"]["single"]
+    single.tokens = single.calls["combined"].tokens = None
+    single.calls["combined"].usage = None
+    single.reviews.pop()
+    single.failures["opponent"] = "deadline"
+    # 第 3 题可计量，即使有意见缺失也须保留其开销。
+    last = current.results["3"]["single"]
+    last.reviews.pop()
+    last.failures["opponent"] = "invalid_reference"
+    current.save()
+    groups = report.groups(batch.read("missing"))
+    _, metrics = report.render(groups)
+    assert all(s["tokens"] is None for s in metrics["all"].values())
+    page = report.write(groups) / "paired-usage.md"
+    assert "1 / 3" in page.read_text()
+    assert "单 Agent | 15 | 0 | 2" in page.read_text()
+    assert "双 Agent | 30 | 1 | 1" in page.read_text()
+    current.results["3"]["single"] = batch.Result.interrupted("single")
+    assert "0 / 3" in report._paired_usage(report.groups(current))
+    current.limits["single"] -= 1
+    with pytest.raises(ValueError, match="总输出"):
+        report.groups(current)
 
 
 def test_replay_rejects_self_comparison_and_missing_evidence():

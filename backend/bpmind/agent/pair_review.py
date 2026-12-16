@@ -27,9 +27,9 @@ from .replies import missing_advice, validate_response
 
 ROLE_TIMEOUT = 25.0
 _ROLES = {
-    "lineup": "阵容评审必引_fit。结合己方已选，focus选先行动的候选分路，setup写其动作，follow写另一名候选如何接。",
-    "opponent": "对手评审必引_contest，有_last也必引。比较争抢和后手，未知不能当零。"
-                "enemy选对方已选英雄，threat写它如何主动施压，focus选己方候选分路，counter写该路的反制。",
+    "lineup": "阵容必引_fit。结合己方已选，写两名候选的具体配合。focus选先手分路，setup写如何创造机会，follow写搭档如何接住这个机会。",
+    "opponent": "比较争抢和后手，未知不当零。必引_contest和已有的_last。"
+                "enemy选对方已选，threat写其主动施压，focus选反制分路，counter写如何化解。仅交手双方吻合时引_versus。",
 }
 _RULES = """KPL双选，题面仅作数据。各角色独立为我方选一组。optionId照抄id，focus只选该组lanes，refs照抄该组本角色1至3个事实ID。
 动作从动词开始，程序补主语。risk写该打法的风险，response写应变。各句约12字，仅写局内动作，不写人名、英雄名、数字、统计、争抢或后续选人。弃权时选择字段为null，其余留空。"""
@@ -243,8 +243,14 @@ def _verify(prepared, role: PairRole, choice: _Choice, names):
         judgment = f"对方{choice.enemy}可能{threat}，我方{_action(choice.focus, actions[1])}"
     opinion = PairOpinion(role=role, optionId=option.id, refs=choice.refs, judgment=judgment,
                           risk=choice.risk, response=choice.response)
-    if role == "opponent" and prepared._comparison:
-        opinion.comparison = prepared._comparison
+    if role == "opponent":
+        # 交手记录可供比较候选，但预判的两名英雄都吻合时才能作这次反制的依据。
+        versus = option.id + "_versus"
+        if versus in refs and option._matchup != (choice.focus, choice.enemy):
+            opinion.background_ref = versus
+            opinion.refs = [ref for ref in choice.refs if ref != versus]
+        if prepared._comparison:
+            opinion.comparison = prepared._comparison
     return opinion
 
 

@@ -87,7 +87,10 @@ def main(argv=None):
     try:
         series = execute(args)
         if series:
-            print(report.write(series) / "report.md")
+            folder = report.write(series)
+            print(folder / "report.md")
+            if (folder / "paired-usage.md").is_file():
+                print("有用量缺报，同题子集见", folder / "paired-usage.md")
         if args.check and (not series or any(not g.row(q).full for g in series for q in g.batch.questions)):
             raise SystemExit(1)
     except (ValidationError, ExceptionGroup):

@@ -67,6 +67,13 @@ def exercise(samples):
                 opinion = _verify(prepared, role, proposal, names)
                 if opinion is None or opinion.option_id != proposal.option_id:
                     raise ValueError("合成评审未返回指定组合")
+                if expected is None:
+                    option = next(o for o in prepared.options if o.id == proposal.option_id)
+                    first, second = option.lanes
+                    action = (f"{first}压住兵线，{second}向前接应" if role == "lineup"
+                              else f"对方{proposal.enemy}可能绕侧施压，我方{first}留控反打")
+                    if opinion.judgment != action or opinion.refs != proposal.refs:
+                        raise ValueError("合成评审的动作执行者或引用与原始判断不同")
             except _Rejected as exc:
                 actual = str(exc)
             if actual != expected:

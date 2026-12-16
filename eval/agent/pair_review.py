@@ -230,9 +230,14 @@ def check_citations(prepared, reviews):
     """完整和部分交付都要逐条核验，不能用成功的另一侧掩盖错误。"""
     valid = {(o.id, f.role, f.id) for o in prepared.options for f in o.facts}
     for review in reviews:
-        if len(set(review.refs)) != len(review.refs) or not 1 <= len(review.refs) <= 3:
+        refs = list(review.refs)
+        if review.background_ref is not None:
+            if review.role != "opponent" or review.background_ref != review.option_id + "_versus":
+                raise ValueError("历史背景只能引用所选组合的对手交手记录")
+            refs.append(review.background_ref)
+        if len(set(refs)) != len(refs) or not 1 <= len(refs) <= 3:
             raise ValueError("评审引用重复或数量异常")
-        if any((review.option_id, review.role, ref) not in valid for ref in review.refs):
+        if any((review.option_id, review.role, ref) not in valid for ref in refs):
             raise ValueError("评审引用跨角色或跨方案")
         prefix = review.option_id + "_"
         required = {prefix + ("fit" if review.role == "lineup" else "contest")}
@@ -317,6 +322,7 @@ async def compare(samples):
                 row["delivered"] += 1
                 row["calls"] += calls
                 row["verified_refs"] += len(citations[mode])
+                row["background_refs"] += sum(r.background_ref is not None for r in result.reviews)
                 row["disagree"] += result.status == "disagree"
                 row["differs_from_A"] += any(r.option_id != prepared.options[0].id for r in result.reviews)
             if baseline is not None and baseline != (lineup, opponent):

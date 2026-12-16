@@ -88,6 +88,22 @@ test("pair reviews bind the status, distinct roles, legal pairs and citations to
   assert.ok(parse({ status: "empty", options: [], reviews: [] }));
 });
 
+test("a historical matchup may be marked as context only for its original opponent option", () => {
+  const id = "option1_versus";
+  const facts = [...options[1].facts, { id, role: "opponent", text: "合成交手" },
+    { id: "option1_opponent", role: "opponent", text: "合成出场" }];
+  const selected = [options[0], { ...options[1], facts }];
+  const parse = (changes: object, current = selected) => readAssistantReply({ ...answer, pairReview: {
+    ...result, options: current, reviews: [reviews[0], { ...reviews[1], backgroundRef: id, ...changes }],
+  } }, context, true);
+  assert.equal(parse({}).pairReview?.reviews[1].backgroundRef, id);
+  assert.throws(() => parse({}, options));
+  assert.throws(() => parse({ backgroundRef: "option0_versus" }));
+  assert.throws(() => parse({ backgroundRef: "option1_opponent" }));
+  assert.throws(() => parse({ refs: ["option1_contest", id] }));
+  assert.throws(() => parse({ refs: ["option1_opponent"] }));
+});
+
 test("the review roster keeps spent heroes, excludes catalog-only entries and follows teams across side swaps", () => {
   const first = heroes.slice(0, 20).reduce(recordHero, newSeries());
   const second = { ...finishGame(first, "A"), blueTeam: "B" as const };

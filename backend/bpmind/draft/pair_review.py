@@ -148,6 +148,7 @@ def prepare_review(request: PairReviewRequest) -> PairReviewResult:
             detail = f"适配{fits} 缺样本{missing}" if fits is not None else "适配未知"
             add("last", "opponent", text, f"红末选合法{legal} {detail}")
 
+        matchup_actors = None
         if data and data.games and all(data.names.get(h) == names[h] for h in ids):
             games = data.together[tuple(sorted(ids))]
             add("duo", "lineup", f"两名候选在当年 {data.games} 局普通局中同队 {games} 局。", f"全赛事同队{games}/{data.games}局")
@@ -163,10 +164,12 @@ def prepare_review(request: PairReviewRequest) -> PairReviewResult:
             matchup = max(pairs, key=data.meetings.__getitem__, default=None)
             if matchup and (total := data.meetings[matchup]):
                 hero, enemy = matchup
+                matchup_actors = (option.lanes[ids.index(hero)], data.names[enemy])
                 add("versus", "opponent", f"{names[hero]}后选对阵{data.names[enemy]} {total} 局，"
                     f"{names[hero]}一方 {data.victories[matchup]} 胜。",
                     f"{names[hero]}后选对{data.names[enemy]} {data.victories[matchup]}胜/{total}局")
         candidate = PairOption(id=key, heroIds=ids, lanes=option.lanes, title=option.title, facts=facts)
+        candidate._matchup = matchup_actors
         candidate._contest_lanes = contest_lanes
         candidate._last_fits = fits
         candidate._last_legal = legal

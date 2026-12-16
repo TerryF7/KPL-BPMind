@@ -272,6 +272,7 @@ class PairFact(WireModel):
 
 class PairOption(WireModel):
     _contest_lanes: frozenset[str] | None = PrivateAttr(default=None)
+    _matchup: tuple[Lane, str] | None = PrivateAttr(default=None)
     _last_fits: int | None = PrivateAttr(default=None)
     _last_legal: int | None = PrivateAttr(default=None)
     _last_missing: int | None = PrivateAttr(default=None)
@@ -286,6 +287,7 @@ class PairOption(WireModel):
 
 class PairOpinion(WireModel):
     comparison: str | None = None
+    background_ref: str | None = None
     role: PairRole
     option_id: str
     refs: list[str]

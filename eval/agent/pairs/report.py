@@ -40,6 +40,8 @@ def groups(batch, other=None, arm="dual"):
             raise ValueError("请选用两批均有且输出预算一致的评审组")
         return [Group(batch, arm), Group(other, arm)]
     if len(batch.limits) == 2:
+        if batch.limits["single"] != 2 * batch.limits["dual"]:
+            raise ValueError("同批单、双评审的总输出上限不同")
         return [Group(batch, name) for name in LABELS]
     return [Group(batch, next(iter(batch.limits)))]
 
@@ -205,14 +207,38 @@ def directory(series):
     return folder
 
 
+def _paired_usage(series):
+    """缺报时另列两组都能计量的同题子集，不覆盖正文中的全量未知。"""
+    if len(series) < 2 or series[0].batch.mode != "live":
+        return None
+    groups = series[:2]
+    qs = groups[0].batch.questions
+    measured = [q for q in qs if all(g.row(q).tokens is not None for g in groups)]
+    if len(measured) == len(qs):
+        return None
+    lines = ["# 同题用量覆盖", "", f"两组均报告用量的题目共 {len(measured)} / {len(qs)} 题。"
+             "保留已计量的失败开销。缺报不填零，完整交付率仍以全部题目为准。", ""]
+    lines += _table(["评审组", "配对题总 Token ↓", "其中完整 ↑", "本组缺报题号"], [
+        [g.label, sum(g.row(q).tokens for q in measured) if measured else None,
+         sum(g.row(q).full for q in measured),
+         "、".join(str(q.number) for q in qs if g.row(q).tokens is None) or "无"]
+        for g in groups])
+    return "\n".join(lines)
+
+
 def write(series):
     folder = directory(series)
     report, metrics = render(series)
     folder.mkdir(parents=True, exist_ok=True)
-    for name, content in (("report.md", report), ("metrics.json", json.dumps(metrics, ensure_ascii=False, indent=2))):
+    files = {"report.md": report, "metrics.json": json.dumps(metrics, ensure_ascii=False, indent=2)}
+    if paired := _paired_usage(series):
+        files["paired-usage.md"] = paired
+    for name, content in files.items():
         path = folder / name
         if path.is_symlink() or (path.exists() and path.read_text(encoding="utf-8") != content):
             raise ValueError("复算结果不同，保留已有报告")
+    for name, content in files.items():
+        path = folder / name
         if not path.exists():
             records.atomic(path, content)
     return folder

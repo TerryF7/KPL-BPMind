@@ -45,6 +45,22 @@ def choice(role, option="p1"):
                 risk="可能暴露意图", response="调整开团节奏")
 
 
+@pytest.mark.parametrize("matchup", [("中路", "英雄7"), ("中路", "英雄6"), ("游走", "英雄7"), None])
+def test_matchup_only_supports_the_exact_actors(matchup):
+    request = request_at()
+    prepared = prepare_review(request)
+    option = prepared.options[0]
+    option.facts.append(PairFact(id="p1_versus", role="opponent", text="合成交手背景"))
+    option._matchup = matchup
+    proposal = pair_review._Opponent(**choice("opponent"))
+    proposal.refs.append("p1_versus")
+    opinion = pair_review._verify(prepared, "opponent", proposal, [h.name for h in request.roster])
+    direct = matchup == ("中路", "英雄7")
+    assert opinion.refs == (proposal.refs if direct else ["p1_contest", "p1_last"])
+    assert opinion.background_ref == (None if direct else "p1_versus")
+    assert proposal.refs[-1] == option.facts[-1].id == "p1_versus"
+
+
 @pytest.mark.parametrize("roles", [("lineup",), ("opponent",), ("lineup", "opponent")])
 def test_model_projection_preserves_lane_mapping_and_scoped_evidence(roles):
     request = request_at()
@@ -217,6 +233,32 @@ def test_parallel_roles_verified_and_merged_in_stable_order(client, monkeypatch,
         assert "英雄101" in comparison and "英雄103" in comparison
         assert "双方都选英雄102" in answer["reply"]
         assert "英雄101" in answer["reply"] and "英雄103" in answer["reply"]
+
+
+def test_background_matchup_stays_out_of_direct_trace_citations(client, monkeypatch):
+    def prepared(request):
+        result = prepare_review(request)
+        option = result.options[0]
+        option.facts.append(PairFact(id="p1_versus", role="opponent", text="英雄101后选对阵英雄6的记录"))
+        option._matchup = ("中路", "英雄6")
+        return result
+
+    async def handle(role):
+        proposal = choice(role)
+        if role == "opponent":
+            proposal["refs"].append("p1_versus")
+        return proposal
+
+    monkeypatch.setattr(coach, "prepare_review", prepared)
+    calls = provider(monkeypatch, handle)
+    result, trace = stream(client, body())
+    assert sorted(calls) == ["lineup", "opponent"]
+    assert result["status"] == "agree" and trace["status"] == "ok"
+    opinion = result["reviews"][1]
+    assert opinion["backgroundRef"] == "p1_versus" and opinion["refs"] == ["p1_contest", "p1_last"]
+    step, = [s for s in trace["steps"] if s["step"] == "opponent" and s["status"] == "ok"]
+    facts = [f["id"] for option in result["options"] for f in option["facts"]]
+    assert [facts[i] for i in step["refs"]] == opinion["refs"]
 
 
 @pytest.mark.parametrize("fault", [

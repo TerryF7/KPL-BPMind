@@ -18,6 +18,7 @@ export function PairReviewView({ result, trace }: { result: PairReview; trace?: 
     {!!result.reviews.length && <div className="pair-opinions">
       {result.reviews.map(review => {
         const option = result.options.find(item => item.id === review.optionId)!;
+        const background = option.facts.find(f => f.id === review.backgroundRef);
         return <section key={review.role} aria-label={roles[review.role]}>
           <p><strong>{roles[review.role]}</strong>　{option.title}</p>
           <p className="pair-basis">事实依据 · {option.facts.filter(f => review.refs.includes(f.id)).map(f => f.text).join(" ")}</p>
@@ -25,6 +26,7 @@ export function PairReviewView({ result, trace }: { result: PairReview; trace?: 
           <p>战术推断 · {review.judgment}</p>
           <p>潜在风险 · {review.risk}</p>
           <p>应对建议 · {review.response}</p>
+          {background && <p className="pair-basis">历史背景 · {background.text}对阵组合与本次预判不同，仅供参考。</p>}
         </section>;
       })}
     </div>}

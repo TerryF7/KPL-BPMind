@@ -60,6 +60,7 @@ A 取本地首组，B 单次请求评审两个视角，C 各请求一次，每�
 uv run --locked python -m eval.agent.pairs --size 30
 uv run --locked python -m eval.agent.pairs --mock --run pairs-a --size 30
 uv run --locked python -m eval.agent.pairs --run pairs-a
+uv run --locked python -m eval.agent.pairs.alignment --run pairs-a --check
 # 经授权后使用真实接口。每个批次只需运行相应命令
 uv run --locked python -m eval.agent.pairs --live --run pairs-b --size 30 --max-calls 90
 uv run --locked python -m eval.agent.pairs --live --run pairs-c --size 30 --max-calls 90
@@ -69,7 +70,8 @@ uv run --locked python -m eval.agent.pairs --compare pairs-b pairs-c --arm dual
 - 固定种子 20261216 打乱年总普通局，逐题轮换第 6、8、18 手，每局只取一个有候选的窗口。`--offset 30` 从第 31 题开始，不复用前 30 个入选小局。全量空窗率仍看上面的 714 窗口评估。
 - 采集可用 `--arm single` 或 `--arm dual` 只跑一组。gpt-6-luna 的 `--live --low-effort` 只在对照批次切换推理强度。切换设置须新建批次。每批同题先后顺序交替，最多并行三题。整题预留，余额不足时停在题间。中断保留已完成的结果，已认领而未完成的组按上限占用，不重试。模型接口异常会停止认领新题。用相同批次与配置续跑。
 - 本地 `data/assessment/agent/<run>/pairs.json` 仅含批次信息、公开候选、事实、通过校验的展示意见和诊断，未通过的草稿不落盘。复算从快照读取，不重新生成题面或调用模型。报告位于 `data/verification/agent/<run>/`。
-- 同题比较核对题面、数据版本、预算与调用模式。另报双方均完整交付的交集和逐题结果。比较争抢对象和末选原文，未知单列。多出的分歧不等于更好的战术判断。
+- 同题比较核对题面、数据版本、预算与调用模式。另报双方均完整交付的交集和逐题结果。用量缺报时，`paired-usage.md` 单列双方都报告用量的题，包括已计量的失败。比较争抢对象和末选原文，未知单列。多出的分歧不等于更好的战术判断。
+- `alignment` 独立读取存档中的展示文字，核对两名搭档、预判对象和反制分路。依次报告可查交手的意见数（`available`）、直接引用数（`direct`）、对阵双方吻合数（`aligned`）、仅作背景数（`background`）。`--check` 遇到错配、无法识别的旧格式或某角色完全缺席时失败。单题漏交由上面的会商完整性检查负责。核对不能判定技能和打法是否有效。
 
 ### 双选会商盲评
 
