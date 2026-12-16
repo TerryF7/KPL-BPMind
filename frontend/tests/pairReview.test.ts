@@ -37,8 +37,9 @@ test("only turns 6, 8 and 18 offer a review; no chat history enters the review o
   await assert.rejects(askAssistant(at(7), { pairReview, connection }, signal), /连选的第一手/);
   const verified = await askAssistant(context, { pairReview, connection }, signal);
   assert.deepEqual(verified, answer);
-  const exchange = { local: false, question: "双选评审", label: "第 6 手", prefix: [], answer: verified };
-  assert.deepEqual(chatMessages([exchange], [], "继续"), [{ role: "user", content: "继续" }]);
+  const exchange = { local: false, question: "双选评审", position: { game: 1, turn: 6 }, prefix: [], answer: verified };
+  const current = { ...exchange, question: "继续", answer: undefined };
+  assert.deepEqual(chatMessages([exchange], current), [{ role: "user", content: "继续" }]);
 });
 
 test("local-only requests carry no model connection and stream the review trace without model output", async t => {

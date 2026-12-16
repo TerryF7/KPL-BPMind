@@ -211,15 +211,31 @@ class PlayerReview(ReviewBase):
 ReviewScope = Annotated[EventReview | HeroReview | PairReview | TeamReview | PlayerReview, Field(discriminator="topic")]
 
 
+class MessagePosition(WireModel):
+    """历史提问时的普通局位置。连选取提问时的起始手。"""
+
+    game: int = Field(ge=1, le=9)
+    turn: int = Field(ge=1, le=len(TURNS))
+
+
 class Message(WireModel):
     role: Literal["user", "assistant"]
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
     review: ReviewScope | None = None
+    position: MessagePosition | None = None
+
+    @property
+    def prompt_content(self) -> str:
+        if self.position is None:
+            return self.content
+        return f"第 {self.position.game} 局 · 第 {self.position.turn} 手：{self.content}"
 
     @model_validator(mode="after")
-    def assistant_scope(self) -> Self:
+    def check_metadata(self) -> Self:
         if self.role != "assistant" and self.review is not None:
             raise ValueError("只有助手的历史复盘消息可以携带查询范围。")
+        if self.role != "user" and self.position is not None:
+            raise ValueError("只有历史提问可以携带局面位置。")
         return self
 
 
@@ -231,6 +247,8 @@ class ChatRequest(WireModel):
     def ends_with_question(self) -> Self:
         if self.messages[-1].role != "user":
             raise ValueError("对话应以用户问题结束。")
+        if self.messages[-1].position is not None:
+            raise ValueError("本次提问的局面以 context 为准。")
         return self
 
 

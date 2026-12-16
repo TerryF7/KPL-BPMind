@@ -137,6 +137,30 @@ def assistant_message(text):
     ]}
 
 
+@pytest.mark.parametrize("tool", [False, True])
+def test_refusal_overrides_text_and_prevents_tool_use(client, question, monkeypatch, tool):
+    if not tool:
+        question["messages"][-1]["content"] = "什么是节奏？"
+    message = assistant_message("private-draft")
+    message["content"].insert(0, {"type": "refusal", "refusal": "private-refusal"})
+    output = [message, function_item()] if tool else [message]
+    calls = sdk_scenario(monkeypatch, lambda *_: output)
+    result = client.post("/api/ai/chat", json=question)
+    assert result.status_code == 502 and len(calls) == 1
+    assert "private" not in result.text
+
+
+def test_metadata_refusal_overrides_completed_text():
+    from langchain_core.messages import AIMessage
+    from bpmind.agent.replies import validate_response
+
+    reply = AIMessage(content="private-draft", response_metadata={
+        "status": "completed", "normalized_finish_reason": "refusal",
+    })
+    with pytest.raises(ValueError):
+        validate_response(reply)
+
+
 @pytest.mark.parametrize("direct", [True, False])
 @pytest.mark.parametrize("output", [None, [None], [{"type": "message", "content": None}]])
 def test_malformed_success_response_is_rejected_once(client, question, monkeypatch, direct, output):

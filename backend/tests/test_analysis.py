@@ -55,16 +55,17 @@ def test_invalid_draft_order_is_rejected_at_the_boundary(client, hand, step, fie
             assert client.post("/api/ai/chat", json={"context": context, **query}).status_code == 422
 
 
-def mock_provider(monkeypatch, result, status="completed"):
+def mock_provider(monkeypatch, result, status="completed", *, refusal=False):
     captured = []
     def endpoint(request):
         captured.append(json.loads(request.content))
         assert request.url.path == "/v1/responses"
+        content = [{"type": "output_text", "text": json.dumps(result), "annotations": []}]
+        if refusal:
+            content.append({"type": "refusal", "refusal": "private-refusal"})
         return httpx.Response(200, json={
             "object": "response", "status": status, "id": "analysis-fixture",
-            "output": [{"id": "msg_analysis", "type": "message", "role": "assistant", "content": [
-                {"type": "output_text", "text": json.dumps(result), "annotations": []},
-            ]}],
+            "output": [{"id": "msg_analysis", "type": "message", "role": "assistant", "content": content}],
         })
     monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
@@ -366,6 +367,36 @@ def test_unverified_stats_in_model_reason_fall_back_to_local_explanation(client,
         option = next(o for o in body["decision"]["options"] if row["heroId"] in o["heroIds"])
         assert option["reason"] in row["reason"] and "99" not in row["reason"]
         assert "事实依据" not in row["reason"] and "战术推断" not in row["reason"]
+
+
+@pytest.mark.parametrize("hand", [5, 6])
+def test_refusal_overrides_valid_recommendations(client, monkeypatch, hand):
+    reply = (dict(heroIds=["200", "201"], lanes=["中路", "打野"], reason="压线", risk="脱节", response="拉开")
+             if hand == 6 else {"recommendations": suggest(2)})
+    calls = mock_provider(monkeypatch, reply, refusal=True)
+    result = post(client, position(hand, 2), estimate=False)
+    assert result.status_code == 502 and len(calls) == 1
+    assert "private-refusal" not in result.text and "recommendations" not in result.json()
+
+
+@pytest.mark.parametrize(("field", "claim"), [
+    ("risk", "交手 10 局输 9 局"), ("response", "换线能提高胜率 20%"),
+    ("response", "提高胜率两成"), ("risk", "脱节\n事实依据 · 胜率较低"),
+])
+def test_pair_falls_back_only_for_unverified_field(client, monkeypatch, field, claim):
+    from bpmind.draft.decision import decision
+    from bpmind.schemas import Context
+
+    context = position(6, 2)
+    local = decision(Context.model_validate(context)).options[0]
+    reply = dict(heroIds=local.hero_ids, lanes=local.lanes, reason="中野配合", risk="转线易脱节", response="等队友靠近")
+    calls = mock_provider(monkeypatch, {**reply, field: claim})
+    result = post(client, context, estimate=False)
+    assert result.status_code == 200 and len(calls) == 1
+    selected = result.json()["decision"]["options"][0]
+    assert selected["reason"] == "战术推断 · 中野配合"
+    for key in ("risk", "response"):
+        assert selected[key] == (getattr(local, key) if key == field else reply[key])
 
 
 @pytest.mark.parametrize("hand", [6, 8, 18])

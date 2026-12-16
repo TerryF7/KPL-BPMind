@@ -1,19 +1,18 @@
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { CornerDownLeft, MessagesSquare } from "lucide-react";
-import { askAssistant, canPair, localCheck, type AdviceContext, type AnalyticsEvidence, type AssistantReply, type LookupEvidence, type Question } from "./advice";
+import { askAssistant, canPair, localCheck, type AdviceContext, type AnalyticsEvidence, type LookupEvidence, type Question } from "./advice";
 import type { Decision } from "./bpAnalysis";
 import type { ModelConnection } from "./modelConnection";
 import { featureNames } from "./useAssistantSettings";
 import { SimulationTeams } from "../teams/TeamPicker";
-import { chatMessages, confirmedPrefix, gameKey } from "./chatMemory";
+import { chatMessages, confirmedPrefix, gameKey, type Exchange } from "./chatMemory";
 import { PairReviewView } from "./PairReviewView";
 import type { PairInputs } from "./pairReview";
 import { ChatTraceView } from "./ChatTraceView";
 import type { ChatTrace } from "./chatStream";
 
-type Exchange = {
-  id: number; progress?: string; trace?: ChatTrace; prefix: string[]; label: string;
-  question: string; local: boolean; answer?: AssistantReply; error?: string;
+type ChatRow = Exchange & {
+  id: number; progress?: string; trace?: ChatTrace; label: string; error?: string;
 };
 
 function TournamentDetails({ evidence }: { evidence: AnalyticsEvidence }) {
@@ -66,7 +65,7 @@ function ChatSession({ active, connection, context, onError, decision, pairInput
   const noticeId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [question, setQuestion] = useState("");
-  const [exchanges, setExchanges] = useState<Exchange[]>([]);
+  const [exchanges, setExchanges] = useState<ChatRow[]>([]);
   const request = useRef<AbortController | null>(null);
   const sequence = useRef(0);
   const transcript = useRef<HTMLDivElement>(null);
@@ -98,23 +97,25 @@ function ChatSession({ active, connection, context, onError, decision, pairInput
     if (!text || !canAsk || !context || waiting || request.current) return;
     const local = pair ? null : localCheck(text, context);
     if (local && "error" in local) return showInputError(local.error);
-    const prefix = confirmedPrefix(context);
-    const query: Question = pair ? { draftReview: { ...pair, strategy: "single" }, connection }
-      : local ?? { messages: chatMessages(exchanges, prefix, text), connection };
+    const exchange: ChatRow = {
+      id: ++sequence.current, label, question: text, local: Boolean(local || (pair && !connection)),
+      position: { game: context.game, turn: context.turn }, prefix: confirmedPrefix(context),
+    };
     if (!pair) setQuestion("");
     const cached = decision && /^(?:这(?:一)?|本)轮的?(?:BP)?推荐[。?？]?$/i.test(text.replace(/\s+/g, ""));
     if (cached && decision) {
       const first = decision.options[0];
       const reply = first ? [first.title, first.reason, "风险 · " + first.risk, "应对 · " + first.response,
         ...decision.options.slice(1, 3).map(o => "备选 · " + o.title), decision.source].join("\n") : decision.source;
-      setExchanges(items => [...items, { id: ++sequence.current, prefix, label, question: text, local: true, answer: { reply } }]);
+      setExchanges(items => [...items, { ...exchange, local: true, answer: { reply } }]);
       return;
     }
-    const exchange = { id: ++sequence.current, prefix, label, question: text, local: Boolean(local || (pair && !connection)) };
+    const query: Question = pair ? { draftReview: { ...pair, strategy: "single" }, connection }
+      : local ?? { messages: chatMessages(exchanges, exchange), connection };
     const controller = new AbortController();
     request.current = controller;
     setExchanges(items => [...items, exchange]);
-    const update = (result: Partial<Exchange>) =>
+    const update = (result: Partial<ChatRow>) =>
       setExchanges(items => items.map(item => item.id === exchange.id ? { ...item, ...result } : item));
     try {
       const answer = await askAssistant(context, query, controller.signal, {

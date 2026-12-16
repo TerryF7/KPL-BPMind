@@ -7,7 +7,7 @@ from langchain.agents.structured_output import ProviderStrategy
 from langchain_core.messages import SystemMessage, ToolMessage
 
 from .bindings import BPTurn
-from .replies import validate_response
+from .replies import ReplyError, validate_response
 from ..services.telemetry import elapsed, model_request, record
 
 
@@ -36,8 +36,9 @@ async def restrict_to_bp_turn(request: ModelRequest[BPTurn], handler):
     response = await model_request(lambda: handler(request))
     try:
         validate_response(response.result[0], turn, follow_up=isinstance(last, ToolMessage))
-    except ValueError:
-        record("validate", "blocked", kind="plan", reason="invalid_call")
+    except ValueError as exc:
+        reason = exc.reason if isinstance(exc, ReplyError) else "invalid_call"
+        record("validate", "blocked", kind="plan", reason=reason)
         raise
     return response
 

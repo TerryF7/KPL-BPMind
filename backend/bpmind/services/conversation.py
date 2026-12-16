@@ -2,10 +2,19 @@
 
 import re
 
-from ..schemas import ChatRequest
+from ..schemas import ChatRequest, Context, Message
 
 # 历史消息预留 6 KiB UTF-8，按完整问答对截断。字节数为保守的输入规模限制。
 HISTORY_BYTES = 6144
+_LEGACY_POSITION = re.compile(r"第\s*(\d+)\s*局\s*·\s*第\s*(\d+)(?:\s*[-–—]\s*\d+)?\s*手")
+
+
+def _in_scope(question: Message, ctx: Context) -> bool:
+    if position := question.position:
+        return position.game == ctx.game and position.turn <= ctx.turn
+    # 旧页面把局面标签拼进问题，命令行也允许不带标签的历史。
+    label = _LEGACY_POSITION.match(question.content)
+    return label is None or (int(label[1]) == ctx.game and int(label[2]) <= ctx.turn)
 
 
 def bounded_request(request: ChatRequest) -> ChatRequest:
@@ -18,21 +27,17 @@ def bounded_request(request: ChatRequest) -> ChatRequest:
     # 仅成对接收，避免把客户端孤立的 assistant 消息升级为系统上下文。
     for i in range(len(prior) - 1, 0, -2):
         question, answer = prior[i-1:i+1]
-        if (question.role, answer.role) != ("user", "assistant"):
+        if (question.role, answer.role) != ("user", "assistant") or not _in_scope(question, request.context):
             break
         if answer.review:
             answer = answer.model_copy(update={"content": "赛事复盘"})
-        label = re.match(r"第\s*(\d+)\s*局\s*·\s*第\s*(\d+)\s*手", question.content)
-        ctx = request.context
-        if label and (int(label[1]) != ctx.game or int(label[2]) > ctx.turn):
-            break
         # 旧协议的历史分路和近期关系只有文本，不带可验证的复盘 scope。
         if not answer.review and (
             re.search(r"历史|历年|赛季|赛事|职业|KPL|总决赛|杯赛|20\d{2}", question.content, re.I)
             or re.search(r"分路来自赛事标注|比赛服版本未知|在这项赛事走|【赛事复盘", answer.content)
         ):
             continue
-        size += len(question.content.encode()) + len(answer.content.encode())
+        size += len(question.prompt_content.encode()) + len(answer.content.encode())
         if size > HISTORY_BYTES or len(keep) >= 6:
             break
         keep[:0] = [question, answer]

@@ -129,8 +129,11 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
         raise CoachError(409, "请先配置本手推荐的模型连接。")
 
     await prepare_model()
+    from langchain_core.exceptions import ModelRefusalError
     from langchain_core.messages import HumanMessage, SystemMessage
     from openai import APIError, APITimeoutError
+
+    from ..agent.replies import ReplyError, validate_response
 
     snapshot = await model_snapshot(position, plan=plan, include_choice=include_choice)
     payload = {"context": snapshot, "recommendations": True}
@@ -151,8 +154,7 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
         raw = response if pair else response["raw"]
         if usage is not None:
             usage["tokens"] = (raw.usage_metadata or {}).get("total_tokens")
-        if raw.response_metadata.get("status") != "completed" or raw.tool_calls or raw.invalid_tool_calls:
-            raise CoachError(502, "模型未完成本手分析，请重试或切换模型。")
+        validate_response(raw)
         if pair:
             result = RoundChoice.model_validate_json(raw.text)
             selected = selected_plan(plan, result)
@@ -167,6 +169,8 @@ async def analyze(request: AnalysisRequest, connection: ModelConnection | None, 
         raise CoachError(504, "模型分析超时，请稍后重试。") from error
     except APIError as error:
         raise CoachError(502, "模型分析失败，请检查模型是否支持结构化输出及账户额度。") from error
+    except (ReplyError, ModelRefusalError) as error:
+        raise CoachError(502, "模型未完成本手分析，请重试或切换模型。") from error
     except ValueError as error:
         raise CoachError(502, "模型返回的分析格式无效，请重试。") from error
 

@@ -206,12 +206,12 @@ class Capture:
             expected = []
             if old and old[-1].review:
                 scope = old[-1].review.model_dump_json(exclude_none=True)
-                expected = [old[-2].content, "上次查询范围 " + scope]
+                expected = [old[-2].prompt_content, "上次查询范围 " + scope]
                 call.prior_scope = expected[-1] in messages
             call.isolated = not call.snapshot and messages == [*expected, self.turn.question]
         else:
             # 与前端保留的历史问答对逐项比对，复盘范围不能流入普通问答。
-            expected = [m.content for i in range(0, len(old), 2) if not old[i+1].review
+            expected = [m.prompt_content for i in range(0, len(old), 2) if not old[i+1].review
                         for m in old[i:i+2]]
             call.isolated = messages == [*expected, self.turn.question]
         if old:

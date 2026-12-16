@@ -24,7 +24,7 @@ from ..model.connection import CoachError
 from ..schemas import ChatAnswer, Lane, PairOpinion, PairOption, PairReviewResult, PairRole, WireModel
 from ..services import telemetry
 from . import review_choices
-from .replies import missing_advice, validate_response
+from .replies import ReplyError, validate_response
 
 ROLE_TIMEOUT = 25.0
 _ROLES = {
@@ -350,15 +350,7 @@ async def _assess(prepared: PairReviewResult, session: _Session, roles: tuple[Pa
                 params["reasoning_effort"] = session.effort
             bound = session.model.bind(**params)
             raw = await telemetry.model_request(lambda: bound.ainvoke(messages), step="model_" + label)
-        if missing := missing_advice(raw):
-            raise _Rejected(missing)
-        if raw.tool_calls or raw.invalid_tool_calls:
-            raise _Rejected("invalid_call")
         validate_response(raw)
-        if raw.response_metadata.get("normalized_finish_reason") == "refusal" or any(
-            isinstance(b, dict) and b.get("type") == "refusal" for b in raw.content
-        ):
-            raise _Rejected("refusal")
         result = (schema.model_validate(review_choices.decode(json.loads(raw.text), menus))
                   if menus else schema.model_validate_json(raw.text))
     except (TimeoutError, APITimeoutError):
@@ -367,8 +359,8 @@ async def _assess(prepared: PairReviewResult, session: _Session, roles: tuple[Pa
         if exc.status != 429:
             raise
         reason = "budget"
-    except _Rejected as exc:
-        reason = str(exc)
+    except ReplyError as exc:
+        reason = exc.reason
     except ModelRefusalError:
         reason = "refusal"
     except ValueError:

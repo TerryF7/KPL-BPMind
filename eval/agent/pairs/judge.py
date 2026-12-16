@@ -12,7 +12,7 @@ from langsmith import tracing_context
 from openai import APIError, APITimeoutError
 from pydantic import Field, model_validator
 
-from bpmind.agent.replies import missing_advice, validate_response
+from bpmind.agent.replies import ReplyError, validate_response
 from bpmind.model import store
 from bpmind.model.connection import model_session, prepare_model
 from bpmind.services import telemetry
@@ -72,17 +72,13 @@ async def rate(connection, item, swap):
         async with asyncio.timeout(30), model_session(ObservedConnection(connection, guard), max_tokens=LIMIT) as model:
             result = await model.bind(response_format=SCHEMA).ainvoke(prompt(item, swap))
             tokens = (getattr(result, "usage_metadata", None) or {}).get("total_tokens")
-            error = missing_advice(result)
-            if result.response_metadata.get("normalized_finish_reason") == "refusal" or any(
-                isinstance(p, dict) and p.get("type") == "refusal" for p in result.content
-            ):
-                error = "refusal"
-            elif not error:
-                votes = Votes.model_validate_json(validate_response(result).text)
+            votes = Votes.model_validate_json(validate_response(result).text)
     except (TimeoutError, APITimeoutError):
         error = "deadline"
     except ModelRefusalError:
         error = "refusal"
+    except ReplyError as exc:
+        error = "invalid_format" if exc.reason == "invalid_call" else exc.reason
     except APIError:
         error = "model_error"
     except (ValueError, AttributeError, TypeError, LookupError):

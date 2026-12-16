@@ -1,6 +1,8 @@
-import { assistantMessage, type AdviceContext, type AssistantReply, type Message } from "./advice.ts";
+import { assistantMessage, type AdviceContext, type AssistantReply, type Message, type MessagePosition } from "./advice.ts";
 
-type Previous = { local: boolean; question: string; label: string; answer?: AssistantReply; prefix: string[] };
+export type Exchange = {
+  position: MessagePosition; prefix: string[]; question: string; local: boolean; answer?: AssistantReply;
+};
 
 export function confirmedPrefix(context: AdviceContext) {
   return context.history.map(action => action.heroId);
@@ -12,13 +14,14 @@ export function gameKey(context: AdviceContext | null, first: string, second: st
   return JSON.stringify([first, second, context.gameVersion, context.game, context.globalBP, context.bestOf, blue]);
 }
 
-export function chatMessages(exchanges: Previous[], prefix: string[], text: string): Message[] {
+export function chatMessages(exchanges: Exchange[], current: Exchange): Message[] {
   const messages: Message[] = [];
   // 只沿用当前局面的祖先。撤销并改选后，另一条分支的回答不能作为追问依据。
   const previous = exchanges.filter(item => !item.local && item.answer && !item.answer.pairReview &&
-    item.prefix.every((hero, i) => prefix[i] === hero)).slice(-3);
+    item.position.game === current.position.game &&
+    item.prefix.every((hero, i) => current.prefix[i] === hero)).slice(-3);
   for (const item of previous) {
-    messages.push({ role: "user", content: `${item.label}：${item.question}` }, assistantMessage(item.answer!));
+    messages.push({ role: "user", content: item.question, position: item.position }, assistantMessage(item.answer!));
   }
-  return [...messages, { role: "user", content: text }];
+  return [...messages, { role: "user", content: current.question }];
 }

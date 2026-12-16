@@ -112,11 +112,16 @@ test("game boundary follows teams, version, sides and games, while undo removes 
   const next = adviceContext(recordHero(newSeries(), hero), catalog)!;
   assert.equal(gameKey(next, "one", "two"), key);
   assert.deepEqual(confirmedPrefix(next), [hero.id]);
-  const rounds = [1, 2, 3, 4].map(i => ({ label: "局面", question: String(i), prefix: [], local: false, answer }));
+  const position = { game: 1, turn: 1 };
+  const rounds = [1, 2, 3, 4].map(i => ({ position, question: String(i), prefix: [], local: false, answer }));
   const latest = rounds[3];
   const messages = chatMessages([...rounds, { ...latest, question: "旧分支", prefix: [hero.id] },
-    { ...latest, local: true }, { ...latest, answer: undefined }], ["110"], "下一手");
-  assert.deepEqual(messages.filter(m => m.role === "user").map(m => m.content), ["局面：2", "局面：3", "局面：4", "下一手"]);
+    { ...latest, local: true }, { ...latest, answer: undefined }, { ...latest, position: { game: 2, turn: 1 } }],
+    { local: false, position: { game: 1, turn: 2 }, prefix: ["110"], question: "下一手" });
+  assert.deepEqual(messages.filter(m => m.role === "user"), [
+    ...["2", "3", "4"].map(content => ({ role: "user", position, content })),
+    { role: "user", content: "下一手" },
+  ]);
   assert.ok(!JSON.stringify(messages).includes("合成回答"));
 });
 

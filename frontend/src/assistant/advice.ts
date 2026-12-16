@@ -68,7 +68,9 @@ type ReviewScope = { leagueId: string } & (
   | { topic: "team"; team: string }
   | { topic: "player"; team: string; player: string; hero?: string | null }
 );
-export type Message = { role: "user"; content: string } | { role: "assistant"; content: string; review?: ReviewScope };
+export type MessagePosition = Pick<AdviceContext, "game" | "turn">;
+export type Message = { role: "user"; content: string; position?: MessagePosition }
+  | { role: "assistant"; content: string; review?: ReviewScope };
 
 export type LookupEvidence = {
   callId: string;

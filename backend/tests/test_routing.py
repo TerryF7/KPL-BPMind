@@ -170,6 +170,35 @@ def test_replay_excludes_prior_conversation_and_blocks_reports(draft, monkeypatc
         assert "受限回放" in answer.reply and not answer.analyticsEvidence
 
 
+@pytest.mark.parametrize("label", ["第 1 局 · 第 6–7 手", "第 2 局 · 第 6–7 手", "第 1 局 · 第 18-19 手"])
+def test_legacy_double_pick_cannot_keep_stale_preferences(draft, label):
+    from bpmind.services.conversation import bounded_request, preference_note
+
+    request = _chat(draft, "继续", {"role": "user", "content": f"{label} · 红方选人：我偏好开团"},
+                    {"role": "assistant", "content": "收到"})
+    bounded = bounded_request(request)
+    assert bounded.messages == request.messages[-1:]
+    assert "开团" not in preference_note(bounded)
+
+
+@pytest.mark.parametrize(("game", "turn", "keep"), [(1, 1, True), (1, 2, True), (1, 6, False), (2, 1, False)])
+def test_history_position_is_independent_of_display_text(draft, game, turn, keep):
+    from bpmind.services.conversation import bounded_request, preference_note
+
+    previous = {"role": "user", "content": "我偏好反打", "position": {"game": game, "turn": turn}}
+    bounded = bounded_request(_chat(draft, "继续", previous, {"role": "assistant", "content": "收到"}))
+    assert len(bounded.messages) == (3 if keep else 1)
+    assert ("明确偏好：反打" in preference_note(bounded)) is keep
+
+
+def test_only_prior_questions_can_specify_a_position(draft):
+    position = {"game": 1, "turn": 1}
+    with pytest.raises(ValidationError):
+        _chat(draft, "继续", {"role": "assistant", "content": "旧回复", "position": position})
+    with pytest.raises(ValidationError):
+        ChatRequest(context=draft, messages=[{"role": "user", "content": "继续", "position": position}])
+
+
 def test_history_budget_and_confirmed_preferences(draft):
     from bpmind.services.conversation import bounded_request, preference_note
     def pair(question, reply):

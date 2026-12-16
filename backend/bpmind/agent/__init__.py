@@ -18,7 +18,7 @@ from ..schemas import ChatAnswer, ChatRequest
 from ..services.conversation import preference_note
 from ..services.routing import TurnPolicy, detailed_advice, draft_question, plan_turn, report_draws, round_advice, tactical_advice
 from ..services.telemetry import elapsed, model_request, record
-from .replies import missing_advice, text_answer, validate_response
+from .replies import ReplyError, text_answer, validate_response
 
 
 def _load_tool_runner():
@@ -49,9 +49,8 @@ async def _direct(model, instructions, messages):
     reply = await model_request(lambda: model.ainvoke([SystemMessage(instructions), *messages]))
     try:
         return text_answer(validate_response(reply))
-    except ValueError:
-        if getattr(reply, "tool_calls", None) or getattr(reply, "invalid_tool_calls", None):
-            record("validate", "blocked", kind="plan", reason="invalid_call")
+    except ReplyError as exc:
+        record("validate", "blocked", kind="plan", reason=exc.reason)
         raise
 
 
@@ -67,19 +66,17 @@ async def _strategy(model, request, question, *, isolated=False):
     messages = [SystemMessage(instructions), ("user", json.dumps(snapshot, ensure_ascii=False)), ("user", question)]
     structured = round_model(model)
     raw = await model_request(lambda: structured.ainvoke(messages))
-    reason = missing_advice(raw)
-    if not reason:
+    try:
         validate_response(raw)
-        if raw.response_metadata.get("normalized_finish_reason") == "refusal" or any(
-            isinstance(b, dict) and b.get("type") == "refusal" for b in raw.content
-        ):
-            raise ValueError("模型拒绝回答")
-        try:
-            selected = selected_plan(plan, RoundChoice.model_validate_json(raw.text))
-        except ValueError:
-            reason = "invalid_answer"
-        else:
-            return ChatAnswer(reply=selected.render())
+        selected = selected_plan(plan, RoundChoice.model_validate_json(raw.text))
+    except ReplyError as exc:
+        reason = exc.reason
+        if reason not in {"empty_reply", "output_limit", "incomplete_reply"}:
+            raise
+    except ValueError:
+        reason = "invalid_answer"
+    else:
+        return ChatAnswer(reply=selected.render())
     record("answer", "partial", kind="answer", reason=reason)
     record("local_check", "ok")
     return ChatAnswer(reply="【模型建议未通过核对，以下为本地方案】\n" + plan.render())
@@ -106,7 +103,7 @@ async def run_bp_agent(request: ChatRequest, model: BaseChatModel, *, draft_only
         messages = []
         if previous:
             if len(request.messages) >= 3 and request.messages[-3].role == "user":
-                messages.append(("user", request.messages[-3].content))
+                messages.append(("user", request.messages[-3].prompt_content))
                 if policy.repeat and policy.report_draws is None:
                     policy = replace(policy, report_draws=report_draws(request.messages[-3].content))
             messages.append(("assistant", "上次查询范围 " + previous.model_dump_json(exclude_none=True)))
@@ -129,7 +126,7 @@ async def run_bp_agent(request: ChatRequest, model: BaseChatModel, *, draft_only
                if item.role == "assistant" and (item.review or item.content.startswith("【赛事复盘 · "))
                for j in (i - 1, i)}
     messages = [snapshot,
-                *((item.role, item.content) for i, item in enumerate(request.messages) if i not in omitted)]
+                *((item.role, item.prompt_content) for i, item in enumerate(request.messages) if i not in omitted)]
     if not policy.queries:
         return await _direct(model, instructions, messages)
 
