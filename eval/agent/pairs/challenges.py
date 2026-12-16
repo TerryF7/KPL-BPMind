@@ -33,7 +33,7 @@ def _cases(request, prepared):
         yield "lineup", lineup, None
         yield "opponent", enemy, None
         for obj in (lineup, enemy):
-            yield "outside_lane", obj.model_copy(update={"focus": other_lane}), "lane_conflict"
+            yield "outside_lane", obj.model_copy(update={"focus": other_lane}), "focus_conflict"
             yield "occupied_lane", obj.model_copy(update={"risk": f"我方{second}仍空"}), "lane_conflict"
             yield "history_claim", obj.model_copy(update={"risk": "同队记录较少"}), "stat_restatement"
             yield "cross_role", obj.model_copy(update={"refs": refs if obj is lineup else lineup.refs}), "invalid_reference"
@@ -46,7 +46,7 @@ def _cases(request, prepared):
         if own:
             yield "own_as_enemy", enemy.model_copy(update={"enemy": own[0]}), "unconfirmed_enemy"
         yield "passive_threat", enemy.model_copy(update={"threat": "可能遭远程消耗"}), "passive_threat"
-        yield "wrong_perspective", enemy.model_copy(update={"counter": "对方先清线"}), "lane_conflict"
+        yield "wrong_perspective", enemy.model_copy(update={"counter": "对方先清线"}), "actor_conflict"
         if ctx.turn == 18:
             yield "missing_last", enemy.model_copy(update={"refs": refs[:1]}), "missing_reference"
             yield "late_pick", lineup.model_copy(update={"response": "再选前排"}), "pick_stage"

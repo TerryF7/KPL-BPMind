@@ -60,9 +60,9 @@ flowchart TB
 
 流式回答在角色步骤中记录原因。达到输出上限为 `output_limit`，格式错误为 `invalid_format`，引用越界和缺少必引项分别为 `invalid_reference`、`missing_reference`。战术正文换行、英雄名、数字或胜率、绝对化结论分别记为 `multiline`、`hero_mention`、`numeric_claim`、`certainty_claim`。证据不足主动弃权为 `abstain`，模型拒答为 `refusal`。
 
-预判对象未被对方选用记为 `unconfirmed_enemy`，把对方承受的压力当成主动进攻记为 `passive_threat`。统计复述、选满后补选、分路冲突分别记为 `stat_restatement`、`pick_stage`、`lane_conflict`。争抢证据越权、未知、冲突和末选依据不符分别记为 `contest_scope`、`contest_unknown`、`contest_conflict`、`last_pick_conflict`。每个角色只记录首个命中原因。文字规则可能误拦，也无法覆盖所有同义表达。轨迹不保留未通过的草稿。
+请求只列本手候选、候选分路和对方已选。选中组没有该分路、动作执行者不符、空位冲突分别记为 `focus_conflict`、`actor_conflict`、`lane_conflict`。预判对象未被对方选用记为 `unconfirmed_enemy`，把对方承受的压力当成主动进攻记为 `passive_threat`。统计复述、选满后补选分别记为 `stat_restatement`、`pick_stage`。争抢证据越权、未知、冲突和末选依据不符分别记为 `contest_scope`、`contest_unknown`、`contest_conflict`、`last_pick_conflict`。每个角色只记录首个命中原因。文字规则可能误拦，也无法覆盖所有同义表达。轨迹不保留未通过的草稿。
 
-[同题对照](../eval/agent/README.md#双选会商离线对照)中，单 Agent 一次完成两个视角，双 Agent 各完成一个视角。2026 年总 30 个局面上，gpt-6-luna 默认推理、总输出上限同为 4,000 Token 时，两种方式均完整交付 29 题。双路并行使中位耗时从 12.53 秒降至 8.52 秒，总 Token 增加 19.2%。两组均交付的 28 题中，各有 7 题出现分歧且争抢或末选依据不同。样本有限，无法据此判断战术优劣。
+[同题对照](../eval/agent/README.md#双选会商离线对照)中，单 Agent 一次完成两个视角，双 Agent 各完成一个视角。2026 年总 30 个局面上，gpt-6-luna 默认推理、总输出上限同为 4,000 Token 时，单路完整交付 28 题，双路 29 题。双路中位耗时 9.76 秒，单路 10.70 秒，双路总 Token 多 21.9%。两组都完整交付的 27 题中，双路有 9 题分歧且争抢或末选依据不同，单路有 4 题。另 30 个不同小局双路全部交付。分歧与耗时均不能证明战术更优。
 
 ### 跨届查询如何处理超时
 

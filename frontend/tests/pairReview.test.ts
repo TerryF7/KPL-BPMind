@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { adviceContext, askAssistant, canPair, readAssistantReply } from "../src/assistant/advice.ts";
 import { chatMessages } from "../src/assistant/chatMemory.ts";
-import type { ChatTrace } from "../src/assistant/chatStream.ts";
+import { streamReply, type ChatTrace } from "../src/assistant/chatStream.ts";
 import { pairReviewInputs } from "../src/assistant/bpAnalysis.ts";
 import { finishGame, newSeries, recordHero } from "../src/draft/series.ts";
 
@@ -142,4 +142,23 @@ test("comparison verifies both options, including facts not cited by the selecte
     [fit, contest, { ...contest, id: "option0_last" }],
   ]) assert.throws(() => parse({ ...options[0], facts }));
   assert.throws(() => parse({ ...options[0], title: options[1].title, heroIds: [...options[1].heroIds].reverse() }));
+});
+
+test("review failures display known causes without forwarding model text", async () => {
+  const traceId = "0123456789abcdef".repeat(2);
+  const codes = ["focus_conflict", "actor_conflict", "unconfirmed_enemy", "passive_threat", "unknown_code"];
+  const steps = codes.map(reason => ({
+    step: "opponent", status: "partial", kind: "plan", ms: 1, retry: 0, deps: [], refs: [], reason, draft: "private",
+  }));
+  const trace = { traceId, route: "pair_review", status: "partial", steps, ms: 5 };
+  const frame = { type: "answer", traceId, trace, answer: { reply: "合成" } };
+  const traces: ChatTrace[] = [];
+  await streamReply(new Response(JSON.stringify(frame)), signal, {
+    progress: () => assert.fail("unexpected progress"), trace: value => traces.push(value),
+  });
+  assert.deepEqual(traces[0].steps.map(s => s.reason), [
+    "负责行动的分路不在所选组合中", "执行动作的阵营或分路不符", "预判对象不在对方已选阵容中",
+    "未说明对方如何主动施压", "未能完成该步骤",
+  ]);
+  assert.ok(!JSON.stringify(traces).includes("private"));
 });

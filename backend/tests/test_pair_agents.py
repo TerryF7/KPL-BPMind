@@ -87,6 +87,20 @@ def test_opposing_subjects_only_use_confirmed_picks_without_leaking_between_requ
     assert "_enemies" not in prepare_review(request_at()).model_dump_json()
 
 
+@pytest.mark.parametrize("turn", [6, 8, 18])
+def test_combined_and_parallel_schemas_agree_on_available_choices(turn):
+    prepared = prepare_review(request_at(turn))
+    combined = pair_review._response_schema(pair_review._Combined, prepared)
+    for role in (pair_review._Lineup, pair_review._Opponent):
+        schema = pair_review._response_schema(role, prepared)
+        assert schema == combined["$defs"][role.__name__]
+        props = schema["properties"]
+        assert props["optionId"]["anyOf"][0]["enum"] == [o.id for o in prepared.options]
+        assert set(props["focus"]["anyOf"][0]["enum"]) == {lane for o in prepared.options for lane in o.lanes}
+        assert list(props)[-2:] == ["risk", "response"]
+        assert ("enemy" in props) == (role is pair_review._Opponent)
+
+
 def provider(monkeypatch, handle, model="synthetic-model"):
     source = ModelConnection("openai", model, "synthetic-key", "https://private.invalid/v1")
     calls = []
@@ -392,11 +406,11 @@ def test_tactical_claim_must_match_lane_and_known_pool():
 
 
 @pytest.mark.parametrize("role,changes,reason", [
-    ("lineup", {"focus": "发育路"}, "lane_conflict"),
-    ("lineup", {"follow": "我方中路先清线"}, "lane_conflict"),
+    ("lineup", {"focus": "发育路"}, "focus_conflict"),
+    ("lineup", {"follow": "我方中路先清线"}, "actor_conflict"),
     ("lineup", {"setup": "中路"}, "invalid_format"),
     ("lineup", {"setup": "仍空，应提前支援"}, "lane_conflict"),
-    ("lineup", {"follow": "本队 中路先清线"}, "lane_conflict"),
+    ("lineup", {"follow": "本队 中路先清线"}, "actor_conflict"),
     ("lineup", {"follow": "拿英雄102"}, "hero_mention"),
     ("opponent", {"threat": "打野仍空"}, "lane_conflict"),
     ("opponent", {"threat": "敌方中路"}, "invalid_format"),
@@ -407,7 +421,7 @@ def test_tactical_claim_must_match_lane_and_known_pool():
     ("opponent", {"threat": "可能遭远程消耗"}, "passive_threat"),
     ("opponent", {"threat": "发育路可能被强开"}, "passive_threat"),
     ("lineup", {"setup": "利用齐五路适配先控河道"}, "stat_restatement"),
-    ("opponent", {"counter": "对方中路先清线"}, "lane_conflict"),
+    ("opponent", {"counter": "对方中路先清线"}, "actor_conflict"),
     ("opponent", {"counter": "再补游走"}, "pick_stage"),
 ])
 def test_action_slots_reject_wrong_lane_and_perspective(role, changes, reason):
