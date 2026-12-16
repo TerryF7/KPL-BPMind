@@ -35,7 +35,7 @@ export function adviceContext(series: Series, catalog: Catalog | null, teamIds: 
     bestOf: series.bestOf,
     globalBP: series.globalBP,
     gameVersion: catalog.gameVersion || "未知",
-    bpReference: { decisionDate: snapshotDate(new Date().toISOString()) },
+    bpReference: { decisionDate: catalog.laneDate ?? snapshotDate(new Date().toISOString()) },
     history: confirmedHistory(series, catalog),
     legalHeroes,
     ...(priorPicks && { sharedPickIds: legalHeroes

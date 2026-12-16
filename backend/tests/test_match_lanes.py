@@ -5,12 +5,35 @@ import sqlite3
 from contextlib import closing
 from datetime import date
 
+from fastapi.testclient import TestClient
+
+from bpmind.api import app
 from bpmind.history.lanes import with_match_lanes
 from bpmind.model.prompts import model_snapshot
 from bpmind.schemas import BPReference, Context
 from bpmind.tools.legal_heroes import Citation, Lookup, lookup, verified_answer
 from kpl_core.lanes import LANES, annual_lanes, match_lanes
 from kpl_core.rules import TURNS
+
+
+def test_local_catalog_uses_the_draft_cutoff_and_allows_retry(monkeypatch):
+    dates = []
+    sample = {"league": "test", "name": "合成全年", "games": 1, "counts": {"100": {"游走": 1}}}
+
+    def load(before):
+        dates.append(before)
+        if len(dates) == 1:
+            raise sqlite3.OperationalError("synthetic failure")
+        return sample
+
+    monkeypatch.setattr("bpmind.api.current_lanes", load)
+    with TestClient(app, base_url="http://localhost") as client:
+        assert client.get("/api/ai/lanes").status_code == 503
+        response = client.get("/api/ai/lanes")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {"annual": sample, "decisionDate": dates[-1].isoformat()}
+        assert client.get("/api/ai/lanes", headers={"origin": "https://example.com"}).status_code == 403
 
 
 def test_whole_tournament_cutoff_and_invalid_lineups():

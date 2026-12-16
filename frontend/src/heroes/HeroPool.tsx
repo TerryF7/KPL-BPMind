@@ -227,7 +227,7 @@ export function HeroPool({ catalog, draft }: { catalog: IndexedCatalog; draft?: 
         <div>
           <h3><HeroName name={match.hero.name}/>{match.hero.title && <span className="match-title">{match.hero.title}</span>}</h3>
           <p>{[match.hero.roles.join(" / "), match.hero.lanes?.join(" / ") ||
-            (match.hero.match ? "本届暂无出场记录" : "比赛数据暂不可用")].filter(Boolean).join(" · ")}</p>
+            (match.hero.match ? "全年暂无出场记录" : "比赛数据暂不可用")].filter(Boolean).join(" · ")}</p>
           {match.reason && <p className="match-restriction">{match.usage?.detail ?? match.reason}</p>}
         </div>
         <button type="button" className="quiet" aria-haspopup="dialog" aria-label={`查看${match.hero.name}资料`}

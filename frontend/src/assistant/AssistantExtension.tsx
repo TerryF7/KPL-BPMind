@@ -12,13 +12,17 @@ import { useBPAnalysis } from "./useBPAnalysis";
 import { useAssistantSettings } from "./useAssistantSettings";
 import "./assistant.css";
 
+export { fetchLocalLanes } from "./annualLanes";
+
 const AiAssistant = lazy(() => import("./AiAssistant"));
 
 export function AssistantExtension({ tab, series, catalog, session, draftActive, onReturn, children }: ExtensionProps) {
   const [chatError, setChatError] = useState("");
   const assistant = useAssistantSettings(tab);
   const { enabled } = assistant;
-  const multi = enabled && assistant.features.multiAgent;
+  const lanesReady = !!catalog?.laneEvent;
+  const recommend = enabled && lanesReady && assistant.features.recommendations;
+  const multi = enabled && lanesReady && assistant.features.multiAgent;
   const connected = enabled && draftActive && assistant.connectionReady;
   const { clubs } = useContext(SimulationTeams);
   const teamIds = { A: clubs.A?.id, B: clubs.B?.id };
@@ -26,7 +30,7 @@ export function AssistantExtension({ tab, series, catalog, session, draftActive,
     series, catalog, session, connection: assistant.connection,
     active: draftActive && enabled && assistant.visible,
     teamIds,
-    recommendations: enabled && assistant.features.recommendations && !multi,
+    recommendations: recommend && !multi,
     connectionReady: assistant.connectionReady,
     winEstimate: enabled && assistant.features.winEstimate,
   });
@@ -41,12 +45,12 @@ export function AssistantExtension({ tab, series, catalog, session, draftActive,
     [needsContext, series, catalog, A, B]);
   const chatContext = chatEnabled ? context : null;
   const pairInputs = useMemo(() => {
-    if (!context || (!multi && !canPair(context)) || !series || !catalog) return;
+    if (!context || (!multi && !canPair(context)) || !series || !catalog?.laneEvent) return;
     return pairReviewInputs(series, catalog);
   }, [context, multi, series, catalog]);
   const review = useDraftReview(multi && context?.legalHeroes.length && pairInputs ? {
     context, session, inputs: pairInputs, strategy: assistant.strategy, connection: connected ? assistant.connection : null,
-  } : null, assistant.visible && !assistant.readingConnection, assistant.features.recommendations);
+  } : null, assistant.visible && !assistant.readingConnection, recommend);
   const plan = analysis.decision;
   const first = plan?.options[0];
   const pair = first?.heroIds.length === 2;
@@ -74,12 +78,12 @@ export function AssistantExtension({ tab, series, catalog, session, draftActive,
           connection={connected && !chatError ? assistant.connection : null} onError={setChatError}/>}
       </div>
     </div>,
-    pool: review.task && assistant.features.recommendations && connected ? {
+    pool: review.task && recommend && connected ? {
       label: review.label,
       pins: review.pins,
       pending: review.state?.pending && <span className="recommendation-status">评审中…</span>,
       announcement: count => `已置顶 ${count} 名评审候选`,
-    } : connected && turn && assistant.features.recommendations && !multi ? {
+    } : connected && turn && recommend && !multi ? {
       label: turn.kind === "ban" ? "推荐禁用" : pair ? "双选组合" : "推荐选用",
       pins: analysis.recommendations,
       pending: analysis.recommendationsPending ? <span className="recommendation-status">

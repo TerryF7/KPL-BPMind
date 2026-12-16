@@ -3,6 +3,8 @@ import { before, test, type TestContext } from "node:test";
 import { act, createElement } from "react";
 import { newSeries } from "../src/draft/series.ts";
 import { serializeSession, type TeamIds } from "../src/draft/simulationSession.ts";
+import { snapshotDate } from "../src/heroes/catalog.ts";
+import { fetchLocalLanes } from "../src/assistant/annualLanes.ts";
 import { click, loadComponent, render, typeInto } from "./dom.ts";
 
 let Simulator: typeof import("../src/app/Simulator").Simulator;
@@ -22,7 +24,8 @@ const catalog = {
   fetchedAt: "2026-04-01", sourceUrl: "https://example.com", gameVersion: "test",
   heroes: [{ id: "100", name: "合成英雄", roles: ["辅助"], avatar: "/hero-data/avatars/100.jpg" }],
 };
-const annual = { name: "合成全年", games: 10, counts: { "100": { 游走: 3 } } };
+const today = snapshotDate(new Date().toISOString());
+const annual = { name: today.slice(0, 4) + "年全年赛事", games: 10, counts: { "100": { 游走: 3 } } };
 const connection = { id: "fixture", provider: "openai", model: "mock" };
 
 type Scenario = {
@@ -30,9 +33,10 @@ type Scenario = {
   multi?: boolean;
   directory?: () => Response | Promise<Response>;
   chat?: (signal: AbortSignal) => Response | Promise<Response>;
+  lanes?: (path: string) => Response | Promise<Response>;
 };
 
-async function start(t: TestContext, { teamIds, multi = false, directory, chat }: Scenario = {}) {
+async function start(t: TestContext, { teamIds, multi = false, directory, chat, lanes }: Scenario = {}) {
   const requests: { path: string; turn: number; blue?: string; red?: string }[] = [];
   localStorage.setItem("bpmind:kpl-2026-01:series:v1", serializeSession({ regular: newSeries(), practice: null, teamIds }));
   localStorage.setItem("bpmind:ai-enabled", "true");
@@ -41,7 +45,8 @@ async function start(t: TestContext, { teamIds, multi = false, directory, chat }
   localStorage.setItem("bpmind:ai-chat", "true");
   t.mock.method(globalThis, "fetch", async (path: string, init: RequestInit) => {
     if (path === "/hero-data/catalog.json") return Response.json(catalog);
-    if (path === "/analytics-data/lanes.json") return Response.json({ annual });
+    if (path === "/api/ai/lanes" || path === "/analytics-data/lanes.json")
+      return lanes ? lanes(path) : Response.json({ annual, decisionDate: today });
     if (path === "/analytics-data/index.json") return Response.json([]);
     if (path === "/team-data/index.json") return directory ? directory() : Response.json({ teams });
     if (path === "/api/ai/status") return Response.json({ connection });
@@ -56,7 +61,7 @@ async function start(t: TestContext, { teamIds, multi = false, directory, chat }
     });
     return chat ? chat(init.signal!) : Response.json({ reply: "样例回答" });
   });
-  await render(createElement(Simulator, { extension: AssistantExtension }));
+  await render(createElement(Simulator, { extension: AssistantExtension, loadLanes: fetchLocalLanes }));
   return requests;
 }
 
@@ -146,4 +151,44 @@ test("changing clubs discards the failed question, draft and connection error to
   assert.equal(question().value, "");
   assert.doesNotMatch(document.body.textContent, /模拟错误/);
   assert.match(question().placeholder, /BP 建议/);
+});
+
+test("the live lane sample can start analysis without a static report", async t => {
+  const requests = await start(t, { lanes: path => path === "/api/ai/lanes"
+    ? Response.json({ annual, decisionDate: today }) : new Response(null, { status: 404 }) });
+  assert.equal(requests.length, 1);
+  assert.equal(document.querySelector<HTMLSelectElement>('[aria-label="比赛分路筛选"]')?.disabled, false);
+});
+
+test("a missing local service still permits a validated annual snapshot", async t => {
+  const requests = await start(t, { lanes: path => path === "/api/ai/lanes"
+    ? new Response(null, { status: 503 }) : Response.json({ annual }) });
+  assert.equal(requests.length, 1);
+});
+
+for (const multi of [false, true]) {
+  test((multi ? "review" : "recommendation") + " waits for lane recovery without losing a tentative hero or draft", async t => {
+    let failed = true;
+    const requests = await start(t, { multi, lanes: () => failed
+      ? Response.json({ annual: { ...annual, counts: { "100": { 假分路: 1 } } } }) : Response.json({ annual }) });
+    assert.deepEqual(requests, []);
+    const hero = () => document.querySelector<HTMLInputElement>('input[aria-label="合成英雄"]')!;
+    await act(async () => hero().click());
+    await typeInto(question(), "保留草稿");
+    failed = false;
+    await click("重新加载分路");
+    assert.equal(question().value, "保留草稿");
+    assert.ok(hero().checked);
+    assert.equal(requests.length, 1);
+    assert.doesNotMatch(document.body.textContent, /重新加载分路/);
+  });
+}
+
+test("a season with no completed games stays distinct from a failed sample", async t => {
+  const requests = await start(t, { lanes: () => Response.json({ annual: { ...annual, games: 0, counts: {} } }) });
+  assert.deepEqual(requests, []);
+  assert.match(document.body.textContent, /本年度暂无普通局分路样本/);
+  assert.doesNotMatch(document.body.textContent, /重新加载分路/);
+  await ask();
+  assert.match(document.body.textContent, /样例回答/);
 });

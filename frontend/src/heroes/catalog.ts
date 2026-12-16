@@ -1,3 +1,5 @@
+import { fetchJson } from "../data/useStaticData.ts";
+
 export type Hero = {
   id: string;
   name: string;
@@ -23,6 +25,7 @@ export type Catalog = {
   gameVersion?: string;
   heroes: Hero[];
   laneEvent?: string;
+  laneDate?: string;
 };
 
 const localPortraits = "/hero-data/avatars/";
@@ -42,6 +45,7 @@ function isHero(value: unknown): value is Hero {
 
 export const matchPositions = ["对抗路", "打野", "中路", "发育路", "游走"];
 type MatchLanes = { name: string; games: number; counts: Record<string, Record<string, number>> };
+export type AnnualLanes = { annual: MatchLanes; decisionDate?: string };
 
 // 原始 catalog.json 的 lanes 仅用于图鉴展示，不能直接给筛选器或助手使用。
 export function withMatchLanes(catalog: Catalog, sample?: MatchLanes): Catalog {
@@ -56,39 +60,46 @@ export function withMatchLanes(catalog: Catalog, sample?: MatchLanes): Catalog {
   };
 }
 
-function validSample(data?: MatchLanes): MatchLanes | undefined {
+function validSample(data?: MatchLanes): data is MatchLanes {
   if (!data || typeof data.name !== "string" || !data.name.trim() || !Number.isSafeInteger(data.games)
-      || data.games <= 0 || !data.counts || !Object.entries(data.counts).every(([id, row]) =>
-        /^\d+$/.test(id) && row && Object.entries(row).every(([lane, n]) =>
-          matchPositions.includes(lane) && Number.isSafeInteger(n) && n > 0 && n <= data.games))) return;
+      || data.games < 0 || !data.counts || typeof data.counts !== "object" || Array.isArray(data.counts)) return false;
+  const rows = Object.entries(data.counts);
+  if (data.games === 0) return rows.length === 0;
+  return rows.length > 0 && rows.every(([id, row]) =>
+    /^\d+$/.test(id) && row && typeof row === "object" && Object.keys(row).length > 0 &&
+    Object.entries(row).every(([lane, n]) =>
+      matchPositions.includes(lane) && Number.isSafeInteger(n) && n > 0 && n <= data.games));
+}
+
+export function annualCatalog(raw: Catalog, data?: AnnualLanes | MatchLanes) {
+  if (!data || !("annual" in data) || !validSample(data.annual) || !data.annual.games) return withMatchLanes(raw);
+  return { ...withMatchLanes(raw, data.annual), laneDate: data.decisionDate };
+}
+
+export async function fetchAnnualLanes(url: string, signal: AbortSignal): Promise<AnnualLanes> {
+  const data = await fetchJson<AnnualLanes>(url, signal);
+  if (!validSample(data?.annual)) throw new Error("年度分路数据格式有误。");
+  if (data.decisionDate !== undefined && data.decisionDate !== snapshotDate(new Date().toISOString())) {
+    throw new Error("年度分路数据与当前决策日不符。");
+  }
   return data;
 }
 
-export function annualCatalog(raw: Catalog, data?: MatchLanes & { annual?: MatchLanes }) {
-  return withMatchLanes(raw, validSample(data?.annual));
-}
-
-export async function fetchCatalog(signal: AbortSignal) {
+export async function fetchCatalog(url: string, signal: AbortSignal) {
   const base = import.meta.env.BASE_URL;
-  const [response, sample] = await Promise.all([
-    fetch(`${base}hero-data/catalog.json`, { signal, cache: "no-cache" }),
-    fetch(`${base}analytics-data/lanes.json`, { signal, cache: "no-cache" })
-      .then(res => res.ok ? res.json() : undefined).catch(() => undefined),
-  ]);
-  if (!response.ok) throw new Error("英雄资料暂不可用。");
-  const catalog: Catalog = await response.json();
+  const catalog = await fetchJson<Catalog>(url, signal);
   if (!catalog || !Array.isArray(catalog.heroes) || !catalog.heroes.length
     || !catalog.heroes.every(isHero) || new Set(catalog.heroes.map(h => h.id)).size !== catalog.heroes.length
     || typeof catalog.sourceUrl !== "string" || !catalog.sourceUrl.startsWith("https://")
     || !Number.isFinite(Date.parse(catalog.fetchedAt))
     || (catalog.sourceUpdatedAt && !Number.isFinite(Date.parse(catalog.sourceUpdatedAt)))
     || [catalog.season, catalog.gameVersion].some(v => v !== undefined && typeof v !== "string")) throw new Error("英雄资料格式有误。");
-  return annualCatalog({
+  return {
     ...catalog,
     heroes: catalog.heroes.map(hero => hero.avatar.startsWith(localPortraits)
       ? { ...hero, avatar: `${base}${hero.avatar.slice(1)}` }
       : hero),
-  }, sample);
+  };
 }
 
 export function officialHeroSource(hero: Hero): string | undefined {

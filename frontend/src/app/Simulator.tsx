@@ -1,5 +1,5 @@
 import { useStaticData } from "../data/useStaticData";
-import { lazy, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, type ComponentType, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import {
   BookOpen, Check, Eraser, ExternalLink, Settings2, Flag,
   Grid2X2, LayoutDashboard, Monitor, RotateCcw, Swords, X,
@@ -12,9 +12,9 @@ import {
 } from "../draft/series";
 import { extensionSeries } from "../draft/simulationSession";
 import { draftTurn } from "../draft/turn";
-import { fetchCatalog, type Catalog, type Hero } from "../heroes/catalog";
+import { annualCatalog, fetchAnnualLanes, fetchCatalog, type Catalog, type Hero } from "../heroes/catalog";
 import { HeroPool, type PoolExtras } from "../heroes/HeroPool";
-import { heroViewKeys, indexCatalog, resolveSelection, type IndexedCatalog } from "../heroes/heroPoolModel";
+import { heroViewKeys, indexCatalog, resolveSelection } from "../heroes/heroPoolModel";
 import { SimulationTeams, TeamFileStatus, TeamPicker } from "../teams/TeamPicker";
 import { DeferredTab } from "../ui/DeferredTab";
 import { simulationRoster, type TeamIndex } from "../teams/teamHistoryModel";
@@ -43,7 +43,7 @@ export type ExtensionProps = {
   children: (slots: { page?: ReactNode; dock?: ReactNode; pool?: PoolExtras }) => ReactNode;
 };
 
-type SimulatorProps = { extension?: ComponentType<ExtensionProps> };
+type SimulatorProps = { extension?: ComponentType<ExtensionProps>; loadLanes?: typeof fetchAnnualLanes };
 
 function LocalGuide({ children, onReturn }: ExtensionProps) {
   return children({ page: <section className="panel local-guide" aria-labelledby="local-guide-title">
@@ -92,7 +92,7 @@ function BPSettings({ series, onConfigure, onPractice, onReturn, onRules, onRese
   </>}</SeriesMenu>;
 }
 
-export function Simulator({ extension: Extension = LocalGuide }: SimulatorProps) {
+export function Simulator({ extension: Extension = LocalGuide, loadLanes = fetchAnnualLanes }: SimulatorProps) {
   const { workspace, setWorkspace, persisted } = useSimulationSession();
   const { tab, title, navigate } = useNavigation();
   const [editingTeam, setEditingTeam] = useState<Team>();
@@ -112,9 +112,11 @@ export function Simulator({ extension: Extension = LocalGuide }: SimulatorProps)
   const restartWith = typeof resetTarget === "object" ? resetTarget : null;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [peakRevealLocked, setPeakRevealLocked] = useState(false);
-  const [catalog, setCatalog] = useState<IndexedCatalog | null>(null);
-  const [catalogFailed, setCatalogFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const source = useStaticData("hero-data/catalog", true, fetchCatalog);
+  const lanes = useStaticData("analytics-data/lanes", true, loadLanes);
+  const lanesPending = !lanes.data && !lanes.failed;
+  const catalog = useMemo(() => source.data ? indexCatalog(annualCatalog(source.data, lanes.data)) : null,
+    [source.data, lanes.data]);
   const [error, setError] = useState("");
   const rules = useRef<HTMLDialogElement>(null);
   const reset = useRef<HTMLDialogElement>(null);
@@ -135,16 +137,6 @@ export function Simulator({ extension: Extension = LocalGuide }: SimulatorProps)
       ? { ...previous, practice: { ...previous.practice, series: next } }
       : { ...previous, regular: next });
   }
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchCatalog(controller.signal).then(data => {
-      if (!controller.signal.aborted) setCatalog(indexCatalog(data));
-    }).catch(() => {
-      if (!controller.signal.aborted) setCatalogFailed(true);
-    });
-    return () => controller.abort();
-  }, [attempt]);
 
   function clearSelection() {
     setSelectedIds([]);
@@ -262,8 +254,8 @@ export function Simulator({ extension: Extension = LocalGuide }: SimulatorProps)
   const bpVisible = tab === "bp" && !winner;
   const viewKeys = heroViewKeys(series, seriesSession);
   const catalogStatus = !catalog && <section className="panel catalog-status" aria-live="polite"><Grid2X2 size={24} aria-hidden="true"/>
-      <h2>{catalogFailed ? "英雄图鉴暂不可用" : "正在加载英雄图鉴…"}</h2>
-      {catalogFailed && <><p>请检查网络连接后重新加载图鉴。</p><button type="button" className="quiet" onClick={() => { setCatalogFailed(false); setAttempt(n => n + 1); }}>重新加载</button></>}
+      <h2>{source.failed ? "英雄图鉴暂不可用" : "正在加载英雄图鉴…"}</h2>
+      {source.failed && <><p>请检查网络连接后重新加载图鉴。</p><button type="button" className="quiet" onClick={source.retry}>重新加载</button></>}
       {tab === "bp" && canUndo && <button type="button" className="text-button" onClick={undo}>撤销上一手</button>}
     </section>;
 
@@ -291,6 +283,11 @@ export function Simulator({ extension: Extension = LocalGuide }: SimulatorProps)
             )}
           </SeriesControls>
         )}
+        {catalog && (tab === "heroes" || bpVisible) && !catalog.laneEvent &&
+          <div className="data-notice" role="status">
+            {lanes.failed ? <>年度分路暂不可用。<button type="button" className="text-button" onClick={lanes.retry}>重新加载分路</button></>
+              : lanes.data ? "本年度暂无普通局分路样本。" : "正在加载年度分路…"}
+          </div>}
         <DeferredTab key={viewKeys.catalog} active={tab === "heroes"} name={pageName.heroes}>
           {catalog ? <HeroPool catalog={catalog}/> : catalogStatus}
         </DeferredTab>
@@ -314,7 +311,7 @@ export function Simulator({ extension: Extension = LocalGuide }: SimulatorProps)
           ? <p className="data-notice" role="status">已保存的战队不在 KPL 名单中，请重新选择战队或使用默认队伍。</p>
           : <TeamFileStatus {...directory}/>)}
         <Extension tab={tab} series={extensionSeries(series)} catalog={catalog} session={seriesSession}
-          draftActive={bpVisible && !historyOpen && !peak && teamsReady} onReturn={() => navigate("bp")}>
+          draftActive={bpVisible && !historyOpen && !peak && teamsReady && !lanesPending} onReturn={() => navigate("bp")}>
           {({ dock, pool, page }) => <>
             {dock}
             {!winner && <DeferredTab key={viewKeys.pool} active={bpVisible && !historyOpen} name={pageName.bp}>

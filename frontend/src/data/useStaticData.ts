@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 
-export function useStaticData<T>(path: string, active = true) {
+export async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal, cache: "no-cache" });
+  if (!response.ok) throw new Error("数据暂不可用");
+  return response.json();
+}
+
+export function useStaticData<T>(path: string, active = true, load = fetchJson<T>) {
   const [result, setResult] = useState<{ path: string; data?: T }>();
   const [attempt, setAttempt] = useState(0);
   // Keep the last response while its tab is hidden. Never show data for another path.
@@ -9,16 +15,14 @@ export function useStaticData<T>(path: string, active = true) {
   useEffect(() => {
     if (!active || loaded) return;
     const controller = new AbortController();
-    fetch(`${import.meta.env.BASE_URL}${path}.json`, { signal: controller.signal, cache: "no-cache" })
-      .then(async response => {
-        if (!response.ok) throw new Error("静态数据不可用");
-        const data: T = await response.json();
+    load(`${import.meta.env.BASE_URL}${path}.json`, controller.signal)
+      .then(data => {
         if (!controller.signal.aborted) setResult({ path, data });
       }).catch(() => {
         if (!controller.signal.aborted) setResult({ path });
       });
     return () => controller.abort();
-  }, [path, active, loaded, attempt]);
+  }, [path, active, loaded, attempt, load]);
   return { data: current?.data, failed: !!current && !loaded,
     retry: () => { setResult(undefined); setAttempt(n => n + 1); } };
 }

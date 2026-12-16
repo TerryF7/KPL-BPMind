@@ -1,11 +1,16 @@
 """仅在回环地址运行的 BP 问答接口。"""
 
 import re
+import sqlite3
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from kpl_core.lanes import current_lanes
 
 from .draft.checks import LaneCheck
 from .model import store as model_store
@@ -73,6 +78,17 @@ async def restore_key(request: Request):
         raise HTTPException(422, "请先恢复已保存的连接。")
     connection = saved_connection(request)
     return JSONResponse({"apiKey": connection.api_key}, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/ai/lanes")
+def draft_lanes():
+    """与本手推荐、分路核对共用上海决策日和已校验的年度样本。"""
+    before = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+    try:
+        annual = current_lanes(before)
+    except (OSError, sqlite3.Error) as error:
+        raise HTTPException(503, "年度分路数据暂不可用。") from error
+    return JSONResponse({"annual": annual, "decisionDate": before.isoformat()}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/ai/status")
