@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
-
-export async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal, cache: "no-cache" });
-  if (!response.ok) throw new Error("数据暂不可用");
-  return response.json();
-}
+import { fetchJson } from "./fetchJson";
 
 export function useStaticData<T>(path: string, active = true, load = fetchJson<T>) {
   const [result, setResult] = useState<{ path: string; data?: T }>();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { annualCatalog, withMatchLanes } from "../src/heroes/catalog.ts";
+import { annualCatalog, snapshotDate, withMatchLanes } from "../src/heroes/catalog.ts";
 import { fetchLocalLanes } from "../src/assistant/annualLanes.ts";
 import { indexCatalog, filterPool, poolEntries } from "../src/heroes/heroPoolModel.ts";
 import { newSeries } from "../src/draft/series.ts";
@@ -59,6 +59,18 @@ test("the local fallback ignores an old cutoff and never substitutes the previou
   await assert.rejects(fetchLocalLanes("static", signal), /已过期/);
   snapshot = annual;
   await assert.rejects(fetchLocalLanes("static", signal), /格式有误/);
+});
+
+test("an undated or mismatched live response must yield to a current annual snapshot", async t => {
+  const today = snapshotDate(new Date().toISOString());
+  const annual = { name: today.slice(0, 4) + "年全年赛事", games: 12, counts: { "100": { 中路: 8 } } };
+  let live: unknown = { annual: { ...annual, games: 9 } };
+  t.mock.method(globalThis, "fetch", async (url: string) => Response.json(
+    url === "/api/ai/lanes" ? live : { annual }));
+  const signal = new AbortController().signal;
+  assert.equal((await fetchLocalLanes("static", signal)).annual.games, 12);
+  live = { decisionDate: today, annual: { ...annual, name: "1999年全年赛事" } };
+  assert.equal((await fetchLocalLanes("static", signal)).annual.name, annual.name);
 });
 
 test("stopping a live lane request does not start a fallback request", async t => {

@@ -1,4 +1,4 @@
-import { fetchJson } from "../data/useStaticData.ts";
+import { fetchJson } from "../data/fetchJson.ts";
 
 export type Hero = {
   id: string;
@@ -79,9 +79,6 @@ export function annualCatalog(raw: Catalog, data?: AnnualLanes | MatchLanes) {
 export async function fetchAnnualLanes(url: string, signal: AbortSignal): Promise<AnnualLanes> {
   const data = await fetchJson<AnnualLanes>(url, signal);
   if (!validSample(data?.annual)) throw new Error("年度分路数据格式有误。");
-  if (data.decisionDate !== undefined && data.decisionDate !== snapshotDate(new Date().toISOString())) {
-    throw new Error("年度分路数据与当前决策日不符。");
-  }
   return data;
 }
 
