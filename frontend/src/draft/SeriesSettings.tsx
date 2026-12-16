@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from "react";
-import { BookOpen, Check, Eraser, ExternalLink, Flag, LayoutDashboard, RotateCcw, Settings2, Swords, X } from "lucide-react";
+import { BookOpen, Check, Eraser, Flag, LayoutDashboard, RotateCcw, Settings2, Swords, X } from "lucide-react";
 import { SettingsSwitch } from "../ui/SettingsSwitch";
 import { lightDismissHandlers, lightDismissProps } from "../ui/dialogDismiss";
 import { phaseNames, turns } from "./bpRules";
