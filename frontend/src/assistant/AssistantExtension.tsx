@@ -1,10 +1,11 @@
-import { lazy, useContext, useMemo, useState } from "react";
+import { lazy, useContext, useEffect, useMemo, useState } from "react";
 import type { ExtensionProps } from "../app/Simulator";
 import { SimulationTeams } from "../teams/TeamPicker";
 import { currentTurns } from "../draft/series.ts";
 import { pairReviewInputs } from "./bpAnalysis";
 import { adviceContext, canPair } from "./advice";
 import { BPChat } from "./BPChat";
+import { gameKey } from "./chatMemory";
 import { BPInsights } from "./BPInsights";
 import { DraftReview, useDraftReview } from "./DraftReview";
 import { useBPAnalysis } from "./useBPAnalysis";
@@ -14,22 +15,25 @@ import "./assistant.css";
 const AiAssistant = lazy(() => import("./AiAssistant"));
 
 export function AssistantExtension({ tab, series, catalog, session, draftActive, onReturn, children }: ExtensionProps) {
-  const [chatFailure, setChatFailure] = useState<{ key: string; message: string } | null>(null);
+  const [chatError, setChatError] = useState("");
   const assistant = useAssistantSettings(tab);
   const { enabled } = assistant;
   const multi = enabled && assistant.features.multiAgent;
   const connected = enabled && draftActive && assistant.connectionReady;
   const { clubs } = useContext(SimulationTeams);
+  const teamIds = { A: clubs.A?.id, B: clubs.B?.id };
   const analysis = useBPAnalysis({
     series, catalog, session, connection: assistant.connection,
     active: draftActive && enabled && assistant.visible,
-    teamIds: { A: clubs.A?.id, B: clubs.B?.id },
+    teamIds,
     recommendations: enabled && assistant.features.recommendations && !multi,
     connectionReady: assistant.connectionReady,
     winEstimate: enabled && assistant.features.winEstimate,
   });
-  const chatKey = `${session}-${series?.games.length ?? "blind"}-${assistant.connection?.id ?? ""}`;
-  const chatError = enabled && assistant.features.chat && chatFailure?.key === chatKey ? chatFailure.message : "";
+  const chatKey = enabled && assistant.features.chat && series ? gameKey(series, {
+    session, teams: teamIds, gameVersion: catalog?.gameVersion, connectionId: assistant.connection?.id,
+  }) : null;
+  useEffect(() => setChatError(""), [chatKey]);
   const chatEnabled = enabled && draftActive && assistant.features.chat && !assistant.readingConnection && !assistant.statusError;
   const { A, B } = clubs;
   const needsContext = chatEnabled || (multi && draftActive);
@@ -52,7 +56,7 @@ export function AssistantExtension({ tab, series, catalog, session, draftActive,
 
   function retryAssistant() {
     analysis.retry();
-    setChatFailure(null);
+    setChatError("");
     assistant.refresh();
     onReturn();
   }
@@ -65,8 +69,9 @@ export function AssistantExtension({ tab, series, catalog, session, draftActive,
         error={analysis.estimateError} retry={analysis.retryEstimate}/>}
       {review.task && <DraftReview review={review}/>}
       <div className="bp-chat-slot" hidden={!chatOpen}>
-        <BPChat key={chatKey} pairInputs={multi ? undefined : pairInputs} decision={plan} active={chatOpen && assistant.visible} context={chatContext} connection={connected && !chatError ? assistant.connection : null}
-          onError={message => setChatFailure({ key: chatKey, message })}/>
+        {chatKey && <BPChat key={chatKey} pairInputs={multi ? undefined : pairInputs} decision={plan}
+          active={chatOpen && assistant.visible} context={chatContext}
+          connection={connected && !chatError ? assistant.connection : null} onError={setChatError}/>}
       </div>
     </div>,
     pool: review.task && assistant.features.recommendations && connected ? {

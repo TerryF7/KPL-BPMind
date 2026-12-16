@@ -1,4 +1,6 @@
 import { assistantMessage, type AdviceContext, type AssistantReply, type Message, type MessagePosition } from "./advice.ts";
+import type { Series } from "../draft/series.ts";
+import type { TeamIds } from "../draft/simulationSession.ts";
 
 export type Exchange = {
   position: MessagePosition; prefix: string[]; question: string; local: boolean; answer?: AssistantReply;
@@ -8,10 +10,12 @@ export function confirmedPrefix(context: AdviceContext) {
   return context.history.map(action => action.heroId);
 }
 
-export function gameKey(context: AdviceContext | null, first: string, second: string) {
-  if (!context) return "";
-  const blue = context.side === "blue" ? context.team : context.team === "A" ? "B" : "A";
-  return JSON.stringify([first, second, context.gameVersion, context.game, context.globalBP, context.bestOf, blue]);
+type ChatSession = { session: number; teams: TeamIds; gameVersion?: string; connectionId?: string };
+
+// 切页、查看历史和暂时无法提问都不改变本局身份。清空本局时 session 会递增。
+export function gameKey(series: Series, { session, teams, gameVersion, connectionId }: ChatSession) {
+  return JSON.stringify([session, teams.A, teams.B, series.blueTeam, series.games.length,
+    series.bestOf, series.globalBP, gameVersion, connectionId]);
 }
 
 export function chatMessages(exchanges: Exchange[], current: Exchange): Message[] {

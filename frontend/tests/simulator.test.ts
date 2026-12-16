@@ -3,7 +3,7 @@ import { before, test, type TestContext } from "node:test";
 import { act, createElement } from "react";
 import { newSeries } from "../src/draft/series.ts";
 import { serializeSession, type TeamIds } from "../src/draft/simulationSession.ts";
-import { click, loadComponent, render } from "./dom.ts";
+import { click, loadComponent, render, typeInto } from "./dom.ts";
 
 let Simulator: typeof import("../src/app/Simulator").Simulator;
 let AssistantExtension: typeof import("../src/assistant/AssistantExtension").AssistantExtension;
@@ -29,9 +29,10 @@ type Scenario = {
   teamIds?: TeamIds;
   multi?: boolean;
   directory?: () => Response | Promise<Response>;
+  chat?: (signal: AbortSignal) => Response | Promise<Response>;
 };
 
-async function start(t: TestContext, { teamIds, multi = false, directory }: Scenario = {}) {
+async function start(t: TestContext, { teamIds, multi = false, directory, chat }: Scenario = {}) {
   const requests: { path: string; turn: number; blue?: string; red?: string }[] = [];
   localStorage.setItem("bpmind:kpl-2026-01:series:v1", serializeSession({ regular: newSeries(), practice: null, teamIds }));
   localStorage.setItem("bpmind:ai-enabled", "true");
@@ -53,7 +54,7 @@ async function start(t: TestContext, { teamIds, multi = false, directory }: Scen
       reply: "样例评审", pairReview: { status: "empty", options: [], reviews: [], source: "合成样例" },
       reviewRoute: { turn: context.turn, strategy, execution: "local", reason: "无候选" },
     });
-    return Response.json({ reply: "样例回答" });
+    return chat ? chat(init.signal!) : Response.json({ reply: "样例回答" });
   });
   await render(createElement(Simulator, { extension: AssistantExtension }));
   return requests;
@@ -95,4 +96,54 @@ test("a stale non-KPL selection never becomes an implicit generic request", asyn
   await click("选择蓝方战队，当前A 队");
   await click("不选择 · 使用 A 队");
   assert.deepEqual(requests, [{ path: "/api/ai/analysis", turn: 1, blue: undefined, red: undefined }]);
+});
+
+function question() {
+  const field = document.querySelector<HTMLInputElement>('input[name="question"]');
+  assert.ok(field && !field.closest("[hidden]") && !field.disabled);
+  return field;
+}
+
+async function ask() {
+  await typeInto(question(), "本局模拟问题");
+  await click("发送问题");
+}
+
+test("leaving BP keeps the same game's answers and draft without resending", async t => {
+  const requests = await start(t);
+  await ask();
+  assert.match(document.body.textContent, /样例回答/);
+  await typeInto(question(), "未发出的追问");
+  await click("英雄图鉴");
+  await click("BP 模拟");
+  assert.equal(question().value, "未发出的追问");
+  assert.match(document.querySelector('[role="log"]')!.textContent, /样例回答/);
+  assert.equal(requests.length, 2);
+});
+
+test("leaving BP stops the active question but retains the interrupted exchange", async t => {
+  let pending!: AbortSignal;
+  await start(t, { chat: signal => new Promise((_, reject) => {
+    pending = signal;
+    signal.addEventListener("abort", () => reject(signal.reason));
+  }) });
+  await ask();
+  assert.equal(pending.aborted, false);
+  await click("英雄图鉴");
+  assert.equal(pending.aborted, true);
+  await click("BP 模拟");
+  assert.match(document.querySelector('[role="log"]')!.textContent, /提问已中止/);
+  assert.equal(question().value, "");
+});
+
+test("changing clubs discards the failed question, draft and connection error together", async t => {
+  await start(t, { teamIds: saved, chat: () => Response.json({ detail: "模拟错误" }, { status: 503 }) });
+  await ask();
+  assert.match(document.body.textContent, /模拟错误/);
+  assert.equal(question().value, "本局模拟问题");
+  await click("选择蓝方战队，当前甲");
+  await click("不选择 · 使用 A 队");
+  assert.equal(question().value, "");
+  assert.doesNotMatch(document.body.textContent, /模拟错误/);
+  assert.match(question().placeholder, /BP 建议/);
 });

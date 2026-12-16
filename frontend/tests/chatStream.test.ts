@@ -103,14 +103,23 @@ test("cancel releases the stream while waiting for another chunk", async () => {
   assert.ok(cancelled && !response.body?.locked);
 });
 
-test("game boundary follows teams, version, sides and games, while undo removes stale answers", () => {
-  const key = gameKey(context, "one", "two");
-  for (const changed of [{ game: 2 }, { gameVersion: "changed" }, { team: "B" as const }]) {
-    assert.notEqual(gameKey({ ...context, ...changed }, "one", "two"), key);
+test("a chat session belongs to the game, teams, format, catalog and connection, not the current turn", () => {
+  const game = newSeries();
+  const session = { session: 0, teams: { A: "11", B: "22" }, gameVersion: "S45", connectionId: "first" };
+  const key = gameKey(game, session);
+  assert.equal(gameKey(recordHero(game, hero), session), key);
+  for (const change of [{ gameVersion: "S46" }, { teams: { A: "33", B: "22" } },
+    { teams: { A: "11" } }, { session: 1 }, { connectionId: "second" }]) {
+    assert.notEqual(gameKey(game, { ...session, ...change }), key);
   }
-  assert.notEqual(gameKey(context, "three", "two"), key);
+  assert.notEqual(gameKey({ ...game, blueTeam: "B" }, session), key);
+  assert.notEqual(gameKey({ ...game, bestOf: 7 }, session), key);
+  assert.notEqual(gameKey({ ...game, globalBP: !game.globalBP }, session), key);
+  assert.notEqual(gameKey({ ...game, games: [{ blueTeam: "A", winner: "B", history: [] }] }, session), key);
+});
+
+test("undo removes stale answers", () => {
   const next = adviceContext(recordHero(newSeries(), hero), catalog)!;
-  assert.equal(gameKey(next, "one", "two"), key);
   assert.deepEqual(confirmedPrefix(next), [hero.id]);
   const position = { game: 1, turn: 1 };
   const rounds = [1, 2, 3, 4].map(i => ({ position, question: String(i), prefix: [], local: false, answer }));

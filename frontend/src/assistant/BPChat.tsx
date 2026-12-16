@@ -1,11 +1,10 @@
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CornerDownLeft, MessagesSquare } from "lucide-react";
 import { askAssistant, canPair, localCheck, type AdviceContext, type AnalyticsEvidence, type LookupEvidence, type Question } from "./advice";
 import type { Decision } from "./bpAnalysis";
 import type { ModelConnection } from "./modelConnection";
 import { featureNames } from "./useAssistantSettings";
-import { SimulationTeams } from "../teams/TeamPicker";
-import { chatMessages, confirmedPrefix, gameKey, type Exchange } from "./chatMemory";
+import { chatMessages, confirmedPrefix, type Exchange } from "./chatMemory";
 import { PairReviewView } from "./PairReviewView";
 import type { PairInputs } from "./pairReview";
 import { ChatTraceView } from "./ChatTraceView";
@@ -54,13 +53,7 @@ type ChatProps = {
   active: boolean; connection: ModelConnection | null; context: AdviceContext | null; onError: (message: string) => void;
 };
 
-export function BPChat(props: ChatProps) {
-  const { clubs, names } = useContext(SimulationTeams);
-  const key = gameKey(props.context, clubs.A?.id ?? names.A, clubs.B?.id ?? names.B);
-  return <ChatSession {...props} key={key}/>;
-}
-
-function ChatSession({ active, connection, context, onError, decision, pairInputs }: ChatProps) {
+export function BPChat({ active, connection, context, onError, decision, pairInputs }: ChatProps) {
   const inputId = useId();
   const noticeId = useId();
   const input = useRef<HTMLInputElement>(null);
