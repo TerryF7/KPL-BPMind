@@ -54,10 +54,7 @@ def provider(monkeypatch, handle, model="synthetic-model"):
     async def endpoint(request):
         payload = json.loads(request.content)
         assert payload["max_output_tokens"] == 2000
-        if model == "gpt-6-luna":
-            assert payload["reasoning"]["effort"] == "low"
-        else:
-            assert "reasoning" not in payload
+        assert "reasoning" not in payload
         assert not payload.get("tools") and not payload["store"]
         role = {"PairLineup": "lineup", "PairOpponent": "opponent"}[payload["text"]["format"]["name"]]
         assert len(payload["input"]) == 2

@@ -36,10 +36,10 @@ def test_offline_budget_and_missing_options():
     adaptive = report["groups"]["adaptive"]
     assert adaptive["calls"] == 1 + report["audit"].get("dual_windows", 0)
     assert adaptive["delivered"] == 1 and adaptive["samples"] == 2
-    for mode, calls in (("A", 0), ("B", 1), ("C", 2), ("C_equal", 2)):
+    for mode, calls in (("A", 0), ("B", 1), ("C", 2), ("C_equal", 2), ("B_equal", 1)):
         row = report["groups"][mode]
         assert row["samples"] == 2 and row["delivered"] == 1 and row["calls"] == calls
-        if mode.startswith("C"):
+        if mode in ("C", "C_equal", "B_equal"):
             assert row["verified_refs"] > 0 and row["extra_refs_vs_B"] == 0
 
 
@@ -139,3 +139,8 @@ def test_reasoning_control_only_changes_effort():
     for low, default in zip(options[:2], options[2:], strict=True):
         assert low.pop("reasoning_effort") == "low"
         assert low == default
+    with telemetry.tracing() as trace:
+        asyncio.run(pair_review.run_review(prepared, Capture(4000), names={}, single=True, output_limit=4000))
+    assert trace.requests == 1 and len(options) == 5
+    assert "reasoning_effort" not in options[-1]
+    assert options[-1]["max_tokens"] == sum(opt["max_tokens"] for opt in options[2:4])

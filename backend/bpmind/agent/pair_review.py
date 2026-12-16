@@ -180,7 +180,7 @@ async def _assess(prepared: PairReviewResult, session: _Session, roles: tuple[Pa
         if timeout <= 0:
             raise TimeoutError
         async with asyncio.timeout(timeout):
-            # 仅在已验证的模型上降低会商推理开销，其他兼容接口沿用原设置。
+            # 应用沿用服务端推理设置，低推理仅供显式对照。
             params = {"response_format": output, "max_tokens": session.limit}
             if session.low_effort and getattr(session.model, "model_name", None) == "gpt-6-luna":
                 params["reasoning_effort"] = "low"
@@ -286,7 +286,7 @@ def _graph():
 
 
 async def run_review(prepared: PairReviewResult, model: BaseChatModel, *, names: dict[str, str],
-                     single=False, output_limit=2000, low_effort=True) -> ChatAnswer:
+                     single=False, output_limit=2000, low_effort=False) -> ChatAnswer:
     if not prepared.options:
         return ChatAnswer(reply=prepared.source, pairReview=prepared)
     session = _Session(model, output_limit, names, low_effort)

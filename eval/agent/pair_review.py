@@ -30,7 +30,9 @@ from eval.recommendations.double import plans
 from eval.recommendations.scenarios import occupied
 
 SIDES = ("blue", "red")
-MODES = ("B", "C", "C_equal")
+# 每组分别指定是否合并请求，以及单次输出上限。
+BUDGETS = {"B": (True, 2000), "C": (False, 2000), "C_equal": (False, 1000), "B_equal": (True, 4000)}
+MODES = tuple(BUDGETS)
 
 
 def _request(ctx, names, blue, red):
@@ -238,8 +240,8 @@ def check_reviews(prepared, result):
 async def exercise(prepared, mode, names):
     from bpmind.agent.pair_review import run_review
 
-    model = Script(1000 if mode == "C_equal" else 2000)
-    single = mode == "B"
+    single, limit = BUDGETS[mode]
+    model = Script(limit)
     start = perf_counter()
     with telemetry.tracing() as trace:
         answer = await run_review(prepared, model, single=single, output_limit=model.limit, names=names)
@@ -281,7 +283,7 @@ async def compare(samples):
                 times[mode].append(shared_ms)
             continue
 
-        # A 直接显示本地首组。后三组共享准备开销，交替调度，均须核对原排序和证据。
+        # A 直接显示本地首组。各评审组共享准备开销，交替调度，均须核对原排序和证据。
         stats["A"]["delivered"] += 1
         adaptive = "C" if needs_dual(prepared) else "B"
         counts["dual_windows" if adaptive == "C" else "single_windows"] += 1
@@ -305,7 +307,7 @@ async def compare(samples):
             if baseline is not None and baseline != (lineup, opponent):
                 raise ValueError("相同角色脚本在单、双请求下交付不一致")
             baseline = lineup, opponent
-        for mode in ("C", "C_equal"):
+        for mode in ("C", "C_equal", "B_equal"):
             stats[mode]["extra_refs_vs_B"] += len(citations[mode] - citations["B"])
     if not times["A"]:
         raise ValueError("没有双选题")
