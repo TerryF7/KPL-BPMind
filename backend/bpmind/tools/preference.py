@@ -78,11 +78,12 @@ def preference(position: Context, *, limit: int | None = 8):
         if action.kind != kind or action.side != ("blue" if camp == 1 else "red"):
             return None
     try:
-        if not (ref.start or ref.before or ref.league_id or ref.match_ids):
-            from ..history.advice import annual_choice, season
+        if ref.uses_season:
+            from ..history.advice import annual_choice, season_for
 
-            return annual_choice(position, season(ref.cutoff), limit)
-        fitted = _fit(ref.since, ref.cutoff, ref.league_id,
+            data = season_for(ref)
+            return annual_choice(position, data, limit) if data else None
+        fitted = _fit(ref.preference_start, ref.cutoff, ref.league_id,
                       tuple(sorted(set(ref.match_ids))) if ref.match_ids else None)
         if fitted is None:
             return None
@@ -102,7 +103,7 @@ def preference(position: Context, *, limit: int | None = 8):
                        frozenset(model.index.keys() - legal))
         scores = model.predict(now)
         top = sorted(legal, key=lambda h: (-scores["role"][model.index[h]], h))[:limit]
-        return dict(league=history.league_name, start=ref.since.isoformat(), before=ref.cutoff.isoformat(),
+        return dict(league=history.league_name, start=ref.preference_start.isoformat(), before=ref.cutoff.isoformat(),
                     games=len(history.drafts), round=number, turns=list(window),
                     rows=[dict(heroId=h, **{key: round(float(scores[key][model.index[h]]), 6)
                                             for key in ("turn", "role", "context")}) for h in top])

@@ -86,7 +86,7 @@ def test_paired_ranking_combines_existing_allies_new_pair_and_directed_opponents
     ctx = Context.model_validate({**ctx.model_dump(by_alias=True), "phase": "合成双选关系",
                                   "bpReference": {"decisionDate": "2026-10-02"}})
     data = Season(games=100, mass=100)
-    monkeypatch.setattr("bpmind.draft.decision.season", lambda _: data)
+    monkeypatch.setattr("bpmind.history.advice.season", lambda _: data)
     data.allies["5", "581"] = data.together["5", "581"] = 10
     data.allies["102", "581"] = data.together["102", "581"] = 20
     data.versus["102", "7"] = data.wins["102", "7"] = 12
@@ -121,8 +121,7 @@ def test_weighted_season_and_team_pool(monkeypatch):
     data.together["102", "104"] = 10
     data.versus["102", "5"] = data.wins["102", "5"] = 4
     data.meetings["102", "5"] = data.victories["102", "5"] = 5
-    for module in ("history.advice", "draft.decision", "services.team_pool"):
-        monkeypatch.setattr(f"bpmind.{module}.season", lambda cutoff: data)
+    monkeypatch.setattr("bpmind.history.advice.season", lambda _: data)
     sample = dict(league="2026", name="合成年度", games=20, counts={
         "5": {"打野": 8}, "101": {"中路": 9, "游走": 1}, "102": {"游走": 8}, "104": {"打野": 6}})
     monkeypatch.setattr("bpmind.history.lanes.current_lanes", lambda _: sample)
@@ -143,6 +142,13 @@ def test_weighted_season_and_team_pool(monkeypatch):
     assert "redTeamId" not in snapshot and "bpReference" not in snapshot
     assert [h["id"] for h in snapshot["legalHeroes"]] == plan.shortlist
     assert "未使用职业选择偏好" in decision(ctx, False).source
+
+
+def test_frozen_season_does_not_expand_recent_queries_or_open_live_tools():
+    ref = BPReference(decisionDate="2026-10-02")
+    assert ref.uses_season and not ref.live
+    assert ref.preference_start == date(2026, 1, 1)
+    assert ref.since == date(2026, 8, 3)
 
 
 def test_window_preferences_filter_each_pool_before_limiting_and_isolate_results():
@@ -254,7 +260,7 @@ def test_second_ban_protects_own_and_splits_enemy_only_in_candidate_lane(monkeyp
     ctx = Context.model_validate({**ctx.model_dump(by_alias=True), "phase": "合成二轮方向",
                                   "bpReference": {"decisionDate": "2026-10-02"}})
     data = Season(games=100, mass=100)
-    monkeypatch.setattr("bpmind.draft.decision.season", lambda _: data)
+    monkeypatch.setattr("bpmind.history.advice.season", lambda _: data)
     data.picks.update({"5": 20, "6": 25})
     for name, lane, count in [("104", "打野", 10), ("102", "中路", 30), ("582", "游走", 4)]:
         stats = data.by_lane[name, lane]
@@ -276,8 +282,7 @@ def test_second_ban_protects_own_and_splits_enemy_only_in_candidate_lane(monkeyp
 
 def test_early_heat_and_first_pick_opportunity_use_different_denominators(monkeypatch):
     data = Season(names={"101": "101", "102": "102"}, games=100, known=80, mass=50)
-    for module in ("history.advice", "draft.decision"):
-        monkeypatch.setattr(f"bpmind.{module}.season", lambda _: data)
+    monkeypatch.setattr("bpmind.history.advice.season", lambda _: data)
     data.windows.update({1: 40, 5: 30})
     for h in data.names:
         data.chosen[1, h] = data.chosen[5, h] = 5

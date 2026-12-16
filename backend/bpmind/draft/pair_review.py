@@ -1,14 +1,13 @@
 """逐手评审的本地依据。规则和历史查询均在模型请求前完成。"""
 
-import sqlite3
-
 from kpl_core.rules import blocked_by_pick
 
-from ..history.advice import season
+from ..history.advice import season_for
 from ..model.connection import CoachError
 from ..schemas import Context, PairFact, PairOption, PairReviewResult, ReviewInputs, ReviewRoute, ReviewStrategy
-from .decision import decision, next_pick_side
+from .decision import decision
 from .lanes import LANES, contested, double_pick, recommendation_gaps
+from .scoring import next_pick_side
 
 
 def _opposing_pool(request: ReviewInputs, names: dict[str, str]) -> set[str]:
@@ -51,16 +50,6 @@ def _opposing_pool(request: ReviewInputs, names: dict[str, str]) -> set[str]:
     return opponent
 
 
-def _annual_data(ctx: Context):
-    ref = ctx.bp_reference
-    if not ctx.lane_sample or not ref or ref.league_id or ref.start or ref.before:
-        return None
-    try:
-        return season(ref.cutoff)
-    except (ImportError, OSError, sqlite3.Error, ValueError, KeyError):
-        return None
-
-
 def _last_pick(ctx, pool, ids, gaps):
     remaining = pool.difference(*(blocked_by_pick(h) for h in ids))
     text = f"红方末选合法英雄 {len(remaining)} 名，主分路可补位"
@@ -73,7 +62,7 @@ def _last_pick(ctx, pool, ids, gaps):
     return text + f" {fits} 名，另有 {missing} 名缺少分路样本。", len(remaining), fits, missing
 
 
-def _position(ctx):
+def _position(ctx: Context):
     own = "蓝方" if ctx.side == "blue" else "红方"
     if double_pick(ctx):
         rows = [f"第 {ctx.game} 局第 {ctx.turn}–{ctx.turn + 1} 手，{own}连选。"]
@@ -91,8 +80,7 @@ def _position(ctx):
         heroes = [a.hero for a in ctx.history if a.side == side and a.kind == "pick"]
         rows.append(label + ("已选" + "、".join(heroes) if heroes else "尚未选人") + "。")
     if ref := ctx.bp_reference:
-        start = ref.since if ref.league_id or ref.start or ref.before else ref.cutoff.replace(month=1, day=1)
-        rows.append(f"统计范围 [{start}, {ref.cutoff})。")
+        rows.append(f"统计范围 [{ref.preference_start}, {ref.cutoff})。")
     return "".join(rows)
 
 
@@ -112,7 +100,7 @@ def prepare_review(request: ReviewInputs) -> PairReviewResult:
     filled = frozenset() if isinstance(own_gaps, str) else frozenset(LANES).difference(*own_gaps)
     enemy_gaps = None if isinstance(gaps, str) else frozenset().union(*gaps)
     targets = contested(ctx)
-    data = _annual_data(ctx)
+    data = season_for(ctx.bp_reference) if ctx.lane_sample else None
     support = (ctx.lane_sample or {}).get("counts", {})
     enemies = [a for a in ctx.history if a.side == other and a.kind == "pick"]
     own_id, other_id = ctx.blue_team_id, ctx.red_team_id

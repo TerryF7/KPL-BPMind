@@ -65,10 +65,19 @@ class BPReference(WireModel):
         return date.fromisoformat(self.before or self.decision_date)
 
     @property
+    def uses_season(self) -> bool:
+        """仅提供决策日时使用自然年统计，历史决策日也可以冻结全年样本。"""
+        return self.league_id is None and self.match_ids is None and self.start is None and self.before is None
+
+    @property
+    def preference_start(self) -> date:
+        # 近期搭配查询仍用 since，不随全年偏好的起点变化。
+        return self.cutoff.replace(month=1, day=1) if self.uses_season else self.since
+
+    @property
     def live(self) -> bool:
         # 全库分路工具无法限定到参考系列赛，回放时不能开放。
-        return (self.league_id is None and self.start is None and self.before is None
-                and self.cutoff == datetime.now(ZoneInfo("Asia/Shanghai")).date())
+        return self.uses_season and self.cutoff == datetime.now(ZoneInfo("Asia/Shanghai")).date()
 
     @model_validator(mode="after")
     def check_scope(self) -> Self:

@@ -132,8 +132,7 @@ def test_annual_evidence_uses_raw_counts_in_the_right_direction(monkeypatch):
     data.appearances["30", "101", "打野", "选手甲"] = 8
     data.appearances["20", "101", "中路", "选手丙"] = 3
     monkeypatch.setenv("BPMIND_CHOICE", "0")
-    monkeypatch.setattr("bpmind.draft.decision.season", lambda _: data)
-    monkeypatch.setattr("bpmind.draft.pair_review.season", lambda _: data)
+    monkeypatch.setattr("bpmind.history.advice.season", lambda _: data)
     result = prepare_review(request)
     assert "[2026-01-01, 2026-10-02)" in result.source
     assert "[2026-01-01, 2026-10-02)" in result._position and result.source.startswith(result._position)
@@ -153,14 +152,19 @@ def test_annual_evidence_uses_raw_counts_in_the_right_direction(monkeypatch):
     assert "英雄102走游走 0 局" in fact(option, "lineup")
 
 
-def test_time_limited_evidence_has_no_annual_lookup(monkeypatch):
+@pytest.mark.parametrize("scope", [
+    {"start": "2026-09-24"}, {"before": "2026-10-01"},
+    {"leagueId": "20260003"}, {"leagueId": "20260003", "matchIds": ["12"]},
+])
+def test_time_limited_evidence_has_no_annual_lookup(monkeypatch, scope):
     request = request_at()
-    request.context.bp_reference = BPReference(decisionDate="2026-10-02", start="2026-09-24")
+    ref = BPReference(decisionDate="2026-10-02", **scope)
+    request.context.bp_reference = ref
+    assert not ref.uses_season and not ref.live
     monkeypatch.setenv("BPMIND_CHOICE", "0")
-    for module in ("decision", "pair_review"):
-        monkeypatch.setattr(f"bpmind.draft.{module}.season", lambda _: pytest.fail("越界读取"))
+    monkeypatch.setattr("bpmind.history.advice.season", lambda _: pytest.fail("越界读取"))
     result = prepare_review(request)
-    assert "[2026-09-24, 2026-10-02)" in result.source
+    assert f"[{ref.since}, {ref.cutoff})" in result.source
     assert all(not f.id.endswith(("_duo", "_versus")) for o in result.options for f in o.facts)
 
 

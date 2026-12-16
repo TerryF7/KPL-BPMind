@@ -80,7 +80,7 @@ def test_first_ban_round_advice_without_cached_analysis(client, monkeypatch, que
     sample = dict(league="2026", name="合成全年赛事", games=8, counts={"101": {"游走": 8}})
     monkeypatch.setattr("bpmind.history.lanes.current_lanes", lambda _: sample)
     monkeypatch.setattr("bpmind.draft.decision.preference", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr("bpmind.draft.decision.season", lambda _: None)
+    monkeypatch.setattr("bpmind.history.advice.season", lambda _: None)
     data = payload(question)
     data["context"].update(bestOf=5, bpReference={"decisionDate": "2026-12-15"})
     response = client.post(PATH, headers=ACCEPT | LOCAL, json=data)

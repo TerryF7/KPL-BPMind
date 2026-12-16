@@ -1,5 +1,6 @@
 """复用赛事分析的普通局和机会口径，在逐局记录上按日期加权。"""
 
+import sqlite3
 from collections import Counter, defaultdict
 from contextlib import closing
 from dataclasses import dataclass, field
@@ -10,7 +11,7 @@ from itertools import combinations, product
 from kpl_core.dataset import connect
 from kpl_core.rules import CURRENT_BANS, TURNS, WINDOWS
 
-from ..schemas import Context
+from ..schemas import BPReference, Context
 
 HALF_LIFE = 90
 _WINDOW_KINDS = {n: TURNS[window[0] - 1][1] for n, window in enumerate(WINDOWS, 1)}
@@ -145,6 +146,16 @@ def season(before: date, half_life: int | None = HALF_LIFE) -> Season:
     return result
 
 
+def season_for(ref: BPReference | None) -> Season | None:
+    """按同一边界读取可选的年度统计。指定赛事或时间窗口时不能退回全年。"""
+    if not ref or not ref.uses_season:
+        return None
+    try:
+        return season(ref.cutoff)
+    except (ImportError, OSError, sqlite3.Error, ValueError, KeyError):
+        return None
+
+
 def _rank_window(data: Season, number: int) -> list[dict]:
     """同一赛季的同轮偏好只依赖已结束的对局，不依赖当前合法池。"""
     kind = _WINDOW_KINDS[number]
@@ -177,7 +188,7 @@ def _rank_window(data: Season, number: int) -> list[dict]:
 
 def annual_choice(position: Context, data: Season, limit: int | None, half_life=HALF_LIFE):
     ref = position.bp_reference
-    if not ref or not data.known:
+    if not ref or not ref.uses_season or not data.known:
         return None
     number, window = next((n, w) for n, w in enumerate(WINDOWS, 1) if position.turn in w)
     if number not in data._window_rows:
@@ -187,7 +198,7 @@ def annual_choice(position: Context, data: Season, limit: int | None, half_life=
     if not rows:
         return None
     # 对外返回独立的行，避免调用方修改同一轮后续请求的证据。
-    return dict(league=f"{ref.cutoff.year}年全年赛事", start=ref.cutoff.replace(month=1, day=1).isoformat(),
+    return dict(league=f"{ref.cutoff.year}年全年赛事", start=ref.preference_start.isoformat(),
                 before=ref.decision_date, games=data.known, seasonGames=data.games, halfLifeDays=half_life, round=number,
                 turns=list(window), rows=[row.copy() for row in rows[:limit]])
 

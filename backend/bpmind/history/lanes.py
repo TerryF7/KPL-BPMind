@@ -39,7 +39,7 @@ async def with_match_lanes(position: Context | FinishedPosition) -> Context | Fi
     """模拟器只传决策日。保留离线合成局面和受限回放中已冻结的分路。"""
     if not isinstance(position, Context) or not (ref := position.bp_reference):
         return position
-    if ref.league_id or ref.start or ref.before:
+    if not ref.uses_season:
         return position
     try:
         sample = await asyncio.to_thread(current_lanes, ref.cutoff)
