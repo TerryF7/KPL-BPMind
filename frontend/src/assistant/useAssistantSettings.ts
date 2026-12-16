@@ -25,7 +25,7 @@ export function useAssistantSettings(page: "bp" | "ai" | "heroes" | "teams" | "a
   }));
   const [adaptive, setAdaptive] = useState(() => readPreference("bpmind:ai-adaptive", false));
   const [visible, setVisible] = useState(!document.hidden);
-  const [connection, setConnection] = useState<ModelConnection | null>(null);
+  const [knownConnection, setConnection] = useState<ModelConnection | null>(null);
   const [checkedPage, setCheckedPage] = useState<typeof page | null>(null);
   const [statusError, setStatusError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -41,7 +41,10 @@ export function useAssistantSettings(page: "bp" | "ai" | "heroes" | "teams" | "a
     (page === "bp" && (features.chat || features.recommendations || features.multiAgent)));
 
   useEffect(() => {
-    if (!shouldCheck) return;
+    if (!shouldCheck) {
+      setCheckedPage(null);
+      return;
+    }
     const controller = new AbortController();
     pending.current = controller;
     savedConnection(controller.signal).then(saved => {
@@ -51,7 +54,6 @@ export function useAssistantSettings(page: "bp" | "ai" | "heroes" | "teams" | "a
       setStatusError("");
     }).catch(() => {
       if (!controller.signal.aborted) {
-        setConnection(null);
         setCheckedPage(page);
         setStatusError("无法读取本机连接");
       }
@@ -87,7 +89,10 @@ export function useAssistantSettings(page: "bp" | "ai" | "heroes" | "teams" | "a
     setAdaptive(value === "adaptive");
   }
 
+  // A failed status read suspends requests without changing the last confirmed chat identity.
+  const connection = statusError ? null : knownConnection;
   return { enabled, toggleEnabled, features, toggleFeature, visible, connection, changeConnection, statusError,
+    chatConnectionId: knownConnection?.id,
     strategy: adaptive ? "adaptive" as const : "dual" as const, changeStrategy,
     readingConnection: shouldCheck && checkedPage !== page,
     connectionReady: shouldCheck && checkedPage === page && connection !== null,

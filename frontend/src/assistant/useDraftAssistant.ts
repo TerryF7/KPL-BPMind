@@ -44,7 +44,7 @@ export function useDraftAssistant({ tab, series, catalog, session, draftActive }
 
   // Session identity survives temporary loss of the active turn (tabs, history, status checks).
   const chatKey = chatEnabled && series ? gameKey(series, {
-    session, teams, gameVersion: catalog?.gameVersion, connectionId: settings.connection?.id,
+    session, teams, gameVersion: catalog?.gameVersion, connectionId: settings.chatConnectionId,
   }) : null;
   const [chatError, setChatError] = useState("");
   useEffect(() => setChatError(""), [chatKey]);

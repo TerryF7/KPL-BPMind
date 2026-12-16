@@ -36,6 +36,7 @@ type Scenario = {
   forecast?: boolean;
   multi?: boolean;
   directory?: () => Response | Promise<Response>;
+  status?: () => Response | Promise<Response>;
   chat?: (signal: AbortSignal) => Response | Promise<Response>;
   lanes?: (path: string) => Response | Promise<Response>;
   importFailure?: boolean;
@@ -61,7 +62,7 @@ async function start(t: TestContext, scenario: Scenario = {}) {
       return lanes ? lanes(path) : Response.json({ annual, decisionDate: today });
     if (path === "/analytics-data/index.json") return Response.json([]);
     if (path === "/team-data/index.json") return directory ? directory() : Response.json({ teams });
-    if (path === "/api/ai/status") return Response.json(scenario.connected === false ? { available: false } : { connection });
+    if (path === "/api/ai/status") return scenario.status?.() ?? Response.json(scenario.connected === false ? { available: false } : { connection });
     const { context, mode, strategy, winEstimate } = JSON.parse(String(init.body));
     requests.push({ path, turn: context.turn, blue: context.blueTeamId, red: context.redTeamId });
     if (winEstimate) return Response.json({
@@ -161,6 +162,45 @@ async function ask() {
   await typeInto(question(), "本局模拟问题");
   await click("发送问题");
 }
+
+test("a transient status error hides but does not discard chat, while a different connection clears it", async t => {
+  let status = () => Response.json({ connection });
+  const requests = await start(t, { status: () => status() });
+  await ask();
+  await typeInto(question(), "等待重连");
+  await click("英雄图鉴");
+  status = () => new Response(null, { status: 503 });
+  await click("BP 模拟");
+  const suspended = document.querySelector('input[name="question"]');
+  assert.ok(suspended?.closest("[hidden]"));
+
+  await click("英雄图鉴");
+  status = () => Response.json({ connection });
+  await click("BP 模拟");
+  assert.equal(question().value, "等待重连");
+  assert.match(document.body.textContent, /样例回答/);
+  assert.equal(requests.length, 2);
+
+  await click("英雄图鉴");
+  status = () => Response.json({ connection: { ...connection, id: "replacement" } });
+  await click("BP 模拟");
+  assert.equal(question().value, "");
+  assert.doesNotMatch(document.body.textContent, /样例回答/);
+});
+
+test("returning to BP waits for the current connection instead of sending to a stale one", async t => {
+  let ready!: (status: Response) => void;
+  let status: () => Response | Promise<Response> = () => Response.json({ connection });
+  const requests = await start(t, { status: () => status() });
+  await typeInto(question(), "不要发到旧连接");
+  await click("英雄图鉴");
+  status = () => new Promise(resolve => { ready = resolve; });
+  await click("BP 模拟");
+  assert.ok(document.querySelector('input[name="question"]')?.closest("[hidden]"));
+  await act(async () => ready(Response.json({ available: false })));
+  assert.equal(question().value, "");
+  assert.equal(requests.length, 1);
+});
 
 test("leaving BP keeps the same game's answers and draft without resending", async t => {
   const requests = await start(t);
