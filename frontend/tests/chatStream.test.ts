@@ -144,3 +144,14 @@ test("unrecognized codes cannot expose provider text or raw tool identifiers", a
   const unredacted = { ...terminal, trace: { ...trace, steps: [{ ...step, callId: "secret" }] } };
   await assert.rejects(streamReply(stream(unredacted), signal, events), /核实/);
 });
+
+test("pair review distinguishes missing evidence, bad references, unsupported claims and malformed replies", async () => {
+  const events = receive();
+  const steps = ["missing_reference", "invalid_reference", "unsupported_claim", "invalid_format", "refusal",
+    "output_limit", "abstain"].map(reason => ({ ...step, kind: "plan", status: "partial", step: "opponent", reason }));
+  await streamReply(stream({ ...terminal, trace: { ...trace, route: "pair_review", steps } }), signal, events);
+  assert.deepEqual(events.traces[0].steps.map(s => s.reason), [
+    "缺少必引的补位、争抢或末选依据", "方案或引用编号不符", "战术推断含未核验的事实或英雄名",
+    "模型返回格式错误", "模型拒答", "模型达到输出上限", "依据不足，暂不推荐",
+  ]);
+});

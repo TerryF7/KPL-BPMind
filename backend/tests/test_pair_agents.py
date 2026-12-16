@@ -11,6 +11,8 @@ from openai import AsyncOpenAI
 from backend.tests.test_pair_evidence import request_at
 from bpmind.agent import pair_review
 from bpmind.api import app
+from bpmind.draft.pair_review import prepare_review
+from bpmind.schemas import PairFact
 from bpmind.model import store
 from bpmind.model.connection import ModelConnection
 from bpmind.services import coach, telemetry
@@ -36,7 +38,8 @@ def body(turn=18):
 
 
 def choice(role, option="p1"):
-    return dict(optionId=option, refs=[option + ("_fit" if role == "lineup" else "_contest")],
+    refs = [option + "_fit"] if role == "lineup" else [option + "_contest", option + "_last"]
+    return dict(optionId=option, refs=refs,
                 judgment="优先补位", risk="可能暴露意图", response="调整开团节奏")
 
 
@@ -155,7 +158,8 @@ def test_parallel_roles_verified_and_merged_in_stable_order(client, monkeypatch,
     {"judgment": "胜率提升"}, {"risk": "必然克制"}, {"response": "拿英雄103"}, {"judgment": "打了十场"},
     {"optionId": None, "refs": [], "judgment": "", "risk": "", "response": ""},
     {"judgment": "拿到优先权有百分之九十概率获胜"}, {"risk": "百分之百克制对手"},
-    "timeout", "unavailable", "truncated", "refusal", "null_output", "missing_content", "tool_call",
+    {"refs": ["p1_contest"]}, {"refs": ["p1_last"]},
+    "timeout", "unavailable", "truncated", "output_limit", "refusal", "null_output", "missing_content", "tool_call",
 ])
 def test_single_bad_role_keeps_checked_opinion(client, monkeypatch, fault):
     async def handle(role):
@@ -165,6 +169,9 @@ def test_single_bad_role_keeps_checked_opinion(client, monkeypatch, fault):
             await asyncio.sleep(4)
         if fault == "unavailable":
             return httpx.Response(429, json={"error": {"message": "private"}})
+        if fault == "output_limit":
+            return httpx.Response(200, json={"object": "response", "status": "incomplete",
+                                            "incomplete_details": {"reason": "max_output_tokens"}, "output": []})
         if fault == "truncated":
             return httpx.Response(200, json={"object": "response", "status": "incomplete", "output": []})
         if fault in ("null_output", "missing_content", "tool_call"):
@@ -184,6 +191,22 @@ def test_single_bad_role_keeps_checked_opinion(client, monkeypatch, fault):
     assert len(calls) == 2 and trace["status"] == result["status"] == "partial"
     assert [r["role"] for r in result["reviews"]] == ["lineup"]
     assert "private" not in json.dumps(result)
+    step, = [s for s in trace["steps"] if s["step"] == "opponent" and s["status"] == "partial"]
+    if isinstance(fault, str):
+        expected = {"timeout": "deadline", "unavailable": "model_error", "truncated": "incomplete_reply",
+                    "refusal": "refusal", "tool_call": "invalid_call", "output_limit": "output_limit"}
+        reason = expected.get(fault, "invalid_format")
+    elif "heroIds" in fault:
+        reason = "invalid_format"
+    elif fault.get("optionId", "") is None:
+        reason = "abstain"
+    elif fault.get("refs") in (["p1_contest"], ["p1_last"]):
+        reason = "missing_reference"
+    elif "refs" in fault or "optionId" in fault:
+        reason = "invalid_reference"
+    else:
+        reason = "unsupported_claim"
+    assert step["reason"] == reason
 
 
 def test_hero_name_filter_distinguishes_common_word(client, monkeypatch):
@@ -234,3 +257,24 @@ def test_cancellation_reaches_both_branches(monkeypatch):
             await task
         assert sorted(cancelled) == ["lineup", "opponent"]
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("turn", [6, 8])
+def test_early_contest_requires_no_last_pick_reference(client, monkeypatch, turn):
+    async def handle(role):
+        result = choice(role)
+        if role == "opponent":
+            result["refs"] = ["p1_contest"]
+        return result
+
+    provider(monkeypatch, handle)
+    result, _ = stream(client, body(turn))
+    assert result["status"] == "agree"
+
+
+def test_lineup_cannot_replace_fit_with_history():
+    prepared = prepare_review(request_at())
+    prepared.options[0].facts.append(PairFact(id="p1_duo", role="lineup", text="合成共现"))
+    response = pair_review._Choice(**(choice("lineup") | {"refs": ["p1_duo"]}))
+    with pytest.raises(pair_review._Rejected, match="missing_reference"):
+        pair_review._verify(prepared, "lineup", response, ())

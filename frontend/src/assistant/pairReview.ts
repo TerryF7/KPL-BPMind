@@ -65,6 +65,9 @@ export function readPairReview(value: unknown, context: AdviceContext): PairRevi
         !review.refs.length || new Set(review.refs).size !== review.refs.length) throw invalid;
     const option = options.get(review.optionId);
     if (!option || !review.refs.every(id => option.facts.some(f => f.id === id && f.role === review.role))) throw invalid;
+    const required = option.id + (review.role === "lineup" ? "_fit" : "_contest");
+    if (!review.refs.includes(required) || review.refs.length > 3 ||
+        (review.role === "opponent" && context.turn === 18 && !review.refs.includes(option.id + "_last"))) throw invalid;
     reviews.set(review.role, review as Review);
   }
   const status = options.size === 0 ? "empty" : reviews.size === 0 ? "local" : reviews.size === 1 ? "partial"

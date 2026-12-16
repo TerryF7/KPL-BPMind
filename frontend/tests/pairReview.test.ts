@@ -15,10 +15,10 @@ const at = (turn: number) => adviceContext(heroes.slice(0, turn - 1).reduce(reco
 const context = at(6);
 const options = [0, 1].map(i => ({
   id: "option" + i, title: "合成20 + 合成" + (21 + i), heroIds: ["120", String(121 + i)], lanes: ["中路", "游走"],
-  facts: ["lineup", "opponent"].map(role => ({ id: role + i, role, text: "合成依据" })),
+  facts: ["lineup", "opponent"].map(role => ({ id: "option" + i + (role === "lineup" ? "_fit" : "_contest"), role, text: "合成依据" })),
 }));
 const reviews = ["lineup", "opponent"].map((role, i) => ({
-  role, optionId: options[i].id, refs: [role + i], judgment: "合成判断", risk: "合成风险", response: "合成建议",
+  role, optionId: options[i].id, refs: [options[i].facts[i].id], judgment: "合成判断", risk: "合成风险", response: "合成建议",
 }));
 const result = { status: "disagree", source: "合成", options, reviews };
 const answer = { reply: "合成会商", pairReview: result };
@@ -73,7 +73,7 @@ test("pair reviews bind the status, distinct roles, legal pairs and citations to
   assert.throws(() => readAssistantReply({ reply: "合成" }, context, true));
   assert.throws(() => parse({ status: "agree" }));
   assert.throws(() => parse({ reviews: [reviews[0], reviews[0]], status: "agree" }));
-  for (const refs of [[], ["lineup1"], ["opponent0"], ["lineup0", "lineup0"]]) {
+  for (const refs of [[], ["option1_fit"], ["option0_contest"], ["option0_fit", "option0_fit"]]) {
     assert.throws(() => parse({ reviews: [{ ...reviews[0], refs }, reviews[1]] }));
   }
   for (const fields of [{ heroIds: ["120", "120"] }, { heroIds: ["100", "121"] }, { lanes: ["游走", "游走"] },
@@ -81,7 +81,7 @@ test("pair reviews bind the status, distinct roles, legal pairs and citations to
     assert.throws(() => parse({ options: [{ ...options[0], ...fields }, options[1]] }));
   }
   assert.ok(parse({ status: "partial", reviews: [reviews[1]] }));
-  assert.ok(parse({ status: "agree", reviews: [reviews[0], { ...reviews[1], optionId: "option0", refs: ["opponent0"] }] }));
+  assert.ok(parse({ status: "agree", reviews: [reviews[0], { ...reviews[1], optionId: "option0", refs: ["option0_contest"] }] }));
   assert.ok(parse({ status: "empty", options: [], reviews: [] }));
 });
 
@@ -114,4 +114,17 @@ test("cancelling a pair review discards its answer and leaves ordinary chat avai
   assert.deepEqual(await askAssistant(context, {
     connection: null, messages: [{ role: "user", content: "核对" }],
   }, signal), { reply: "普通问答" });
+});
+
+test("a last-window opinion must cite both contest and remaining space for its own option", () => {
+  const finalOptions = options.map(option => ({
+    ...option, facts: [...option.facts, { role: "opponent", id: option.id + "_last", text: "合成末选" }],
+  }));
+  const parse = (refs: string[]) => readAssistantReply({ ...answer, pairReview: {
+    ...result, options: finalOptions, reviews: [reviews[0], { ...reviews[1], refs }],
+  } }, at(18), true);
+  assert.throws(() => parse(["option1_contest"]));
+  assert.throws(() => parse(["option1_last"]));
+  assert.throws(() => parse(["option1_contest", "option0_last"]));
+  assert.ok(parse(["option1_contest", "option1_last"]));
 });

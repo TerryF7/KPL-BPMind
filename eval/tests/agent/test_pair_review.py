@@ -55,6 +55,12 @@ def test_reject_cross_role_and_cross_option_evidence():
     request = sample()
     prepared = prepare_review(request)
     result, _, _ = asyncio.run(exercise(prepared, "C", {h.id: h.name for h in request.roster}))
+    opponent = next(r for r in result.reviews if r.role == "opponent")
+    refs = opponent.refs
+    opponent.refs = [opponent.option_id + "_contest"]
+    with pytest.raises(ValueError, match="末选"):
+        check_reviews(prepared, result)
+    opponent.refs = refs
     review = result.reviews[0]
     for option in prepared.options:
         wrong = next(f for f in option.facts if f.role != review.role or option.id != review.option_id)

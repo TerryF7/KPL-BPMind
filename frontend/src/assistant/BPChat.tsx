@@ -158,7 +158,7 @@ function ChatSession({ active, connection, context, onError, decision, pairInput
                 <span>{item.progress ?? "正在回复"}</span>
                 <span className="loading-dots" aria-hidden="true"><i/><i/><i/></span>
               </p>}
-          {item.answer?.pairReview && <PairReviewView result={item.answer.pairReview}/>}
+          {item.answer?.pairReview && <PairReviewView result={item.answer.pairReview} trace={item.trace}/>}
           {item.answer?.evidence && <EvidenceDetails evidence={item.answer.evidence}/>}
           {item.answer?.analyticsEvidence && <TournamentDetails evidence={item.answer.analyticsEvidence}/>}
           {item.trace && <ChatTraceView trace={item.trace} pair={!!item.answer?.pairReview}/>}

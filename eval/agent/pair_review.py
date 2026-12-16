@@ -223,6 +223,12 @@ def check_reviews(prepared, result):
     for review in result.reviews:
         if not review.refs or any((review.option_id, review.role, ref) not in valid for ref in review.refs):
             raise ValueError("评审引用跨角色或跨方案")
+        prefix = review.option_id + "_"
+        required = {prefix + ("fit" if review.role == "lineup" else "contest")}
+        if review.role == "opponent" and (review.option_id, review.role, prefix + "last") in valid:
+            required.add(prefix + "last")
+        if not required.issubset(review.refs):
+            raise ValueError("缺少补位、争抢或红方末选依据")
     if {r.role for r in result.reviews} != {"lineup", "opponent"}:
         raise ValueError("脚本未完成两项评审")
     if result.status != ("agree" if result.reviews[0].option_id == result.reviews[1].option_id else "disagree"):
