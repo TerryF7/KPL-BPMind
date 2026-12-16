@@ -1,4 +1,5 @@
-import { actionUsesHero, turns } from "../draft/bpRules.ts";
+import { isDraftOption, type DraftOption } from "./draftOption.ts";
+import { isRecord, isText, sameIds } from "./responseChecks.ts";
 import { adviceContext, canPair, confirmedHistory, type AdviceContext } from "./advice.ts";
 import type { PairInputs } from "./pairReview.ts";
 import type { Catalog } from "../heroes/catalog.ts";
@@ -10,7 +11,7 @@ export type AnalysisContext = AdviceContext | CompletedContext;
 export type AnalysisFeatures = { recommendations: boolean; winEstimate: boolean };
 export type Recommendation = { heroId: string; reason: string };
 export type WinEstimate = { blue: number; red: number; reason: string };
-type Option = { heroIds: string[]; lanes: string[]; title: string; reason: string; evidence?: string; risk: string; response: string };
+type Option = DraftOption & { reason: string; evidence?: string; risk: string; response: string };
 export type Decision = { shortlist: string[]; options: Option[]; source: string };
 export type BPAnalysis = { recommendations: Recommendation[]; winEstimate: WinEstimate | null; decision?: Decision };
 
@@ -58,37 +59,38 @@ export function eligibleFeatures(context: AnalysisContext | null, requested: Ana
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function readDecision(value: unknown, context: AnalysisContext, recommendations: Recommendation[]): Decision {
   const error = new Error("推荐组合与本轮分路不符。");
-  const ids = recommendations.map(r => r.heroId);
-  if (!isRecord(value) || !Array.isArray(value.options) || !Array.isArray(value.shortlist) ||
-      typeof value.source !== "string" || JSON.stringify(value.shortlist) !== JSON.stringify(ids)) throw error;
-  const pair = context.turn !== 21 && "side" in context && canPair(context);
-  if ((!ids.length !== !value.options.length) || (pair && ids.length && ids.length !== 2)) throw error;
-  for (const opt of value.options) {
-    if (!isRecord(opt) || !Array.isArray(opt.heroIds) || !Array.isArray(opt.lanes) ||
-        opt.heroIds.length !== (pair ? 2 : 1) || new Set(opt.heroIds).size !== opt.heroIds.length ||
-        opt.lanes.length !== opt.heroIds.length || new Set(opt.lanes).size !== opt.lanes.length ||
-        (opt.evidence !== undefined && typeof opt.evidence !== "string") ||
-        ![opt.title, opt.reason, opt.risk, opt.response].every(v => typeof v === "string" && v.trim())) throw error;
-    const heroes = opt.heroIds.map(id => context.legalHeroes.find(h => h.id === id));
-    const lanes = opt.lanes;
-    if (heroes.some((h, i) => !h?.lanes?.includes(lanes[i])) || (pair && heroes[0] && heroes[1] &&
-        actionUsesHero({ ...turns[context.turn - 1], heroId: heroes[0].id, hero: heroes[0].name }, heroes[1]))) throw error;
-  }
-  if (pair && ids.length && JSON.stringify(value.options[0].heroIds) !== JSON.stringify(ids)) throw error;
-  // 追问复用英雄池的原始说明。双选按整组展示，不把某个位置的理由套到另一组。
-  const decision = value as Decision;
-  const options = decision.options.map(opt => {
-    const pin = !pair && recommendations.find(item => item.heroId === opt.heroIds[0]);
-    const reason = pin ? pin.reason : opt.evidence ? opt.reason + "\n事实依据 · " + opt.evidence : opt.reason;
-    return { ...opt, reason };
+  const shortlist = recommendations.map(item => item.heroId);
+  if (!("side" in context) || !isRecord(value) || !isText(value.source) ||
+      !sameIds(value.shortlist, shortlist) || !Array.isArray(value.options)) throw error;
+
+  const pair = canPair(context);
+  const count = value.options.length;
+  if (!shortlist.length && count === 0) return { shortlist, options: [], source: value.source };
+  if (pair ? shortlist.length !== 2 || count < 1 || count > 3 : count !== shortlist.length) throw error;
+
+  const seen = new Set<string>();
+  const options = value.options.map((option: unknown, index): Option => {
+    if (!isRecord(option) || !isDraftOption(option, context) ||
+        !isText(option.reason) || !isText(option.risk) || !isText(option.response) ||
+        (option.evidence !== undefined && typeof option.evidence !== "string")) throw error;
+
+    // 单选与禁用逐项对应置顶顺序。双选只置顶首组，备选可以与首组共享一名英雄。
+    const { heroIds, lanes, title, risk, response, evidence } = option;
+    if (pair) {
+      if (index === 0 && !sameIds(heroIds, shortlist)) throw error;
+      const key = [...heroIds].sort().join("/");
+      if (seen.has(key)) throw error;
+      seen.add(key);
+    } else if (heroIds[0] !== shortlist[index]) throw error;
+
+    const reason = pair
+      ? option.reason + (evidence ? "\n事实依据 · " + evidence : "")
+      : recommendations[index].reason;
+    return { heroIds, lanes, title, reason, risk, response, ...(evidence !== undefined && { evidence }) };
   });
-  return { ...decision, options };
+  return { shortlist, options, source: value.source };
 }
 
 export function remainingPartner(previous: BPAnalysis | undefined, context: AnalysisContext): BPAnalysis | undefined {

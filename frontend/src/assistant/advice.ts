@@ -1,4 +1,6 @@
-import { canPair, readPairReview, readReviewRoute, type PairInputs, type PairReview, type ReviewRoute, type ReviewStrategy } from "./pairReview.ts";
+import { canPair } from "./draftOption.ts";
+import { isRecord } from "./responseChecks.ts";
+import { readPairReview, readReviewRoute, type PairInputs, type PairReview, type ReviewRoute, type ReviewStrategy } from "./pairReview.ts";
 import { streamReply, type ChatEvents } from "./chatStream.ts";
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import { snapshotDate, type Catalog } from "../heroes/catalog.ts";
@@ -90,10 +92,6 @@ export type AnalyticsEvidence = {
 };
 export type AssistantReply = { reply: string; pairReview?: PairReview; reviewRoute?: ReviewRoute;
   evidence?: LookupEvidence; analyticsEvidence?: AnalyticsEvidence };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function validScope(value: unknown, league: unknown): value is ReviewScope {
   if (!isRecord(value) || value.leagueId !== league || typeof league !== "string" || !/^\d{1,32}$/.test(league)) return false;

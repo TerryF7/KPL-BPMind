@@ -7,7 +7,7 @@ import { ReviewSession, reviewKey, type ReviewTask } from "../src/assistant/revi
 import { newSeries, recordHero } from "../src/draft/series.ts";
 
 const heroes = Array.from({ length: 28 }, (_, i) => ({
-  id: String(100 + i), name: "合成" + i, roles: [], lanes: ["游走"], avatar: "",
+  id: String(100 + i), name: "合成" + i, roles: [], lanes: [i === 20 ? "中路" : "游走"], avatar: "",
 }));
 const catalog = { heroes, fetchedAt: "2026-10-01", sourceUrl: "" };
 const connection = { id: "test", model: "fixture", provider: "openai" as const, baseUrl: "https://example.invalid/v1" };
@@ -67,6 +67,10 @@ test("rejects stale decisions, fabricated actions and missing last-pick citation
   assert.throws(() => parse(19, d => { d.reviewRoute.turn = 18; }), /执行方式/);
   assert.throws(() => parse(1, d => { d.reviewRoute.execution = "local"; }), /执行方式/);
   assert.throws(() => parse(1, d => { d.pairReview.options[0].title = "选用 合成21（游走）"; }), /候选/);
+  assert.throws(() => parse(1, d => {
+    d.pairReview.options[0].title = "禁用 合成21（打野）";
+    d.pairReview.options[0].lanes = ["打野"];
+  }), /候选/);
   assert.throws(() => parse(20, d => { d.pairReview.options[0].facts.push({ id: "p0_last", role: "opponent", text: "虚构" }); }), /候选/);
   assert.throws(() => parse(8, d => { d.pairReview = answer(9).pairReview; }), /候选/);
   assert.throws(() => parse(9, d => { d.pairReview = answer(8).pairReview; }), /候选/);

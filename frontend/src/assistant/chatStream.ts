@@ -1,3 +1,5 @@
+import { isRecord } from "./responseChecks.ts";
+
 type Step = {
   step: string; status: string; kind: string; ms: number; retry: number; tokens?: number;
   refs: number[]; deps: string[]; callId?: string; reason?: string;
@@ -57,9 +59,6 @@ function stepLabel(value: unknown) {
 
 const invalid = "未能核实本次咨询的执行记录，请重试。";
 
-function record(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 function amount(value: unknown) {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new Error(invalid);
   return value;
@@ -71,7 +70,7 @@ function code(value: unknown) {
 }
 
 function readStep(value: unknown): Step {
-  if (!record(value) || !Array.isArray(value.refs) || !Array.isArray(value.deps)
+  if (!isRecord(value) || !Array.isArray(value.refs) || !Array.isArray(value.deps)
       || (value.callId != null && !/^[a-f0-9]{16}$/.test(code(value.callId)))) throw new Error(invalid);
   return {
     step: stepLabel(value.step), kind: kinds.get(code(value.kind)) ?? "子任务", ms: amount(value.ms),
@@ -84,13 +83,13 @@ function readStep(value: unknown): Step {
 }
 
 function readTrace(value: unknown, traceId: string): ChatTrace {
-  if (!record(value) || value.traceId !== traceId || !Array.isArray(value.steps) || value.steps.length > 128) {
+  if (!isRecord(value) || value.traceId !== traceId || !Array.isArray(value.steps) || value.steps.length > 128) {
     throw new Error(invalid);
   }
   let budget: Budget | undefined;
   if (value.budget != null) {
     const b = value.budget;
-    if (!record(b)) throw new Error(invalid);
+    if (!isRecord(b)) throw new Error(invalid);
     budget = { ms: amount(b.ms), steps: amount(b.steps), requests: amount(b.requests),
       tokens: b.tokens == null ? undefined : amount(b.tokens) };
   }
@@ -120,7 +119,7 @@ export async function streamReply(response: Response, signal: AbortSignal, event
         if (!line.trim()) continue;
         let frame: unknown;
         try { frame = JSON.parse(line); } catch { throw new Error(invalid); }
-        if (!record(frame)) throw new Error(invalid);
+        if (!isRecord(frame)) throw new Error(invalid);
         traceId ||= code(frame.traceId);
         if (!/^[a-f0-9]{32}$/.test(traceId) || frame.traceId !== traceId) throw new Error(invalid);
         if (frame.type === "progress") {

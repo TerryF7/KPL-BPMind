@@ -4,7 +4,7 @@ import type { Catalog } from "../src/heroes/catalog.ts";
 import { analysisContext, eligibleFeatures, forecastMatchup, readBPAnalysis, remainingPartner, requestBPAnalysis } from "../src/assistant/bpAnalysis.ts";
 import { finishGame, newPeakSeries, newSeries, recordHero } from "../src/draft/series.ts";
 
-const heroes = Array.from({ length: 24 }, (_, i) => ({ id: String(100 + i), name: `样例${i}`, roles: ["测试职业"], lanes: ["测试分路"], avatar: "" }));
+const heroes = Array.from({ length: 24 }, (_, i) => ({ id: String(100 + i), name: `样例${i}`, roles: ["测试职业"], lanes: ["中路"], avatar: "" }));
 const catalog: Catalog = { fetchedAt: "2026-01-01", sourceUrl: "https://example.invalid", heroes: [
   ...heroes, { ...heroes[0], id: "999", scopeNote: "仅图鉴" },
 ] };
@@ -108,14 +108,38 @@ test("the cached answer reuses only the explanation belonging to the selected he
     heroId: h.id, reason: "战术推断 · 先手开团\n事实依据 · " + h.name + "出场 " + (i + 2) + " 局。",
   }));
   const options = recommendations.map(r => ({
-    heroIds: [r.heroId], lanes: ["测试分路"], title: "选用", reason: "本地补位", risk: "风险", response: "应对",
+    heroIds: [r.heroId], lanes: ["中路"], title: "选用 样例" + (Number(r.heroId) - 100) + "（中路）",
+    reason: "本地补位", risk: "风险", response: "应对",
   }));
   const body = { recommendations, winEstimate: null, decision: { shortlist: recommendations.map(r => r.heroId), options, source: "合成" } };
   const result = readBPAnalysis(body, context, all);
   assert.deepEqual(result.decision!.options.map(o => o.reason), recommendations.map(r => r.reason));
   assert.equal(options[0].reason, "本地补位");
-  assert.throws(() => readBPAnalysis({ ...body, decision: { ...body.decision, options: [{ ...options[0], evidence: 3 }] } },
+  assert.throws(() => readBPAnalysis({ ...body, decision: { ...body.decision, options: [{ ...options[0], evidence: 3 }, options[1]] } },
     context, all), /组合/);
+});
+
+test("every single-pick and ban response binds the displayed title and chat order to the pins", () => {
+  for (let turn = 1; turn <= 20; turn++) {
+    if ([6, 8, 18].includes(turn)) continue;
+    const context = analysisContext(afterMoves(turn - 1), catalog)!;
+    assert.ok("kind" in context);
+    const label = context.kind === "ban" ? "禁用 " : "选用 ";
+    const candidates = context.legalHeroes.slice(0, 4).map(h => ({
+      heroIds: [h.id], lanes: ["中路"], title: label + h.name + "（中路）", reason: "理由", risk: "风险", response: "应对",
+    }));
+    const [first, second, third, extra] = candidates;
+    const shortlist = candidates.slice(0, 3).map(c => c.heroIds[0]);
+    const recommendations = shortlist.map(heroId => ({ heroId, reason: "理由" }));
+    const parse = (options: unknown[]) => readBPAnalysis({
+      recommendations, winEstimate: null, decision: { options, shortlist, source: "合成" },
+    }, context, { recommendations: true, winEstimate: false });
+    assert.equal(parse([first, second, third]).decision?.options[0].title, first.title);
+    for (const invalid of [
+      [third, second, first], [second, second, third], [first, second], [extra, second, third], candidates,
+      [{ ...first, title: extra.title }, second, third], [{ ...first, title: "错误动作" }, second, third],
+    ]) assert.throws(() => parse(invalid), /组合/, "turn " + turn);
+  }
 });
 
 test("one joint choice survives locking either pick, but not an unrelated hero", () => {
@@ -124,10 +148,17 @@ test("one joint choice survives locking either pick, but not an unrelated hero",
   const start = analysisContext(afterMoves(5), pool, clubs)!;
   assert.ok("blueTeamId" in start && start.blueTeamId === clubs.A && start.redTeamId === clubs.B);
   const heroIds = ["105", "106"];
-  const option = { heroIds, lanes: ["中路", "打野"], title: "组合", reason: "联动", evidence: "同队 12 局。", risk: "保护", response: "应对" };
+  const option = { heroIds, lanes: ["中路", "打野"], title: "选用 样例5（中路） + 样例6（打野）",
+    reason: "联动", evidence: "同队 12 局。", risk: "保护", response: "应对" };
   const body = { recommendations: heroIds.map(heroId => ({ heroId, reason: "推荐" })), winEstimate: estimate,
     decision: { shortlist: heroIds, options: [option], source: "合成" } };
   const result = readBPAnalysis(body, start, all);
+  const backup = { ...option, heroIds: ["105", "108"], title: "选用 样例5（中路） + 样例8（打野）" };
+  const parse = (options: typeof option[]) => readBPAnalysis({ ...body, decision: { ...body.decision, options } }, start, all);
+  assert.equal(parse([option, backup]).decision?.options.length, 2);
+  assert.throws(() => parse([backup, option]));
+  assert.throws(() => parse([option, option]));
+  assert.throws(() => parse([{ ...option, title: backup.title }]));
   assert.equal(result.decision?.options[0].reason, "联动\n事实依据 · 同队 12 局。");
   for (const index of [5, 6, 7]) {
     const next = analysisContext(recordHero(afterMoves(5), heroes[index]), pool, clubs)!;
