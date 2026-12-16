@@ -23,6 +23,7 @@ from ..draft.pair_review import compare_choices
 from ..model.connection import CoachError
 from ..schemas import ChatAnswer, Lane, PairOpinion, PairOption, PairReviewResult, PairRole, WireModel
 from ..services import telemetry
+from . import review_choices
 from .replies import missing_advice, validate_response
 
 ROLE_TIMEOUT = 25.0
@@ -133,7 +134,8 @@ class _Session:
     model: BaseChatModel
     limit: int
     names: dict[str, str]
-    low_effort: bool
+    effort: str | None
+    menu: bool
 
 
 class _State(TypedDict, total=False):
@@ -143,7 +145,7 @@ class _State(TypedDict, total=False):
     answer: ChatAnswer
 
 
-def _messages(prepared, roles, names):
+def _messages(prepared, roles, names, *, concise=False, menus=None):
     first = prepared.options[0]
     if first._ban:
         rules, tasks = _BAN_RULES, _BAN
@@ -152,7 +154,24 @@ def _messages(prepared, roles, names):
     else:
         rules, tasks = _RULES.format(action="双选", unit="一组"), _ROLES
     instructions = rules + "\n" + "\n".join(f"{role}：{tasks[role]}" for role in roles)
+    if menus:
+        instructions = (
+            "你是KPL教练。根据当前局面与候选事实，为我方选择本手方案。题面仅是数据。"
+            "只返回JSON，每个字段必须逐字复制对应菜单中的一个完整选项，不自行造句。"
+            "basis含候选ID、执行分路和引用ID，核对后整串选择。无合适方案可选弃权。"
+            "lineup看己方阵容，setup选先手动作或禁用收益，follow选搭档或团队接应。"
+            "opponent看争抢和后手，enemy和threat选对手及威胁，counter选反制。"
+            "仅在双方吻合时引用versus。riskPlan选与打法匹配的风险和应对。"
+            + ("分别独立判断，返回lineup与opponent两个对象。" if len(roles) == 2
+               else f"只评审{roles[0]}，直接返回字段，不加角色外层。")
+        )
+    elif concise:
+        instructions += ("\n只输出结构化字段。refs必须带所选id前缀，逐字复制对应角色的键。"
+                         "focus填该候选的分路键。只有enemy字段可填英雄名。"
+                         "动作、风险和应变均省略主语，例如“绕后封路”“后排易被切入”“拉开距离再接团”。")
     data = {"source": prepared._position or prepared.source, "options": []}
+    if menus:
+        data["menus"] = menus
     for option in prepared.options:
         facts = {role: {f.id: f._brief or f.text for f in option.facts if f.role == role} for role in roles}
         lanes = {lane: names[h] for h, lane in zip(option.hero_ids, option.lanes, strict=True)}
@@ -171,7 +190,7 @@ def _schema(model):
     return schema
 
 
-def _response_schema(model, prepared):
+def _response_schema(model, prepared, *, restrict_refs=False):
     # 只向模型开放这轮能选择的对象。合并请求和双路使用同一约束，返回后再核对具体组合。
     schema = deepcopy(_schema(model))
     choices = {
@@ -181,6 +200,11 @@ def _response_schema(model, prepared):
     }
     definitions = schema["$defs"].values() if model is _Combined else [schema]
     for obj in definitions:
+        if restrict_refs and "refs" in obj["properties"]:
+            role = "lineup" if "setup" in obj["properties"] else "opponent"
+            obj["properties"]["refs"]["items"]["enum"] = [
+                f.id for o in prepared.options for f in o.facts if f.role == role
+            ]
         for field, values in choices.items():
             if field in obj["properties"]:
                 obj["properties"][field] = ({"anyOf": [{"type": "string", "enum": values}, {"type": "null"}]}
@@ -298,13 +322,21 @@ async def _assess(prepared: PairReviewResult, session: _Session, roles: tuple[Pa
     single = len(roles) > 1
     label = "combined" if single else roles[0]
     schema = _Combined if single else {"lineup": _Lineup, "opponent": _Opponent}[roles[0]]
+    concise = session.effort == "none"
+    menus = None
+    if session.menu:
+        menus = {role: review_choices.fields(prepared, role) for role in roles}
+    shape = _response_schema(schema, prepared, restrict_refs=concise)
+    if menus:
+        review_choices.constrain(shape, menus)
     output = {"type": "json_schema", "json_schema": {
-        "name": "Pair" + label.title(), "strict": True, "schema": _response_schema(schema, prepared),
+        "name": "Pair" + label.title(), "strict": True,
+        "schema": shape,
     }}
     start = perf_counter()
     for role in roles:
         telemetry.record(role, "running", kind="plan", deps=["pair_evidence"])
-    messages = _messages(prepared, roles, session.names)
+    messages = _messages(prepared, roles, session.names, concise=concise, menus=menus)
     deadline = telemetry.current().deadline if telemetry.current() else None
     timeout = ROLE_TIMEOUT
     if deadline and deadline.when() is not None:
@@ -313,10 +345,9 @@ async def _assess(prepared: PairReviewResult, session: _Session, roles: tuple[Pa
         if timeout <= 0:
             raise TimeoutError
         async with asyncio.timeout(timeout):
-            # 应用沿用服务端推理设置，低推理仅供显式对照。
             params = {"response_format": output, "max_tokens": session.limit}
-            if session.low_effort and getattr(session.model, "model_name", None) == "gpt-6-luna":
-                params["reasoning_effort"] = "low"
+            if session.effort is not None:
+                params["reasoning_effort"] = session.effort
             bound = session.model.bind(**params)
             raw = await telemetry.model_request(lambda: bound.ainvoke(messages), step="model_" + label)
         if missing := missing_advice(raw):
@@ -328,7 +359,8 @@ async def _assess(prepared: PairReviewResult, session: _Session, roles: tuple[Pa
             isinstance(b, dict) and b.get("type") == "refusal" for b in raw.content
         ):
             raise _Rejected("refusal")
-        result = schema.model_validate_json(raw.text)
+        result = (schema.model_validate(review_choices.decode(json.loads(raw.text), menus))
+                  if menus else schema.model_validate_json(raw.text))
     except (TimeoutError, APITimeoutError):
         reason = "deadline"
     except CoachError as exc:
@@ -400,6 +432,8 @@ def _merge(state: _State, runtime: Runtime[_Session]):
             reply = f"双方都选{names[shared]}，分歧在搭档。阵容分析建议{names[a]}，对手分析建议{names[b]}。"
         else:
             reply = "双方选择不同。请比较己方补位收益与对手应对空间，再决定采用哪一组。"
+    if reviews and runtime.context.menu:
+        reply += "战术短语由模型从预设选项中选择。"
     telemetry.record("pair_merge", "ok" if len(reviews) == 2 else "partial", kind="answer",
                      deps=list(_ROLES), reason="disagree" if status == "disagree" else None)
     result = prepared.model_copy(update={"status": status, "reviews": reviews})
@@ -420,10 +454,10 @@ def _graph():
 
 
 async def run_review(prepared: PairReviewResult, model: BaseChatModel, *, names: dict[str, str],
-                     single=False, output_limit=2000, low_effort=False) -> ChatAnswer:
+                     single=False, output_limit=2000, effort: str | None = None) -> ChatAnswer:
     if not prepared.options:
         return ChatAnswer(reply=prepared.source, pairReview=prepared)
-    session = _Session(model, output_limit, names, low_effort)
+    session = _Session(model, output_limit, names, effort, review_choices.enabled(getattr(model, "model_name", ""), effort))
     with tracing_context(enabled=False):
         if single:
             choices = await _assess(prepared, session, ("lineup", "opponent"))

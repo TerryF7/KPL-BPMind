@@ -136,7 +136,7 @@ def test_reasoning_control_only_changes_effort():
     options = []
     for low in (True, False):
         with telemetry.tracing():
-            asyncio.run(pair_review.run_review(prepared, Capture(2000), names=names, low_effort=low))
+            asyncio.run(pair_review.run_review(prepared, Capture(2000), names=names, effort="low" if low else None))
     assert len(options) == 4
     for low, default in zip(options[:2], options[2:], strict=True):
         assert low.pop("reasoning_effort") == "low"

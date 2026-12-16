@@ -18,9 +18,9 @@ from .stages import CONTINUATIONS
 class Requests:
     """在 HTTP 发送边界核对预算与会商角色，不保留请求体或供应商原文。"""
 
-    def __init__(self, limit, schemas, *, low_effort=False):
+    def __init__(self, limit, schemas, *, effort=None):
         self.limit = limit
-        self.effort = "low" if low_effort else None
+        self.effort = effort
         self.remaining = set(schemas)
         self.budget = Budget(len(self.remaining))
         self.failed = False
@@ -46,10 +46,10 @@ class Requests:
         self.usage[role] = token_usage(_object(await response.aread()))
 
 
-async def assess(q: Question, arm: Arm, names, connection, *, low_effort=False):
+async def assess(q: Question, arm: Arm, names, connection, *, effort=None):
     single = arm == "single"
     limit = LIMITS[arm]
-    capture = Requests(limit, ["PairCombined"] if single else ["PairLineup", "PairOpponent"], low_effort=low_effort)
+    capture = Requests(limit, ["PairCombined"] if single else ["PairLineup", "PairOpponent"], effort=effort)
     start = perf_counter()
     with telemetry.tracing() as trace:
         telemetry.route("pair_review", max_requests=COST[arm])
@@ -63,7 +63,7 @@ async def assess(q: Question, arm: Arm, names, connection, *, low_effort=False):
                     watched = ObservedConnection(connection, capture)
                     async with model_session(watched, max_tokens=limit) as model:
                         answer = await run_review(q.prepared, model, names=names, single=single,
-                                                  output_limit=limit, low_effort=low_effort)
+                                                  output_limit=limit, effort=effort)
         except TimeoutError:
             reviews = []
             failures = {"lineup": "deadline", "opponent": "deadline"}
@@ -122,7 +122,7 @@ async def collect(batch: Batch, names, connection=None, *, progress=None):
                 for arm in arms:
                     if stopped:
                         return
-                    row, failed = await assess(q, arm, names, connection, low_effort=batch.low_effort)
+                    row, failed = await assess(q, arm, names, connection, effort=batch.effort)
                     group[arm] = row
                     batch.save()
                     if progress:

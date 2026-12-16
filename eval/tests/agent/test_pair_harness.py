@@ -136,7 +136,7 @@ def test_background_cannot_duplicate_or_substitute_a_required_reference():
         result.check(q, "dual")
 
 
-def transport(monkeypatch, *, error=False, low=False):
+def transport(monkeypatch, *, error=False, effort=None):
     calls = []
 
     def endpoint(request):
@@ -144,13 +144,27 @@ def transport(monkeypatch, *, error=False, low=False):
         name = data["text"]["format"]["name"]
         combined = name == "PairCombined"
         assert data["max_output_tokens"] == (4000 if combined else 2000)
-        assert (data.get("reasoning") or {}).get("effort") == ("low" if low else None)
+        assert (data.get("reasoning") or {}).get("effort") == effort
         calls.append(name)
         if error:
             return httpx.Response(429, json={"error": {"message": "sensitive"}})
-        option = json.loads(data["input"][-1]["content"])["options"][0]
+        payload = json.loads(data["input"][-1]["content"])
+        option = payload["options"][0]
         output = {}
         for role, facts in option["facts"].items():
+            if effort == "none":
+                schema = data["text"]["format"]["schema"]
+                obj = schema["$defs"]["_" + role.title()] if combined else schema
+                if data["model"] == "qwen4-max":
+                    menu = payload["menus"][role]
+                    assert set(obj["required"]) == set(menu)
+                    assert {k: v["enum"] for k, v in obj["properties"].items()} == menu
+                    output[role] = {k: v[0] for k, v in menu.items()}
+                    continue
+                refs = obj["properties"]["refs"]["items"]["enum"]
+                expected = [key for item in payload["options"]
+                            for key in item["facts"][role]]
+                assert refs == expected
             if role == "lineup":
                 actions = dict(setup="清线", follow="接团")
             else:
@@ -215,16 +229,69 @@ def test_provider_failure_leaves_reservation_and_no_raw_error(monkeypatch):
 
 def test_effort_is_explicit_and_resume_rejects_switch(monkeypatch):
     conn = ModelConnection("openai", "gpt-6-luna", "unused", "https://example.invalid")
-    calls = transport(monkeypatch, low=True)
+    calls = transport(monkeypatch, effort="low")
     qs, names = questions(1)
     current = batch.Batch.create("low", qs, ["single", "dual"], conn, 3, low_effort=True)
     asyncio.run(runner.collect(current, names, conn))
-    assert len(calls) == 3 and batch.read("low").low_effort
+    assert len(calls) == 3 and batch.read("low").effort == "low"
     assert "显式低推理" in report.render(report.groups(current))[0]
     with pytest.raises(ValueError, match="新批次"):
-        asyncio.run(runner.collect(current.model_copy(update={"low_effort": False}), names, conn))
+        asyncio.run(runner.collect(current.model_copy(update={"effort": None}), names, conn))
     with pytest.raises(ValueError, match="低推理"):
         batch.Batch.create("mock", qs, ["dual"], None, None, low_effort=True)
+
+
+@pytest.mark.parametrize("provider,model", [
+    ("qwen", "deepseek-v4.1-flash-1214"), ("qwen", "qwen4-max"),
+    ("deepseek", "deepseek-flash"), ("deepseek", "deepseek-v4-pro"),
+])
+def test_short_reviews_bind_effort_and_role_specific_refs(monkeypatch, provider, model):
+    conn = ModelConnection(provider, model, "unused")
+    calls = transport(monkeypatch, effort="none")
+    qs, names = questions(1)
+    current = batch.Batch.create("short", qs, ["single", "dual"], conn, 3)
+    asyncio.run(runner.collect(current, names, conn))
+    assert sorted(calls) == ["PairCombined", "PairLineup", "PairOpponent"]
+    assert batch.read("short").effort == "none"
+    assert current.menu == (model == "qwen4-max")
+    assert all(row.full for row in current.results["1"].values())
+    assert ("预设战术短语" in report.render(report.groups(current))[0]) == current.menu
+    assert "关闭思考" in report.render(report.groups(current))[0]
+    assert ModelConnection(provider, model, "unused", "https://example.invalid").review_effort is None
+    assert ModelConnection(provider, "other", "unused").review_effort is None
+    with pytest.raises(ValueError, match="新批次"):
+        asyncio.run(runner.collect(current.model_copy(update={"effort": None}), names, conn))
+
+
+def test_old_batch_keeps_original_effort():
+    qs, _ = questions(1)
+    data = batch.Batch.create("old", qs, ["dual"], None, None).model_dump(by_alias=True)
+    data.pop("effort")
+    data.pop("menu")
+    for old in (False, True):
+        assert batch.Batch.model_validate(dict(data, low_effort=old)).effort == ("low" if old else None)
+
+
+def test_review_menu_rejects_unknown_choices_and_preserves_abstentions():
+    from bpmind.agent import review_choices
+
+    qs, _ = questions(3)
+    prepared = qs[-1].prepared
+    fields = review_choices.fields(prepared, "opponent")
+    menus = {"opponent": fields}
+    item = {key: values[0] for key, values in fields.items()}
+    for basis in fields["basis"][:-1]:
+        decoded = review_choices.decode(dict(item, basis=basis), menus)
+        prefix = decoded["optionId"] + "_"
+        assert {prefix + "last", prefix + "contest"} <= set(decoded["refs"])
+        assert all(ref.startswith(prefix) for ref in decoded["refs"])
+    for changes in ({"basis": "p1|打野|p2_fit"}, {"riskPlan": "任意文本"}, {"counter": 0}, {"extra": "x"}):
+        with pytest.raises(ValueError):
+            review_choices.decode(dict(item, **changes), menus)
+    declined = review_choices.decode(dict(item, basis="弃权"), menus)
+    assert declined["optionId"] is None and not declined["refs"]
+    with pytest.raises(ValueError):
+        review_choices.decode({"opponent": item}, {**menus, "lineup": review_choices.fields(prepared, "lineup")})
 
 
 def test_partial_and_interrupted_are_not_complete_opinions():

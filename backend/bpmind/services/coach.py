@@ -118,7 +118,7 @@ async def _pair_review(request: ReviewInputs, connect: Callable[[], ModelConnect
     limit = 4000 if single else 2000
     async with model_session(connection, max_tokens=limit) as model:
         return routed(await run_review(prepared, model, names={h.id: h.name for h in request.roster},
-                                       single=single, output_limit=limit))
+                                       single=single, output_limit=limit, effort=connection.review_effort))
 
 
 async def answer(request: ChatRequest, connection: ModelConnection, *, draft_only=False) -> ChatAnswer:

@@ -25,6 +25,8 @@ class CoachError(Exception):
 PROVIDER_URLS = {
     "openai": "https://api.openai.com/v1",
     "openrouter": "https://openrouter.ai/api/v1",
+    "deepseek": "https://api.deepseek.com",
+    "qwen": "https://maas.qianwenaiapi.com/compatible-mode/v1",
 }
 
 
@@ -63,6 +65,15 @@ class ModelConnection:
     @property
     def endpoint(self) -> str:
         return self.base_url or PROVIDER_URLS[self.provider]
+
+    @property
+    def review_effort(self) -> str | None:
+        """仅对已知端点的短评审关闭思考，避免推理占满结构化输出额度。"""
+        if self.endpoint == PROVIDER_URLS["qwen"] and self.model in {"deepseek-v4.1-flash-1214", "qwen4-max"}:
+            return "none"
+        if self.endpoint == PROVIDER_URLS["deepseek"] and self.model in {"deepseek-flash", "deepseek-v4-pro"}:
+            return "none"
+        return None
 
     def client(self) -> AsyncOpenAI:
         from openai import AsyncOpenAI
@@ -118,9 +129,9 @@ async def probe_connection(connection: ModelConnection) -> None:
     try:
         async with connection.client() as client:
             # OpenRouter lists its models publicly. Its current-key endpoint requires authentication.
-            openai = connection.provider == "openai"
-            metadata = await client.get("/models" if openai else "/key", cast_to=object)
-        if not isinstance(metadata, dict) or not isinstance(metadata.get("data"), list if openai else dict):
+            router = connection.provider == "openrouter"
+            metadata = await client.get("/key" if router else "/models", cast_to=object)
+        if not isinstance(metadata, dict) or not isinstance(metadata.get("data"), dict if router else list):
             raise CoachError(502, "服务商未返回有效的认证端点响应。")
     except APITimeoutError as error:
         raise CoachError(504, "服务商响应超时，请稍后重试。") from error

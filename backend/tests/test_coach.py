@@ -483,6 +483,8 @@ def test_open_questions_and_current_side_scope(client, question, monkeypatch, te
 @pytest.mark.parametrize(("provider", "address"), [
     ("openai", "https://api.openai.com/v1/responses"),
     ("openrouter", "https://openrouter.ai/api/v1/responses"),
+    ("deepseek", "https://api.deepseek.com/responses"),
+    ("qwen", "https://maas.qianwenaiapi.com/compatible-mode/v1/responses"),
 ])
 def test_panel_saves_and_uses_verified_connection(client, question, monkeypatch, provider, address):
     headers = {"Authorization": "Bearer synthetic-panel-key", "X-BPMind-Provider": provider,
@@ -497,11 +499,11 @@ def test_panel_saves_and_uses_verified_connection(client, question, monkeypatch,
         assert request.headers["Authorization"] == headers["Authorization"]
         assert "openai-organization" not in request.headers and "openai-project" not in request.headers
         if request.method == "GET":
-            endpoint = "models" if provider == "openai" else "key"
+            endpoint = "key" if provider == "openrouter" else "models"
             assert str(request.url) == address.removesuffix("responses") + endpoint
             assert not request.content
             received.append(endpoint)
-            return httpx.Response(200, json={"data": [] if provider == "openai" else {"label": "synthetic"}})
+            return httpx.Response(200, json={"data": {"label": "synthetic"} if provider == "openrouter" else []})
         assert request.method == "POST" and str(request.url) == address
         body = json.loads(request.content)
         assert body["model"] == "selected/model" and body["store"] is False
@@ -517,7 +519,7 @@ def test_panel_saves_and_uses_verified_connection(client, question, monkeypatch,
     ))
     result = client.post("/api/ai/connection/test", headers=headers)
     assert result.status_code == 200 and "synthetic-panel-key" not in result.text
-    assert received == ["models" if provider == "openai" else "key"]
+    assert received == ["key" if provider == "openrouter" else "models"]
     metadata = result.json()["connection"]
     assert set(metadata) == {"provider", "model", "baseUrl", "id"}
     assert metadata["baseUrl"] == coach.PROVIDER_URLS[provider]
@@ -537,7 +539,7 @@ def test_panel_saves_and_uses_verified_connection(client, question, monkeypatch,
         restored = reopened.post(restore_path, headers={**same_origin, **saved})
         assert restored.status_code == 200 and restored.json() == {"apiKey": "synthetic-panel-key"}
         assert restored.headers["cache-control"] == "no-store"
-        assert received == ["models" if provider == "openai" else "key"] * 2
+        assert received == ["key" if provider == "openrouter" else "models"] * 2
         result = reopened.post("/api/ai/chat", headers=saved, json=question)
     assert result.status_code == 200 and result.json()["evidence"]["heroes"][0]["id"] == "101"
     assert len(received) == 4

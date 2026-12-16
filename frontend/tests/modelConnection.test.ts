@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultBaseUrls, normalizeBaseUrl } from "../src/assistant/modelConnection.ts";
+import { defaultBaseUrls, defaultModels, normalizeBaseUrl, providerNames, savedConnection } from "../src/assistant/modelConnection.ts";
 
 test("default base URLs point to official provider endpoints", () => {
   assert.equal(defaultBaseUrls.openai, "https://api.openai.com/v1");
+  assert.equal(defaultModels.openai, "gpt-6.2-sol");
+  assert.equal(providerNames.deepseek, "DeepSeek");
+  assert.equal(defaultBaseUrls.deepseek, "https://api.deepseek.com");
+  assert.equal(defaultModels.deepseek, "deepseek-flash");
+  assert.equal(defaultBaseUrls.qwen, "https://maas.qianwenaiapi.com/compatible-mode/v1");
+  assert.equal(defaultModels.qwen, "qwen4-max");
   assert.equal(defaultBaseUrls.openrouter, "https://openrouter.ai/api/v1");
 });
 
@@ -29,4 +35,19 @@ test("normalizeBaseUrl rejects malformed, credentialed, or unsafe URLs", () => {
   ]) {
     assert.equal(normalizeBaseUrl(invalid), null, `expected ${invalid} to be rejected`);
   }
+});
+
+test("restores DeepSeek and Qwen profiles without accepting inherited provider names", async t => {
+  for (const provider of ["deepseek", "qwen"] as const) {
+    const connection = { id: "test", provider, model: defaultModels[provider] };
+    const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ connection }));
+    assert.deepEqual(await savedConnection(new AbortController().signal), {
+      ...connection, baseUrl: defaultBaseUrls[provider],
+    });
+    mock.mock.restore();
+  }
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    connection: { id: "test", provider: "constructor", model: "test" },
+  }));
+  await assert.rejects(savedConnection(new AbortController().signal), /模型连接信息不完整/);
 });

@@ -66,7 +66,7 @@ flowchart TB
 
 自适应比较各方案的已知争抢人数、红方末选合法人数和可补位人数。任一指标出现不同的已知值，或两队各自出场数最高的方案没有交集，就独立评审。出场按候选各自在指定分路的当年局数求和，要求两队记录齐全且最高值均大于零。未知不计作零。只有一个方案或无上述差异时合并评审。无适配候选不请求模型。
 
-[评审图](../backend/bpmind/agent/pair_review.py)复用 LangGraph。独立评审时两个角色使用同一连接，各自只看本角色的依据，不读彼此结论。单次限 25 秒，整轮限 45 秒，沿用服务端推理设置。程序核对以下内容并合并结果，不追加裁决请求。
+[评审图](../backend/bpmind/agent/pair_review.py)复用 LangGraph。独立评审时两个角色使用同一连接，各自只看本角色的依据，不读彼此结论。单次限 25 秒，整轮限 45 秒。程序核对以下内容并合并结果，不追加裁决请求。
 
 - 阵容分析必引同一候选的 `_fit`，对手分析必引 `_contest`，第 18、19 手还须引用 `_last`。禁用按目标被封锁或被对方拿到两种假设推演。未有对方选人时不捏造威胁来源。
 - 引用历史交手时，己方反制分路与对方施压英雄都须吻合。否则该记录移入 `backgroundRef`，不能代替必引依据。直接和背景引用合计最多三条。
@@ -74,7 +74,16 @@ flowchart TB
 - 回答的 `reviewRoute` 记录手次、请求策略、实际执行路径和原因。`pairReview` 保留 `options`、`reviews`、`source` 和 `status`。双方选择相同为 `agree`，不同为 `disagree`。一方超时、弃权或未通过核验时标为 `partial`，保留另一方意见。无有效意见或未连接时返回本地方案 `local`，无候选为 `empty`。
 - 流式轨迹按角色记录首个失败原因，如引用错误 `invalid_reference`、缺必引项 `missing_reference`、执行者冲突 `actor_conflict`、越过禁选阶段 `pick_stage` 和统计复述 `stat_restatement`。不保存未通过的草稿。文字规则可能误拦，无法证明战术动作成立。
 
-[同题对照](../eval/agent/README.md#逐手评审)用 gpt-6-luna 对 68 个真实窗口和 12 个模拟补位分别核验。复用未改动的选人结果并复测 40 道禁用题后，单、双 Agent 均完整交付 79/80 题。双路中位耗时 8.33 秒，单路 10.20 秒，双路多用 18.0% Token。自适应按预先选择的路径回放，完整交付 80/80 题。每手仅 4 题，分歧和交付率均不能说明战术更优。
+[模型连接](../backend/bpmind/model/connection.py)仅对下列端点和模型的逐手评审设置 `reasoning.effort=none`，给结构化意见留出输出额度。此时按角色枚举可引用的事实 ID，并提示省略英雄名。返回后仍核对所选方案和必引项。问答、普通推荐及其他模型沿用服务端默认推理设置。
+
+| 服务商 | 默认地址 | 适用模型 |
+|---|---|---|
+| [DeepSeek](https://api-docs.deepseek.com/zh-cn/guides/responses_api/) | `https://api.deepseek.com` | `deepseek-flash`、`deepseek-v4-pro` |
+| [千问](https://platform.qianwenai.com/docs/api-reference/chat/openai-responses) | `https://maas.qianwenaiapi.com/compatible-mode/v1` | `qwen4-max`、`deepseek-v4.1-flash-1214` |
+
+两种连接均用 `GET /models` 验证密钥，通过 `POST /responses` 咨询。DeepSeek 端点可能返回并行工具调用，服务端仍只允许每轮一次获授权的查询。切换服务商或更改地址时，页面不会把原地址的密钥发给新地址。千问已实测，DeepSeek 直连仅验证了模拟传输。详见[评测报告](agent-models.md)。
+
+通过千问调用 `qwen4-max` 时，单、双 Agent 都从[本手可选项](../backend/bpmind/agent/review_choices.py)中选择候选、分路、事实编号和战术短语。程序将必引事实与候选绑定，风险与应对成对列出。模型可弃权，选项越界时拒收，不猜测缺失字段。解码后仍核对交手对象和引用归属。预设措辞减少了格式错误，也限制了战术细节，界面会标明短语来源。
 
 ### 跨届查询如何处理超时
 

@@ -90,10 +90,11 @@ def calls(monkeypatch, client):
 
     @asynccontextmanager
     async def session(connection, *, max_tokens):
-        assert connection == "fixture"
+        assert connection.id == "fixture"
         yield SimpleNamespace(bind=bind)
 
-    monkeypatch.setattr(store, "current", lambda expected: SimpleNamespace(connection=expected))
+    monkeypatch.setattr(store, "current", lambda expected: SimpleNamespace(
+        connection=SimpleNamespace(id=expected, review_effort=None)))
     monkeypatch.setattr(coach, "model_session", session)
     return calls
 

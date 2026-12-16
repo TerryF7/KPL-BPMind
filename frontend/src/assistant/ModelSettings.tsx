@@ -1,11 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Cable, KeyRound, RefreshCw } from "lucide-react";
 import {
-  defaultBaseUrls, deleteConnection, normalizeBaseUrl, providerNames, restoreApiKey, testModelConnection,
+  defaultBaseUrls, defaultModels, deleteConnection, normalizeBaseUrl, providerNames, restoreApiKey, testModelConnection,
   type ModelConnection, type Provider,
 } from "./modelConnection";
-
-const defaultOpenAIModel = "gpt-6-luna";
 
 type SettingsDraft = { provider: Provider; model: string; baseUrl: string; apiKey?: string };
 
@@ -26,11 +24,11 @@ export function ModelSettings({ active, connection, onChange, reading, statusErr
   const [restored, setRestored] = useState<{ id: string; key: string } | null>(null);
   const [restoreError, setRestoreError] = useState<{ id: string; text: string } | null>(null);
   const provider = settingsDraft?.provider ?? connection?.provider ?? "openai";
-  const model = settingsDraft?.model ?? connection?.model ?? defaultOpenAIModel;
+  const model = settingsDraft?.model ?? connection?.model ?? defaultModels[provider];
   const baseUrl = settingsDraft?.baseUrl ?? connection?.baseUrl ?? defaultBaseUrls[provider];
   const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
   const showResetUrl = normalizedBaseUrl !== defaultBaseUrls[provider];
-  const savedKey = connection?.provider === provider ? connection : null;
+  const savedKey = connection?.provider === provider && connection.baseUrl === normalizedBaseUrl ? connection : null;
   const restoredKey = active && savedKey && restored?.id === savedKey.id ? restored.key : "";
   const apiKey = settingsDraft?.apiKey ?? restoredKey;
   const restoreId = active && savedKey && restored?.id !== savedKey.id ? savedKey.id : undefined;
@@ -158,7 +156,7 @@ export function ModelSettings({ active, connection, onChange, reading, statusErr
               setTouched({});
               edit({
                 provider: nextProvider,
-                model: reuseSaved ? connection.model : nextProvider === "openai" ? defaultOpenAIModel : "",
+                model: reuseSaved ? connection.model : defaultModels[nextProvider],
                 baseUrl: reuseSaved ? connection.baseUrl : defaultBaseUrls[nextProvider],
               });
             }}>
@@ -168,7 +166,7 @@ export function ModelSettings({ active, connection, onChange, reading, statusErr
           <div className="model-field">
             <label htmlFor={modelId}>模型 ID</label>
             <input className="field-surface" id={modelId} name="model" required value={model} maxLength={160} spellCheck={false} autoCapitalize="none"
-              placeholder={provider === "openai" ? defaultOpenAIModel : "例如 openai/gpt-4o-mini"} disabled={busy}
+              placeholder={defaultModels[provider] || "例如 openai/gpt-4o-mini"} disabled={busy}
               aria-invalid={!!(touched.model && modelError)} aria-describedby={touched.model && modelError ? modelId + "-error" : undefined}
               onBlur={() => setTouched(previous => ({ ...previous, model: true }))}
               onChange={event => edit({ provider, model: event.target.value, baseUrl, apiKey: settingsDraft?.apiKey })}/>
@@ -179,7 +177,7 @@ export function ModelSettings({ active, connection, onChange, reading, statusErr
           <div className="model-field-head">
             <label htmlFor={baseUrlId}>API 地址</label>
             {showResetUrl && <button type="button" className="text-button model-reset-url" disabled={busy}
-              onClick={() => { edit({ provider, model, baseUrl: defaultBaseUrls[provider], apiKey: settingsDraft?.apiKey }); }}>
+              onClick={() => { edit({ provider, model, baseUrl: defaultBaseUrls[provider] }); }}>
               恢复默认
             </button>}
           </div>
@@ -189,7 +187,7 @@ export function ModelSettings({ active, connection, onChange, reading, statusErr
             aria-describedby={touched.baseUrl && urlError ? baseUrlId + "-error" : undefined}
             placeholder={defaultBaseUrls[provider]}
             onBlur={() => setTouched(previous => ({ ...previous, baseUrl: true }))}
-            onChange={event => edit({ provider, model, baseUrl: event.target.value, apiKey: settingsDraft?.apiKey })}/>
+            onChange={event => edit({ provider, model, baseUrl: event.target.value })}/>
           <small className="field-note error" id={baseUrlId + "-error"} aria-live="polite">{touched.baseUrl && urlError}</small>
         </div>
         <div className="model-field">

@@ -1,9 +1,21 @@
-export const providerNames = { openai: "OpenAI", openrouter: "OpenRouter" };
+export const providerNames = { openai: "OpenAI", deepseek: "DeepSeek", qwen: "千问", openrouter: "OpenRouter" };
 export type Provider = keyof typeof providerNames;
 export const defaultBaseUrls: Record<Provider, string> = {
   openai: "https://api.openai.com/v1",
+  deepseek: "https://api.deepseek.com",
+  qwen: "https://maas.qianwenaiapi.com/compatible-mode/v1",
   openrouter: "https://openrouter.ai/api/v1",
 };
+export const defaultModels: Record<Provider, string> = {
+  openai: "gpt-6.2-sol",
+  deepseek: "deepseek-flash",
+  qwen: "qwen4-max",
+  openrouter: "",
+};
+
+function isProvider(name: unknown): name is Provider {
+  return typeof name === "string" && Object.hasOwn(providerNames, name);
+}
 export type ModelConnection = { id: string; provider: Provider; model: string; baseUrl: string };
 export type Credentials = { provider: Provider; model: string; baseUrl: string; apiKey: string };
 
@@ -42,7 +54,7 @@ function readConnection(body: unknown): ModelConnection {
   if (!body || typeof body !== "object" || !("connection" in body)) throw new Error("模型连接信息不完整，请重试。");
   const value = body.connection;
   if (!value || typeof value !== "object" || !("provider" in value) ||
-      (value.provider !== "openai" && value.provider !== "openrouter") ||
+      !isProvider(value.provider) ||
       !("model" in value) || typeof value.model !== "string" || !("id" in value) || typeof value.id !== "string")
     throw new Error("模型连接信息不完整，请重试。");
   const baseUrl = "baseUrl" in value && value.baseUrl !== undefined

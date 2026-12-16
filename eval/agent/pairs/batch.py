@@ -6,8 +6,9 @@ from contextlib import closing
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
+from bpmind.agent import review_choices
 from bpmind.draft.pair_review import prepare_review, review_route
 from kpl_core.rules import TURNS
 from bpmind.schemas import PairOpinion, PairReviewResult, PairRole
@@ -152,10 +153,23 @@ class Batch(Record):
     dataset_key: str
     plan: str
     limits: dict[Arm, int]
-    low_effort: bool = False
+    effort: Literal["none", "low"] | None = None
+    menu: bool = False
     questions: list[Question]
     results: dict[str, dict[Arm, Result]] = {}
     budget: int | None
+
+    @model_validator(mode="before")
+    @classmethod
+    def upgrade_effort(cls, value):
+        # 旧批次仅有 Luna 的低推理对照，不能按当前端点配置反推。
+        if isinstance(value, dict) and "low_effort" in value:
+            value = value.copy()
+            low = value.pop("low_effort")
+            if type(low) is not bool or "effort" in value:
+                raise ValueError("批次推理配置不明确")
+            value["effort"] = "low" if low else None
+        return value
 
     @classmethod
     def create(cls, run, questions, arms, connection, budget, *, low_effort=False):
@@ -165,7 +179,9 @@ class Batch(Record):
             raise ValueError("真实批次必须指定正数累计上限")
         if low_effort and (not live or connection.model != "gpt-6-luna"):
             raise ValueError("低推理对照仅用于已验证的 gpt-6-luna 真实模式")
-        return cls(run=run, mode="live" if live else "mock", budget=budget, low_effort=low_effort,
+        effort = connection.review_effort if live else None
+        return cls(run=run, mode="live" if live else "mock", budget=budget, effort="low" if low_effort else effort,
+                   menu=live and review_choices.enabled(connection.model, effort),
                    model=connection.model if live else "offline-script",
                    provider=connection.provider + "-" + records.digest(connection.endpoint)[:16] if live else "mock",
                    created=datetime.now().astimezone().isoformat(), code=code, revision=revision,
@@ -192,7 +208,7 @@ class Batch(Record):
                 raise ValueError("批次目录已有其他资料，请使用新批次")
         else:
             old = read(self.run)
-            for field in ("code", "dataset_key", "mode", "model", "provider", "plan", "limits", "low_effort"):
+            for field in ("code", "dataset_key", "mode", "model", "provider", "plan", "limits", "effort", "menu"):
                 if getattr(old, field) != getattr(self, field):
                     raise ValueError("模型、代码、预算配置或题目不符，请使用新批次")
             if self.budget is not None and self.budget < old.used:
