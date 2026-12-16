@@ -242,14 +242,17 @@ class RosterHero(WireModel):
     name: Name
 
 
-class PairReviewRequest(WireModel):
+class ReviewInputs(WireModel):
     """独立于聊天消息。当前双方各自的消耗按本局蓝红方传入。"""
 
-    mode: Literal["pairReview"]
     context: Context
     roster: list[RosterHero] = Field(min_length=1, max_length=256)
     blue_spent: list[HeroId] = Field(max_length=40)
     red_spent: list[HeroId] = Field(max_length=40)
+
+
+class PairReviewRequest(ReviewInputs):
+    mode: Literal["pairReview"]
 
     @model_validator(mode="after")
     def double_pick_start(self) -> Self:
@@ -260,6 +263,19 @@ class PairReviewRequest(WireModel):
 
 
 PairRole = Literal["lineup", "opponent"]
+ReviewStrategy = Literal["single", "dual", "adaptive"]
+
+
+class DraftReviewRequest(ReviewInputs):
+    mode: Literal["draftReview"]
+    strategy: ReviewStrategy
+
+
+class ReviewRoute(WireModel):
+    turn: int = Field(ge=1, le=len(TURNS))
+    strategy: ReviewStrategy
+    execution: Literal["local", "single", "dual"]
+    reason: str
 
 
 class PairFact(WireModel):
@@ -271,6 +287,8 @@ class PairFact(WireModel):
 
 
 class PairOption(WireModel):
+    _ban: bool = PrivateAttr(default=False)
+    _team_games: dict[str, int] = PrivateAttr(default_factory=dict)
     _contest_lanes: frozenset[str] | None = PrivateAttr(default=None)
     _matchup: tuple[Lane, str] | None = PrivateAttr(default=None)
     _last_fits: int | None = PrivateAttr(default=None)
@@ -279,10 +297,17 @@ class PairOption(WireModel):
     _filled: frozenset[str] = PrivateAttr(default_factory=frozenset)
     _enemy_gaps: frozenset[str] | None = PrivateAttr(default=None)
     id: str
-    hero_ids: list[HeroId] = Field(min_length=2, max_length=2)
-    lanes: list[Lane] = Field(min_length=2, max_length=2)
+    hero_ids: list[HeroId] = Field(min_length=1, max_length=2)
+    lanes: list[Lane] = Field(min_length=1, max_length=2)
     title: str
     facts: list[PairFact]
+
+    @model_validator(mode="after")
+    def assignment(self) -> Self:
+        if (len(self.hero_ids) != len(self.lanes) or len(set(self.hero_ids)) != len(self.hero_ids)
+                or len(set(self.lanes)) != len(self.lanes)):
+            raise ValueError("每名候选英雄应对应一个独立分路。")
+        return self
 
 
 class PairOpinion(WireModel):
@@ -297,6 +322,7 @@ class PairOpinion(WireModel):
 
 
 class PairReviewResult(WireModel):
+    _turn: int = PrivateAttr(default=0)
     _comparison: str = PrivateAttr(default="")
     _position: str = PrivateAttr(default="")
     _enemies: tuple[str, ...] = PrivateAttr(default=())
@@ -347,3 +373,4 @@ class ChatAnswer(StrictModel):
     evidence: CandidateEvidence | None = None
     analyticsEvidence: AnalyticsEvidence | None = None
     pairReview: PairReviewResult | None = None
+    reviewRoute: ReviewRoute | None = None

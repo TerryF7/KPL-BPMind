@@ -80,7 +80,7 @@ for (const event of events) {
   assert.equal(data.allies.reduce((sum, pair) => sum + pair[2], 0), event.regular * 20);
   assert.equal(data.opponents.reduce((sum, pair) => sum + pair[2], 0), event.regular * 25);
 }
-const localOnly = /\/api\/ai\b|bpmind:ai-|X-BPMind-|api\.openai\.com|openrouter\.ai|#ai\b|\bhash["']?\s*:\s*["']ai["']|AI\s*辅助|BP 咨询|赛事问答|本手推荐|胜率预测|双选会商|pairReview|\.pair-review|\.ai-workspace|\.bp-ai-dock|\.model-settings/i;
+const localOnly = /\/api\/ai\b|bpmind:ai-|X-BPMind-|api\.openai\.com|openrouter\.ai|#ai\b|\bhash["']?\s*:\s*["']ai["']|AI\s*辅助|BP 咨询|赛事问答|本手推荐|胜率预测|双选会商|多\s*Agent\s*会商|draftReview|pairReview|\.draft-review|\.pair-review|\.ai-workspace|\.bp-ai-dock|\.model-settings/i;
 
 for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true })) {
   if (entry.isDirectory()) continue;

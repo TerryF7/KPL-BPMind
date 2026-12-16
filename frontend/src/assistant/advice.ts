@@ -1,8 +1,8 @@
-import { readPairReview, type PairInputs, type PairReview } from "./pairReview.ts";
+import { canPair, readPairReview, readReviewRoute, type PairInputs, type PairReview, type ReviewRoute, type ReviewStrategy } from "./pairReview.ts";
 import { streamReply, type ChatEvents } from "./chatStream.ts";
 import { connectionHeaders, type ModelConnection } from "./modelConnection.ts";
 import { snapshotDate, type Catalog } from "../heroes/catalog.ts";
-import { actionUsesHero, consecutiveTurnsAt, phaseNames, turns } from "../draft/bpRules.ts";
+import { actionUsesHero, phaseNames } from "../draft/bpRules.ts";
 import { currentTurns, isPeak, otherTeam, teamOnSide, unavailableReason, type Series, type Team } from "../draft/series.ts";
 
 export function confirmedHistory(series: Series, catalog: Catalog) {
@@ -46,9 +46,7 @@ export function adviceContext(series: Series, catalog: Catalog | null, teamIds: 
 export type AdviceContext = NonNullable<ReturnType<typeof adviceContext>>;
 export type LaneCheck = { check: "lineups" } | { check: "fit"; heroId?: string };
 
-export function canPair(context: AdviceContext) {
-  return context.kind === "pick" && consecutiveTurnsAt(turns, context.turn - 1) === 2;
-}
+export { canPair };
 
 // Only standalone checks bypass the model. Keep tactical follow-ups in the conversation.
 export function localCheck(text: string, context: AdviceContext): LaneCheck | { error: string } | null {
@@ -88,7 +86,8 @@ export type AnalyticsEvidence = {
   notes: string[];
   scope?: ReviewScope;
 };
-export type AssistantReply = { reply: string; pairReview?: PairReview; evidence?: LookupEvidence; analyticsEvidence?: AnalyticsEvidence };
+export type AssistantReply = { reply: string; pairReview?: PairReview; reviewRoute?: ReviewRoute;
+  evidence?: LookupEvidence; analyticsEvidence?: AnalyticsEvidence };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -118,15 +117,17 @@ export function assistantMessage(answer: AssistantReply): Message {
   return { role: "assistant", content: answer.reply.slice(0, 4000) };
 }
 
-export function readAssistantReply(body: unknown, context: AdviceContext, pair = false): AssistantReply {
+export function readAssistantReply(body: unknown, context: AdviceContext, pair: boolean | ReviewStrategy = false): AssistantReply {
   if (!isRecord(body) || typeof body.reply !== "string" || !body.reply.trim()) {
     throw new Error("本地 AI 服务未能返回回复，请重试。");
   }
   const reply = body.reply.trim();
-  if (pair || body.pairReview != null) {
-    if (!pair || !canPair(context) || body.analyticsEvidence != null || body.evidence != null)
+  if (pair || body.pairReview != null || body.reviewRoute != null) {
+    if (!pair || (pair === true && (!canPair(context) || body.reviewRoute != null)) || body.analyticsEvidence != null || body.evidence != null)
       throw new Error("会商结果与当前提问不符。");
-    return { reply, pairReview: readPairReview(body.pairReview, context) };
+    const pairReview = readPairReview(body.pairReview, context, pair !== true);
+    return pair === true ? { reply, pairReview } :
+      { reply, pairReview, reviewRoute: readReviewRoute(body.reviewRoute, context, pair, pairReview) };
   }
   let analyticsEvidence: AnalyticsEvidence | undefined;
   if (body.analyticsEvidence != null) {
@@ -167,13 +168,15 @@ export function readAssistantReply(body: unknown, context: AdviceContext, pair =
 }
 
 export type Question = LaneCheck | ({ connection: ModelConnection | null } &
-  ({ messages: Message[] } | { pairReview: PairInputs }));
+  ({ messages: Message[] } | { pairReview: PairInputs } | { draftReview: PairInputs & { strategy: ReviewStrategy } }));
 
 export async function askAssistant(context: AdviceContext, question: Question, signal: AbortSignal, events?: ChatEvents): Promise<AssistantReply> {
   const connection = "connection" in question ? question.connection : null;
   const pair = "pairReview" in question;
+  const expected = "draftReview" in question ? question.draftReview.strategy : pair;
   if (pair && !canPair(context)) throw new Error("只能在连选的第一手发起双选会商。");
   const body = pair ? { mode: "pairReview", context, ...question.pairReview }
+    : "draftReview" in question ? { mode: "draftReview", context, ...question.draftReview }
     : "messages" in question ? { context, messages: question.messages } : { context, ...question };
   const response = await fetch("/api/ai/chat", {
     method: "POST",
@@ -184,11 +187,11 @@ export async function askAssistant(context: AdviceContext, question: Question, s
     signal,
   });
   if (events && response.ok && response.headers.get("content-type")?.split(";")[0] === "application/x-ndjson") {
-    return readAssistantReply(await streamReply(response, signal, events), context, pair);
+    return readAssistantReply(await streamReply(response, signal, events), context, expected);
   }
   const result = await response.json().catch(() => null);
   if (!response.ok) {
     throw new Error(typeof result?.detail === "string" ? result.detail : "本地 AI 服务未能返回回复，请重试。");
   }
-  return readAssistantReply(result, context, pair);
+  return readAssistantReply(result, context, expected);
 }

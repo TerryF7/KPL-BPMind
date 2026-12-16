@@ -14,11 +14,13 @@ const statuses = new Map(Object.entries({
   cached: "复用结果", retry: "重试", cancelled: "已取消", timeout: "超时",
 }));
 const routes = new Map(Object.entries({
+  draft_review: "本手会商",
   pair_review: "双选会商", clarify: "补充信息", mixed: "复盘与本手", review: "赛事复盘", comparison: "跨届比较",
   local: "本地核对", agent: "工具查询", direct: "直接回答",
 }));
 const steps = new Map(Object.entries({
-  pair_evidence: "核对双选方案与双方可选池", lineup: "阵容分析", opponent: "对手分析",
+  model_combined: "合并分析阵容与对手",
+  pair_evidence: "核对候选方案与双方可选池", lineup: "阵容分析", opponent: "对手分析",
   model_lineup: "请求阵容分析", model_opponent: "请求对手分析", pair_merge: "核验并汇总评审",
   analytics_init: "初始化赛事统计数据",
   report_fit: "生成单届完整统计", report_interval: "按系列赛重抽 500 次",
@@ -34,7 +36,7 @@ const reasons = new Map(Object.entries({
   invalid_reference: "方案或引用编号不符", missing_reference: "缺少必引的补位、争抢或末选依据",
   multiline: "战术字段含换行", hero_mention: "战术推断含英雄名", numeric_claim: "战术推断含数字或胜率",
   certainty_claim: "战术推断含绝对化判断", stat_restatement: "战术推断复述统计或比较结论",
-  pick_stage: "己方已选满，仍建议补选", lane_conflict: "所称空位与已知分路不符",
+  pick_stage: "战术推断混入禁选动作或越过当前手次", lane_conflict: "所称空位与已知分路不符",
   focus_conflict: "负责行动的分路不在所选组合中", actor_conflict: "执行动作的阵营或分路不符",
   unconfirmed_enemy: "预判对象不在对方已选阵容中", passive_threat: "未说明对方如何主动施压",
   contest_scope: "阵容评审引用了对手争抢信息", contest_unknown: "争抢情况未知，无法支持该判断",

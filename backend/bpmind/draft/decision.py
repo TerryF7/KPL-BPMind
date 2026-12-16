@@ -57,7 +57,7 @@ def _cached(context: str, sample: str, use_choice: bool) -> Plan:
     return _rank(position, use_choice)
 
 
-def _next_pick(position: Context):
+def next_pick_side(position: Context):
     # 连选只判断整轮结束后的选人权，第 10 手之后隔着第二轮 Ban。
     end = next(window[-1] for window in WINDOWS if position.turn in window)
     return next(("blue" if camp == 1 else "red" for camp, kind in TURNS[end:] if kind == "pick"), None)
@@ -183,7 +183,7 @@ def _rank(position, use_choice):
         return Plan(shortlist=[], options=[], source=f"本轮暂无推荐。{'己' if picking else '对'}方{gaps}。")
     pair = double_pick(position)
     targeted_ban = not picking and position.turn > 10
-    next_pick = _next_pick(position)
+    next_pick = next_pick_side(position)
     can_reserve = not picking and next_pick == position.side
     can_deny = picking and next_pick is not None and next_pick != position.side
     disputed = contested(position) if can_reserve or can_deny else set()

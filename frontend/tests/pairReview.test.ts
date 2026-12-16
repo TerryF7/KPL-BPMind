@@ -62,7 +62,7 @@ test("local-only requests carry no model connection and stream the review trace 
     trace: row => traces.push(row), progress: text => progress.push(text),
   });
   assert.deepEqual(reply, local);
-  assert.deepEqual(progress, ["核对双选方案与双方可选池 · 进行中"]);
+  assert.deepEqual(progress, ["核对候选方案与双方可选池 · 进行中"]);
   assert.equal(traces[0].route, "双选会商");
   assert.equal(traces[0].steps[0].reason, "仅本地核对");
 });

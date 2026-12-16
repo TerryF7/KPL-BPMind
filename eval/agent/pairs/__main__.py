@@ -1,4 +1,4 @@
-"""双选会商等预算评估。默认预览，不读取连接或调用模型。"""
+"""双选或普通局逐手会商等预算评估。默认预览，不读取连接或调用模型。"""
 
 import argparse
 import asyncio
@@ -12,6 +12,7 @@ from bpmind.model.connection import CoachError
 from .. import records
 from . import batch, report
 from .runner import collect
+from .stages import BAN_TURNS
 
 
 def load(name):
@@ -26,13 +27,25 @@ def progress(number, arm, row):
 
 def execute(args):
     if args.compare:
-        return report.groups(*(load(name) for name in args.compare), arm=args.arm or "dual")
+        loaded = [load(name) for name in args.compare]
+        if args.ban_only:
+            loaded = [batch.ban_subset(b) for b in loaded]
+        return report.groups(*loaded, arm=args.arm or "dual")
     if args.run:
         records.directory(args.run)
         if not (args.live or args.mock):
-            return report.groups(load(args.run))
+            return report.groups(load(args.run), bans=load(args.with_bans) if args.with_bans else None)
     arms = list(batch.LIMITS) if args.arm is None else [args.arm]
-    questions, names = batch.sample(args.size or 30, args.offset or 0)
+    if args.all_turns:
+        questions, names = batch.sample(args.size or 20, args.offset or 0, all_turns=True)
+        if args.ban_only:
+            questions = [q for q in questions if q.turn in BAN_TURNS]
+            print("仅保留原题号对应的禁用窗口。")
+        else:
+            print("每 20 题中有 17 个真实窗口、3 个模拟补位。")
+        print(f"自适应会独立评审 {sum(q.dual for q in questions)} 题。")
+    else:
+        questions, names = batch.sample(args.size or 30, args.offset or 0)
     cost = sum(batch.COST[a] for a in arms)
     print(f"第 {questions[0].number} 至 {questions[-1].number} 题，手次分布 "
           f"{dict(Counter(q.turn for q in questions))}，最多 {cost * len(questions)} 次请求。")
@@ -60,7 +73,10 @@ def main(argv=None):
     mode.add_argument("--mock", action="store_true", help="仅用模拟响应")
     mode.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"), help="对比相同题面的两个批次，默认双路")
     parser.add_argument("--run", help="单独使用时只从磁盘复算")
-    parser.add_argument("--size", type=int, help="抽样小局数，默认 30")
+    parser.add_argument("--all-turns", action="store_true", help="覆盖普通局全部 20 手，题数和起点取 20 的倍数")
+    parser.add_argument("--ban-only", action="store_true", help="逐手样本或同题比较仅保留禁用题，原题号不变")
+    parser.add_argument("--with-bans", metavar="RUN", help="只读复算，用同题禁用复测和原批次的选人答卷出报告")
+    parser.add_argument("--size", type=int, help="抽样小局数，双选默认 30，逐手默认 20")
     parser.add_argument("--offset", type=int, help="跳过多少个已选小局，默认 0")
     parser.add_argument("--arm", choices=batch.LIMITS, help="仅运行或比较指定组，默认采集两组")
     parser.add_argument("--max-calls", type=int, help="真实批次总请求上限，包含已尝试和中断")
@@ -79,15 +95,19 @@ def main(argv=None):
         parser.error("--check 需要指定 --run")
     if args.compare and args.run:
         parser.error("--compare 和 --run 不能同时指定")
+    if args.ban_only and not (args.all_turns or args.compare):
+        parser.error("--ban-only 需与 --all-turns 或 --compare 一起使用")
+    if args.with_bans and (not args.run or args.live or args.mock or args.compare):
+        parser.error("--with-bans 仅可与 --run 只读复算一起使用")
     if args.size is not None and args.size <= 0:
         parser.error("--size 必须为正数")
     if not (args.live or args.mock) and (args.run or args.compare):
-        if args.size is not None or args.offset is not None or (args.run and args.arm):
+        if args.all_turns or args.size is not None or args.offset is not None or (args.run and args.arm):
             parser.error("复算请使用已登记的题目和评审组")
     try:
         series = execute(args)
         if series:
-            folder = report.write(series)
+            folder = report.write(series, subset="bans" if args.ban_only and args.compare else None)
             print(folder / "report.md")
             if (folder / "paired-usage.md").is_file():
                 print("有用量缺报，同题子集见", folder / "paired-usage.md")

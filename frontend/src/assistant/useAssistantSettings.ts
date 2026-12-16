@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { savedConnection, type ModelConnection } from "./modelConnection";
 
-export const featureNames = { recommendations: "本手推荐", chat: "赛事问答", winEstimate: "胜率预测" } as const;
+export const featureNames = { recommendations: "本手推荐", multiAgent: "多 Agent 会商", chat: "赛事问答", winEstimate: "胜率预测" } as const;
 export type Feature = keyof typeof featureNames;
 export type Features = Record<Feature, boolean>;
 
@@ -19,9 +19,11 @@ export function useAssistantSettings(page: "bp" | "ai" | "heroes" | "teams" | "a
   const [enabled, setEnabled] = useState(() => readPreference("bpmind:ai-enabled", false));
   const [features, setFeatures] = useState<Features>(() => ({
     recommendations: readPreference("bpmind:ai-recommendations", false),
+    multiAgent: readPreference("bpmind:ai-multiAgent", false),
     chat: readPreference("bpmind:ai-chat", false),
     winEstimate: readPreference("bpmind:ai-winEstimate", false),
   }));
+  const [adaptive, setAdaptive] = useState(() => readPreference("bpmind:ai-adaptive", false));
   const [visible, setVisible] = useState(!document.hidden);
   const [connection, setConnection] = useState<ModelConnection | null>(null);
   const [checkedPage, setCheckedPage] = useState<typeof page | null>(null);
@@ -36,7 +38,7 @@ export function useAssistantSettings(page: "bp" | "ai" | "heroes" | "teams" | "a
   }, []);
 
   const shouldCheck = enabled && visible && (page === "ai" ||
-    (page === "bp" && (features.chat || features.recommendations)));
+    (page === "bp" && (features.chat || features.recommendations || features.multiAgent)));
 
   useEffect(() => {
     if (!shouldCheck) return;
@@ -80,7 +82,13 @@ export function useAssistantSettings(page: "bp" | "ai" | "heroes" | "teams" | "a
     setFeatures(current => ({ ...current, [feature]: value }));
   }
 
+  function changeStrategy(value: "dual" | "adaptive") {
+    writePreference("bpmind:ai-adaptive", value === "adaptive");
+    setAdaptive(value === "adaptive");
+  }
+
   return { enabled, toggleEnabled, features, toggleFeature, visible, connection, changeConnection, statusError,
+    strategy: adaptive ? "adaptive" as const : "dual" as const, changeStrategy,
     readingConnection: shouldCheck && checkedPage !== page,
     connectionReady: shouldCheck && checkedPage === page && connection !== null,
     refresh: () => { setCheckedPage(null); setAttempt(value => value + 1); },

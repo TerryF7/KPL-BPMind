@@ -162,6 +162,6 @@ test("pair diagnostics distinguish expression restrictions from draft conflicts"
     reason => ({ ...step, kind: "plan", status: "partial", step: "opponent", reason }));
   await streamReply(stream({ ...terminal, trace: { ...trace, route: "pair_review", steps } }), signal, events);
   assert.deepEqual(events.traces[0].steps.map(s => s.reason), [
-    "战术推断含英雄名", "战术推断含数字或胜率", "争抢情况未知，无法支持该判断", "己方已选满，仍建议补选",
+    "战术推断含英雄名", "战术推断含数字或胜率", "争抢情况未知，无法支持该判断", "战术推断混入禁选动作或越过当前手次",
   ]);
 });

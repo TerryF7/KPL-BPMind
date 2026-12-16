@@ -8,13 +8,15 @@ from typing import Literal
 
 from pydantic import Field
 
-from bpmind.draft.pair_review import prepare_review
+from bpmind.draft.pair_review import prepare_review, review_route
+from kpl_core.rules import TURNS
 from bpmind.schemas import PairOpinion, PairReviewResult, PairRole
 from kpl_core import dataset
 
 from .. import records
 from ..pair_review import BUDGETS, annual, audit, check_citations, needs_dual
 from ..schemas import Record, TokenUsage
+from .stages import BAN_TURNS, CONTINUATIONS, STARTS, continuation
 
 Arm = Literal["single", "dual"]
 LIMITS = {"single": BUDGETS["B_equal"][1], "dual": BUDGETS["C"][1]}
@@ -25,7 +27,7 @@ SEED = 20261216
 class Question(Record):
     number: int = Field(ge=1)
     game: int = Field(ge=1)
-    turn: Literal[6, 8, 18]
+    turn: int = Field(ge=1, le=len(TURNS))
     prepared: PairReviewResult
     dual: bool
 
@@ -36,33 +38,46 @@ class Question(Record):
         if (len({o.id for o in options}) != len(options)
                 or len({frozenset(o.hero_ids) for o in options}) != len(options)):
             raise ValueError("候选编号或组合重复")
+        size = 2 if self.turn + 1 in CONTINUATIONS else 1
         for o in options:
             facts = {f.id: f.role for f in o.facts}
-            if (len(facts) != len(o.facts) or len(set(o.lanes)) != 2 or len(set(o.hero_ids)) != 2
+            if (len(facts) != len(o.facts) or len(set(o.lanes)) != size or len(set(o.hero_ids)) != size
                     or any(not fid.startswith(o.id + "_") for fid in facts)
                     or facts.get(o.id + "_fit") != "lineup" or facts.get(o.id + "_contest") != "opponent"
-                    or facts.get(o.id + "_last") != ("opponent" if self.turn == 18 else None)):
+                    or facts.get(o.id + "_last") != ("opponent" if self.turn in (18, 19) else None)):
                 raise ValueError("冻结候选的分路或必引依据不符")
 
 
-def sample(size: int, offset: int):
+def sample(size: int, offset: int, *, all_turns=False):
     """一局只取一个窗口。跳过前面整组可评审题，保证扩展题和原题没有共用小局。"""
     if size < 1 or offset < 0:
         raise ValueError("题数须为正数，起点不可为负")
+    if all_turns and (size % len(TURNS) or offset % len(TURNS)):
+        raise ValueError("逐手评估的题数和起点须为 20 的倍数")
+    starts = STARTS if all_turns else (6, 8, 18)
     asset = dataset.RELEASE / dataset.ASSET
     dataset.check(asset)
     with closing(dataset.connect(asset)) as db:
-        windows = [r for r, _ in annual(db)]
-    if len(windows) % 3 or any(r.context.turn != (6, 8, 18)[i % 3] for i, r in enumerate(windows)):
+        windows = [r for r, _ in annual(db, all_turns=all_turns)]
+    width = len(starts)
+    if len(windows) % width or any(r.context.turn != starts[i % width] for i, r in enumerate(windows)):
         raise ValueError("年总窗口顺序或数量不符")
-    order = list(range(len(windows) // 3))
+    order = list(range(len(windows) // width))
     random.Random(SEED).shuffle(order)
+    if all_turns:
+        order.reverse()  # 从另一端取题，优先保留未参与双选调试的小局。
     questions = []
     names = {h.id: h.name for h in windows[0].roster} if windows else {}
     for i in range(offset + size):
+        turn = i % len(TURNS) + 1 if all_turns else starts[i % width]
+        index = starts.index(turn - 1 if turn in CONTINUATIONS else turn)
         while order:
             game = order.pop()
-            request = windows[3 * game + i % 3]
+            request = windows[width * game + index]
+            if turn in CONTINUATIONS:
+                request = continuation(request)
+                if request is None:
+                    continue
             prepared = prepare_review(request)
             audit(request, prepared)
             if prepared.options:
@@ -72,8 +87,8 @@ def sample(size: int, offset: int):
         if i >= offset:
             if names != {h.id: h.name for h in request.roster}:
                 raise ValueError("抽样题的赛前图鉴不一致")
-            questions.append(Question(number=i + 1, game=game + 1, turn=request.context.turn,
-                                      prepared=prepared, dual=needs_dual(prepared)))
+            dual = review_route(turn, "adaptive", prepared).execution == "dual" if all_turns else needs_dual(prepared)
+            questions.append(Question(number=i + 1, game=game + 1, turn=turn, prepared=prepared, dual=dual))
     return questions, names
 
 
@@ -189,6 +204,17 @@ class Batch(Record):
 def plan_key(questions):
     # 不把是否启用双路的派生决策当成题面，允许比较不同调度策略。
     return records.digest([q.model_dump(by_alias=True, exclude={"dual"}) for q in questions])
+
+
+def ban_subset(batch: Batch):
+    """只筛选已核验的完整批次，不改动原题号、分流和答卷。"""
+    if not batch.complete:
+        raise ValueError("批次未完成，不能筛选禁用题")
+    questions = [q for q in batch.questions if q.turn in BAN_TURNS]
+    if not questions:
+        raise ValueError("批次没有禁用题")
+    return batch.model_copy(update={"questions": questions, "plan": plan_key(questions),
+                                    "results": {str(q.number): batch.results[str(q.number)] for q in questions}})
 
 
 def read(run):

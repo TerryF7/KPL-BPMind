@@ -6,6 +6,7 @@ import re
 from collections import Counter
 
 from pydantic import ValidationError
+from kpl_core.rules import TURNS
 
 from .. import records
 from .batch import read
@@ -13,19 +14,22 @@ from .batch import read
 
 def _enemies(q):
     # 不取生成端的私有标记。展示格式变化时报告无法核对，不能悄悄算作匹配。
-    heading, blue, red, *_ = q.prepared.source.split("。") + ["", ""]
-    if heading.endswith("蓝方连选"):
-        prefix, picks = "红方已选", red
-    elif heading.endswith("红方连选"):
-        prefix, picks = "蓝方已选", blue
-    else:
+    heading, *rows = q.prepared.source.split("。")
+    own, other = ("蓝方", "红方") if TURNS[q.turn - 1][0] == 1 else ("红方", "蓝方")
+    if not heading.endswith((own + "连选", own + "选用")):
         return set()
+    prefix = other + "已选"
+    picks = next((s for s in rows if s.startswith(prefix)), "")
     return set(picks.removeprefix(prefix).split("、")) - {""} if picks.startswith(prefix) else set()
 
 
 def _actors(q, option, text):
     threat, _, action = text.partition("，我方")
+    if TURNS[q.turn - 1][1] == "ban":
+        return ("", "") if threat.startswith("若对方拿到该英雄，可能") and action else None
     enemies = [name for name in _enemies(q) if threat.startswith(f"对方{name}可能")]
+    if q.turn == 5 and threat.startswith("对方可能"):
+        enemies = [""]
     lanes = [lane for lane in option.lanes if action.startswith(lane)]
     if len(enemies) == len(lanes) == 1 and "，我方" not in action:
         return enemies[0], lanes[0]
@@ -58,8 +62,13 @@ def audit(batch):
                 text = opinion.judgment
                 counts[opinion.role] += 1
                 if opinion.role == "lineup":
-                    a, b = option.lanes
-                    if not any(text.startswith(x) and "，" + y in text for x, y in ((a, b), (b, a))):
+                    if len(option.lanes) == 1:
+                        subject = "禁掉该英雄可" if TURNS[q.turn - 1][1] == "ban" else option.lanes[0]
+                        aligned = text.startswith(subject) and "，我方" in text
+                    else:
+                        a, b = option.lanes
+                        aligned = any(text.startswith(x) and "，" + y in text for x, y in ((a, b), (b, a)))
+                    if not aligned:
                         problems.setdefault(q.number, []).append("lineup_actors")
                     continue
                 actors = _actors(q, option, text)

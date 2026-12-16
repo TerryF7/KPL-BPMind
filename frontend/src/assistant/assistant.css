@@ -7,6 +7,23 @@
 }
 .bp-ai-dock:not(:has(> :not([hidden]))) { display: none; }
 .bp-chat-slot { min-width: 0; }
+.draft-review { min-width: 0; }
+.draft-review .panel-heading { flex-wrap: wrap; gap: 8px 12px; }
+.draft-route { font-size: 13px; color: var(--primary-text); font-weight: 600; }
+.draft-review .ai-panel-body { padding-block: 12px; }
+.draft-review p { margin: 0; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.draft-review .draft-summary { font-weight: 600; color: var(--ink); }
+.draft-review .ai-trace { margin-top: 4px; }
+.draft-details { margin-top: 6px; }
+.draft-details > summary {
+  width: fit-content; font-weight: 600; font-size: 13px; color: var(--primary);
+  cursor: pointer; padding-block: 5px;
+}
+.draft-details .pair-review { padding-block: 6px; }
+.draft-details > summary:focus-visible { outline: 2px solid var(--primary-focus); outline-offset: 2px; }
+@media (max-width: 680px) {
+  .draft-details > summary { min-height: 44px; padding-block: 12px; }
+}
 .bp-chat {
   display: grid; grid-template-rows: auto minmax(0, 1fr);
   block-size: 22rem;

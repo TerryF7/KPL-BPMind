@@ -12,6 +12,7 @@ from .. import records
 from ..pair_review import Script
 from ..trace import Budget, ObservedConnection, _object, token_usage
 from .batch import COST, LIMITS, Arm, Batch, Call, Question, Result
+from .stages import CONTINUATIONS
 
 
 class Requests:
@@ -99,6 +100,7 @@ async def collect(batch: Batch, names, connection=None, *, progress=None):
         batch.resume()
         cost = sum(COST[arm] for arm in batch.limits)
         queue = iter(q for q in batch.questions if str(q.number) not in batch.results)
+        all_turns = any(q.turn + 1 not in CONTINUATIONS for q in batch.questions)
         stopped = False
 
         async def worker():
@@ -114,7 +116,8 @@ async def collect(batch: Batch, names, connection=None, *, progress=None):
                 batch.results[str(q.number)] = group
                 batch.save()
                 arms = list(group)
-                if q.number % 2 == 0:
+                # 同一手每隔 20 题重复，交替先跑的评审组，避免某一手永远先测同一路径。
+                if (q.number + ((q.number - 1) // 20 if all_turns else 0)) % 2 == 0:
                     arms.reverse()
                 for arm in arms:
                     if stopped:

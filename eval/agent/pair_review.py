@@ -16,7 +16,7 @@ from analytics.decisions import replay
 from analytics.events import events
 from bpmind.draft.pair_review import prepare_review
 from bpmind.history.advice import season
-from bpmind.schemas import Action, BPReference, Context, Hero, PairReviewRequest
+from bpmind.schemas import Action, BPReference, Context, DraftReviewRequest, Hero, PairReviewRequest, RosterHero
 from bpmind.services import telemetry
 from kpl_core import dataset
 from kpl_core.competitions import EVALUATION_HOLDOUT
@@ -35,14 +35,17 @@ BUDGETS = {"B": (True, 2000), "C": (False, 2000), "C_equal": (False, 1000), "B_e
 MODES = tuple(BUDGETS)
 
 
-def _request(ctx, names, blue, red):
+def _request(ctx, names, blue, red, roster=None):
     spent = {x for h in blue + red for x in blocked_by_pick(h)}
     ctx.shared_pick_ids = [h.id for h in ctx.legal_heroes if h.id not in spent]
+    if roster is not None:
+        return DraftReviewRequest(mode="draftReview", strategy="adaptive", context=ctx, blueSpent=blue,
+                                  redSpent=red, roster=roster)
     return PairReviewRequest(mode="pairReview", context=ctx, blueSpent=blue, redSpent=red,
                              roster=[{"id": h, "name": name} for h, name in sorted(names.items())])
 
 
-def annual(db):
+def annual(db, *, all_turns=False):
     """先交付每个窗口的题面，再释放真实选择。同系列赛已结束的小局只保留按队消耗。"""
     finals, = events(db, EVALUATION_HOLDOUT)
     formats = dict(db.execute("SELECT COALESCE(match_id, match_key), bo FROM matches WHERE league_id=?",
@@ -53,6 +56,7 @@ def annual(db):
     sample = current_lanes(cutoff)
     catalog = {h: Hero(id=h, name=name, roles=[], lanes=list(sample["counts"].get(h, {})))
                for h, name in sorted(names.items())}
+    roster = [RosterHero(id=h, name=v.name) for h, v in catalog.items()] if all_turns else None
     spent = defaultdict(list)
     team_a = {}
     for game in finals.drafts:
@@ -64,14 +68,15 @@ def annual(db):
         for state, selected in replay(game):
             turn = WINDOWS[state.number - 1][0]
             side = SIDES[state.side]
-            if turn in (6, 8, 18):
+            if all_turns or turn in (6, 8, 18):
+                phase = "双选" if turn in (6, 8, 18) else ("禁用" if state.kind == "ban" else "单选")
                 ctx = Context(game=game.number, bestOf=formats[game.match], globalBP=True, gameVersion="未知",
-                              turn=turn, side=side, kind=state.kind, phase="双选", history=history, bpReference=ref,
+                              turn=turn, side=side, kind=state.kind, phase=phase, history=history, bpReference=ref,
                               team="A" if game.teams[state.side].id == team_a[game.match] else "B",
                               blueTeamId=blue, redTeamId=red,
                               legalHeroes=[v for h, v in catalog.items() if h not in state.blocked])
                 ctx._lane_sample = sample
-                yield _request(ctx, names, spent[game.match, blue], spent[game.match, red]), None
+                yield _request(ctx, names, spent[game.match, blue], spent[game.match, red], roster), None
             # 首次亮出的新英雄只在已确认历史中可见，不扩充冻结候选池。
             for hid in selected:
                 history.append(Action(side=side, kind=state.kind, heroId=hid, hero=finals.heroes[hid],
@@ -145,26 +150,29 @@ def audit(request, prepared, edges=None):
     own, theirs = _pool(request, ctx.side), _pool(request, other)
     gaps, enemy_gaps = _gaps(ctx, ctx.side), _gaps(ctx, other)
     heroes = {h.id: h for h in ctx.legal_heroes}
+    if ctx.kind == "ban":
+        own, theirs, gaps, enemy_gaps = theirs, own, enemy_gaps, gaps
     if own != set(heroes):
         raise ValueError("冻结英雄池与本手合法池不符")
     for option in prepared.options:
-        a, b = option.hero_ids
-        if not {a, b} <= own or b in blocked_by_pick(a):
+        ids = option.hero_ids
+        size = 2 if ctx.turn in (6, 8, 18) else 1
+        if len(ids) != size or not set(ids) <= own or (size == 2 and ids[1] in blocked_by_pick(ids[0])):
             raise ValueError("非法组合")
-        if (len(set(option.lanes)) != 2 or not any(set(option.lanes) <= set(g) for g in gaps)
+        if (len(set(option.lanes)) != size or not any(set(option.lanes) <= set(g) for g in gaps)
                 or any(la not in (heroes[h].lanes[:1] if ctx.lane_sample else heroes[h].lanes)
                        for h, la in zip(option.hero_ids, option.lanes))
-                or (edges is not None and b not in edges[a])):
+                or (edges is not None and ids[1] not in edges[ids[0]])):
             raise ValueError("组合分路不可行")
         available = {lane for gap in enemy_gaps for lane in gap}
-        contested = [heroes[h].name for h in (a, b) if h in theirs and
+        contested = [heroes[h].name for h in ids if h in theirs and
                      available.intersection(heroes[h].lanes[:1] if ctx.lane_sample else heroes[h].lanes)]
-        points = ("、".join(contested) or "无") if enemy_gaps else "未知"
+        points = ("、".join(contested) or "无") if enemy_gaps or ctx.turn == 20 else "未知"
         if not any(f.id == option.id + "_contest" and f.text.startswith(f"双方争抢点：{points}。")
                    for f in option.facts):
             raise ValueError("争抢点与对手空位或消耗不符")
-        if ctx.turn == 18:
-            pool = theirs - blocked_by_pick(a) - blocked_by_pick(b)
+        if ctx.turn in (18, 19):
+            pool = theirs.difference(*(blocked_by_pick(h) for h in ids))
             support = "未知。"
             if ctx.lane_sample and ctx.lane_sample["games"] and enemy_gaps:
                 counts = ctx.lane_sample["counts"]
@@ -212,7 +220,8 @@ class Script:
                     actions = dict(setup="模拟先手", follow="模拟接团")
                 else:
                     opponent = schema["$defs"]["_Opponent"] if name == "PairCombined" else schema
-                    enemy = opponent["properties"]["enemy"]["anyOf"][0]["enum"][0]
+                    field = opponent["properties"]["enemy"]
+                    enemy = None if field.get("type") == "null" else field["anyOf"][0]["enum"][0]
                     actions = dict(enemy=enemy, threat="模拟压线", counter="模拟反打")
                 return dict(optionId=option["id"], refs=refs[:3], focus=next(iter(option["lanes"])),
                             **actions, risk="模拟风险", response="模拟应对")

@@ -38,13 +38,34 @@ uv run --locked python -m eval.agent --live --suite review --run v1 --max-calls 
 - 用原采集命令续跑。需要增加真实累计额度时先取得相应授权。批次目录加锁，先将整题登记为中断，再原子替换成实际结果。中断按该题上限占用预算，失败和中断均保留在分母中，只补未尝试的题。要重测失败题请建新批次。
 - 清单保存时间、Git 版本、工作区源码与锁文件摘要、模型、供应商和端点摘要、提示、题库、数据、`BPMIND_CHOICE` 开关与预算。续跑要保持代码、配置、模型和题库等一致。离线复算使用当前评分器，校验数据与题库指纹、逐行摘要、题号和轮次，原有报告不一致时拒绝覆盖。比较要求两批完整且题库、数据和调用模式相同，每项只对双方都有观测的轮次配对。
 
+## 逐手会商
+
+`eval.agent.pairs --all-turns` 覆盖普通局所有禁选。2026 年总按首日 2026-10-02 冻结图鉴、分路和统计，逐手轮换抽样，每题来自不同小局。题数与起点均为 20 的倍数。第 7、9、19 手用本地推荐首组的第一人模拟刚确认的选人，不读实际连选结果。后续真实窗口恢复赛场历史。
+
+```sh
+# 核对全部窗口，包括没有适配候选的局面
+uv run --locked python -m eval.agent.pairs.stages
+# 预览、离线演练、复核执行者和交手引用
+uv run --locked python -m eval.agent.pairs --all-turns --size 80
+uv run --locked python -m eval.agent.pairs --all-turns --mock --run turns-a --size 80 --check
+uv run --locked python -m eval.agent.pairs.alignment --run turns-a --check
+# 只重跑上述样本里的 40 道禁用题，保留原题号
+uv run --locked python -m eval.agent.pairs --all-turns --ban-only --mock --run bans-b --size 80 --check
+uv run --locked python -m eval.agent.pairs --compare turns-a bans-b --ban-only --arm dual
+uv run --locked python -m eval.agent.pairs --run turns-a --with-bans bans-b
+```
+
+真实采集须经授权，将 `--mock` 换成 `--live --max-calls N` 并用新批次名。单、双 Agent 总输出上限均为 4,000 Token，按一题三次请求计算，80 题最多 240 次，40 道禁用题最多 120 次。自适应在调用前冻结选择，复用同题对应结果，不额外请求。分流与应用一致，比较已知争抢人数、双方分路出场最高项和红方末选空间。即使模型交付失败也不切组。
+
+报告分列真实窗口、模拟补位和各手次。耗时从建立会话计至核验完成，不含构造候选。`--with-bans` 核对题面、模型、端点摘要、预算、分流和数据版本后，将禁用复测与原选人结果合并到独立报告。保留两份原始答卷。完整交付、分歧和引用匹配都不能衡量战术优劣。
+
 ## 双选会商离线对照
 
 本地已有锁定版本的赛事 SQLite 时，运行 `uv run --locked python -m eval.agent.pair_review`。年总 20260004 按首日 2026-10-02 冻结图鉴和分路，用 238 局第 6、8、18 手之前的真实前缀出题。无方案也计入分母。既有年总短窗模拟双选题单列。
 
 A 取本地首组，B 单次请求评审两个视角，C 各请求一次，每次上限 2,000 token。C_equal 将每次上限降到 1,000，与 B 总额度相同。B_equal 将单次上限提高到 4,000，与 C 两路合计的上限相同，便于比较服务端默认推理下的单、双评审。脚本让阵容角色取首组，对手角色优先取有争抢点的首组，核对候选合法性、分路、争抢点、红方末选空间和引用。B、C、C_equal、B_equal 的同角色结果应完全一致。
 
-`adaptive` 在请求前比较各组已知争抢人数和红方末选主分路可补位人数。任一指标存在不同的已知值时复用 C，否则复用 B。未知不按零计，模型失败不切组。该组只用于离线评估。比较推理强度时，保持同一提示、角色、输出上限和验证器，对 gpt-6-luna 分别使用 `run_review(low_effort=True)` 和 `low_effort=False`（应用默认，省略推理参数，沿用服务端默认值）。
+旧版双选对照的 `adaptive` 仅比较已知争抢人数和红方末选主分路可补位人数。任一指标存在不同的已知值时复用 C，否则复用 B。未知不按零计，模型失败不切组。逐手评估另按上面的应用策略执行。比较推理强度时，保持同一提示、角色、输出上限和验证器，对 gpt-6-luna 分别使用 `run_review(low_effort=True)` 和 `low_effort=False`（应用默认，省略推理参数，沿用服务端默认值）。
 
 输出按组统计交付、请求、分歧和逐题去重引用，`extra_refs_vs_B` 统计双请求比单请求多引用的证据条数。P50/P95 含公共准备和本地模拟调用。脚本仅验证协作流程，无法衡量真实模型判断、网络延迟或费用。
 

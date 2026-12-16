@@ -7,7 +7,8 @@ from math import ceil, comb
 
 from .. import records
 from ..report import cell
-from .batch import Batch, Question, Result
+from .batch import Batch, Question, Result, ban_subset
+from .stages import BAN_TURNS, CONTINUATIONS, PHASES, STARTS
 
 LABELS = {"single": "单 Agent", "dual": "双 Agent", "adaptive": "按需回放"}
 
@@ -16,6 +17,7 @@ LABELS = {"single": "单 Agent", "dual": "双 Agent", "adaptive": "按需回放"
 class Group:
     batch: Batch
     arm: str
+    bans: Batch | None = None
 
     @property
     def label(self):
@@ -25,12 +27,21 @@ class Group:
         arm = self.arm
         if arm == "adaptive":
             arm = "dual" if q.dual else "single"
-        return self.batch.results[str(q.number)][arm]
+        source = self.bans if self.bans and q.turn in BAN_TURNS else self.batch
+        return source.results[str(q.number)][arm]
 
 
-def groups(batch, other=None, arm="dual"):
+def groups(batch, other=None, arm="dual", *, bans=None):
     if not batch.complete or (other and not other.complete):
         raise ValueError("批次未完成，不补发请求或生成不完整报告")
+    if bans:
+        if other or not bans.complete or not any(q.turn not in BAN_TURNS for q in batch.questions):
+            raise ValueError("禁用复测需要完整的逐手批次和一份单独的禁用答卷")
+        expected = ban_subset(batch)
+        fields = ("dataset_key", "mode", "model", "provider", "limits", "low_effort", "plan")
+        if (any(getattr(expected, k) != getattr(bans, k) for k in fields)
+                or [q.dual for q in expected.questions] != [q.dual for q in bans.questions]):
+            raise ValueError("禁用复测的题面、数据、模型、预算或分流与原批次不一致")
     if other:
         if batch.run == other.run:
             raise ValueError("比较需要两个不同批次")
@@ -42,8 +53,8 @@ def groups(batch, other=None, arm="dual"):
     if len(batch.limits) == 2:
         if batch.limits["single"] != 2 * batch.limits["dual"]:
             raise ValueError("同批单、双评审的总输出上限不同")
-        return [Group(batch, name) for name in LABELS]
-    return [Group(batch, next(iter(batch.limits)))]
+        return [Group(batch, name, bans) for name in LABELS]
+    return [Group(batch, next(iter(batch.limits)), bans)]
 
 
 def difference(q: Question, row: Result):
@@ -87,6 +98,8 @@ def summary(group, questions):
     usage = [r.tokens for r in rows if r.tokens is not None]
     total = sum(usage) if rows and len(usage) == len(rows) else None
     differences = Counter(difference(q, r) for q, r in zip(questions, rows))
+    turns = {q.turn for q in group.batch.questions}
+    turns = sorted(turns if turns - {6, 8, 18} else {6, 8, 18})
     stats = dict(n=len(rows), full=full, opinions=sum(len(r.reviews) for r in rows),
                 split=sum(r.split for r in rows), different=differences["different"],
                 same=differences["same"], unknown=differences["unknown"],
@@ -95,7 +108,7 @@ def summary(group, questions):
                 p50=_quantile(times, .50), p95=_quantile(times, .95), latency_n=len(times),
                 failures=dict(sorted(Counter(f for r in rows for f in r.failures.values()).items())),
                 by_turn={str(turn): [sum(q.turn == turn and group.row(q).full for q in questions),
-                                     sum(q.turn == turn for q in questions)] for turn in (6, 8, 18)})
+                                     sum(q.turn == turn for q in questions)] for turn in turns})
     if any(row.calls for row in rows):
         stats["roles"] = _by_role(rows)
     return stats
@@ -153,17 +166,29 @@ def render(series):
     questions = first.questions
     if len({g.label for g in series}) != len(series):
         raise ValueError("比较需要不同批次或不同评审组")
-    lines = ["# 双选会商同题对照", "",
+    all_turns = any(q.turn + 1 not in CONTINUATIONS for q in questions)
+    lines = ["# 逐手会商同题对照" if all_turns else "# 双选会商同题对照", "",
              f"共 {len(questions)} 个不同小局，题面摘要 {first.plan[:12]}。仅含有合法候选的窗口。", ""]
+    if any(q.turn in CONTINUATIONS for q in questions):
+        lines += ["第 7、9、19 手假设刚确认本地首组的第一位英雄，不还原真实连选顺序。其余取决策前真实窗口。"
+                  "按需回放使用请求前冻结的分流，不依据结果重新选择。", ""]
     if first.mode == "mock":
         lines += ["模拟模型仅核对流程，不能评价模型能力、费用或线上延迟。", ""]
+    if bans := series[0].bans:
+        lines += [f"本报告合并两次采集。禁用 {len(bans.questions)} 题来自 {bans.run}（源码 {bans.code[:12]}），"
+                  f"其余选人题复用 {first.run}（源码 {first.code[:12]}）。原始答卷不变。"
+                  "表中仅计各路径选入的请求，不能当成本次实验的实际账单。", ""]
     for g in series[:2]:
         mode = "，显式低推理" if g.batch.low_effort else ""
-        lines.append(f"- {g.label}，模型 {cell(g.batch.model)}，源码 {g.batch.code[:12]}，"
+        code = "" if g.bans else f"源码 {g.batch.code[:12]}，"
+        lines.append(f"- {g.label}，模型 {cell(g.batch.model)}，{code}"
                      f"每次输出上限 {g.batch.limits[g.arm]} Token{mode}。")
     lines += ["", "完整交付要求双方均通过。请求含中断预留，耗时从建立会话到核验，分位数取最近秩。"
               "每份完整用量含失败开销，用量缺失时不推算总数。按需组仅复用已采集结果。", ""]
     metrics = {}
+    if bans:
+        metrics["sources"] = {stage: dict(run=b.run, code=b.code, plan=b.plan, requests=b.used)
+                              for stage, b in (("original", first), ("bans", bans))}
     header = ["评审组", "题数", "完整 ↑", "有效意见 ↑", "分歧", "请求 ↓", "总 Token ↓", "每份完整 Token ↓",
               "用量已知题数", "P50 ms ↓", "P95 ms ↓", "耗时已知题数"]
     cols = ["n", "full", "opinions", "split", "requests", "tokens", "per_full", "usage_n", "p50", "p95", "latency_n"]
@@ -173,12 +198,30 @@ def render(series):
             continue
         stats = metrics[key] = {g.label: summary(g, selected) for g in (series if key == "all" else series[:2])}
         lines += [f"## {title}", ""] + _table(header, [[name, *[row[c] for c in cols]] for name, row in stats.items()])
-        lines += _table(["评审组", "第 6 手完整 ↑", "第 8 手完整 ↑", "第 18 手完整 ↑", "分歧且对手依据不同",
+        if all_turns:
+            lines += _table(["评审组", "分歧且对手依据不同", "分歧但依据相同", "分歧且含未知"],
+                            [[name, s["different"], s["same"], s["unknown"]] for name, s in stats.items()])
+        else:
+            lines += _table(["评审组", "第 6 手完整 ↑", "第 8 手完整 ↑", "第 18 手完整 ↑", "分歧且对手依据不同",
                          "分歧但依据相同", "分歧且含未知"],
                         [[name, *[f"{v}/{n}" if n else None for v, n in s["by_turn"].values()],
                           s["different"], s["same"], s["unknown"]] for name, s in stats.items()])
         if key == "all":
             lines += _cost_table({g.label: stats[g.label] for g in series[:2]})
+    if all_turns:
+        stages = metrics["stages"] = {}
+        for phase, turns in {"真实窗口合计": STARTS, **PHASES}.items():
+            selected = [q for q in questions if q.turn in turns]
+            if not selected:
+                continue
+            stages[phase] = {g.label: summary(g, selected) for g in series}
+        lines += ["## 分阶段核对", "", "真实窗口合计不含模拟补位。分阶段样本较少，仅用于定位差异。", ""]
+        lines += _table(["阶段", *header], [[phase, label, *[stats[c] for c in cols]]
+                         for phase, groups in stages.items() for label, stats in groups.items()])
+        lines += _table(["手次", "前缀", "自适应双路题数", *[g.label + " 完整 ↑" for g in series]], [
+            [turn, "模拟" if turn in CONTINUATIONS else "真实", sum(q.dual for q in questions if q.turn == turn),
+             *["/".join(map(str, metrics["all"][g.label]["by_turn"][str(turn)])) for g in series]]
+            for turn in sorted({q.turn for q in questions})])
     if len(series) > 1:
         left, right = series[:2]
         pairs = metrics["paired"] = {
@@ -200,7 +243,9 @@ def render(series):
 
 def directory(series):
     folder = records.directory(series[-1].batch.run, reports=True)
-    if series[0].batch.run != series[-1].batch.run:
+    if series[0].bans:
+        folder /= f"with-bans-{series[0].bans.run}"
+    elif series[0].batch.run != series[-1].batch.run:
         folder /= f"vs-{series[0].batch.run}-{series[0].arm}"
     if folder.is_symlink():
         raise ValueError("报告目录不能为符号链接")
@@ -226,8 +271,12 @@ def _paired_usage(series):
     return "\n".join(lines)
 
 
-def write(series):
+def write(series, *, subset=None):
     folder = directory(series)
+    if subset == "bans":
+        folder = folder.with_name(folder.name + "-bans")
+        if folder.is_symlink():
+            raise ValueError("报告目录不能为符号链接")
     report, metrics = render(series)
     folder.mkdir(parents=True, exist_ok=True)
     files = {"report.md": report, "metrics.json": json.dumps(metrics, ensure_ascii=False, indent=2)}

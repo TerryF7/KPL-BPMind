@@ -8,12 +8,12 @@ from time import perf_counter
 from ..draft.checks import LaneCheck, local_report
 from ..draft.decision import decision
 from ..draft.lanes import double_pick
-from ..draft.pair_review import prepare_review
+from ..draft.pair_review import prepare_review, review_route
 from ..history.lanes import with_match_lanes
 from ..model.connection import (
     PROVIDER_URLS, CoachError, ModelConnection, model_session, normalize_base_url, prepare_model, probe_connection,
 )
-from ..schemas import Action, BPReference, ChatAnswer, ChatRequest, Context, Hero, HeroId, PairReviewRequest, WireModel
+from ..schemas import Action, BPReference, ChatAnswer, ChatRequest, Context, DraftReviewRequest, Hero, HeroId, ReviewInputs, WireModel
 from . import telemetry
 from .conversation import bounded_request
 from .planning import Task, candidate_answer, execute, plan_tasks
@@ -27,8 +27,8 @@ __all__ = [
 ]
 
 
-async def consult(request: ChatRequest | LaneCheck | PairReviewRequest, connect: Callable[[], ModelConnection]) -> ChatAnswer:
-    """网页和 CLI 共享路由，按需为问答或手动会商读取连接。"""
+async def consult(request: ChatRequest | LaneCheck | ReviewInputs, connect: Callable[[], ModelConnection]) -> ChatAnswer:
+    """网页和 CLI 共享路由，按需为问答或会商读取连接。"""
     with nullcontext() if telemetry.current() else telemetry.tracing():
         try:
             async with asyncio.timeout(telemetry.LIMITS["ms"] / 1000) as deadline:
@@ -48,7 +48,7 @@ async def consult(request: ChatRequest | LaneCheck | PairReviewRequest, connect:
 async def _consult(request, connect):
     position = await with_match_lanes(request.context)
     request = request.model_copy(update={"context": position})
-    if isinstance(request, PairReviewRequest):
+    if isinstance(request, ReviewInputs):
         return await _pair_review(request, connect)
     if isinstance(request, ChatRequest):
         start = perf_counter()
@@ -87,13 +87,20 @@ async def _consult(request, connect):
     return ChatAnswer(reply=reply)
 
 
-async def _pair_review(request: PairReviewRequest, connect: Callable[[], ModelConnection]) -> ChatAnswer:
-    telemetry.route("pair_review", max_requests=2)
+async def _pair_review(request: ReviewInputs, connect: Callable[[], ModelConnection]) -> ChatAnswer:
+    draft = isinstance(request, DraftReviewRequest)
     start = perf_counter()
     prepared = await asyncio.to_thread(prepare_review, request)
+    route = review_route(request.context.turn, request.strategy if draft else "dual", prepared)
+    single = route.execution == "single"
+    telemetry.route("draft_review" if draft else "pair_review", max_requests=1 if single else 2)
     telemetry.record("pair_evidence", "ok", kind="context", ms=telemetry.elapsed(start))
+
+    def routed(answer):
+        return answer.model_copy(update={"reviewRoute": route}) if draft else answer
+
     if not prepared.options:
-        return ChatAnswer(reply=prepared.source, pairReview=prepared)
+        return routed(ChatAnswer(reply=prepared.source, pairReview=prepared))
     try:
         connection = connect()
     except CoachError as exc:
@@ -101,13 +108,17 @@ async def _pair_review(request: PairReviewRequest, connect: Callable[[], ModelCo
             raise
         telemetry.record("pair_merge", "ok", kind="answer", reason="local_only")
         hint = "请刷新页面以确认当前连接。" if exc.status == 409 else "请在「AI 辅助」连接模型后再发起会商。"
-        return ChatAnswer(reply="仅展示本地双选方案。" + hint, pairReview=prepared)
+        route = route.model_copy(update={"execution": "local", "reason": hint})
+        label = "本地候选" if draft else "本地双选方案"
+        return routed(ChatAnswer(reply=f"仅展示{label}。" + hint, pairReview=prepared))
 
     await prepare_model()
     from ..agent.pair_review import run_review
 
-    async with model_session(connection, max_tokens=2000) as model:
-        return await run_review(prepared, model, names={h.id: h.name for h in request.roster})
+    limit = 4000 if single else 2000
+    async with model_session(connection, max_tokens=limit) as model:
+        return routed(await run_review(prepared, model, names={h.id: h.name for h in request.roster},
+                                       single=single, output_limit=limit))
 
 
 async def answer(request: ChatRequest, connection: ModelConnection, *, draft_only=False) -> ChatAnswer:

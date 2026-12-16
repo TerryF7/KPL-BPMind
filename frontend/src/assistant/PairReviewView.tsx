@@ -12,7 +12,7 @@ export function PairReviewView({ result, trace }: { result: PairReview; trace?: 
   const commonContest = contests.length > 1 && contests.every(t => t === contests[0]) && contests[0];
   return <div className="pair-review">
     {difference && <p className="pair-difference"><strong>分歧核对</strong>　{difference}</p>}
-    {!difference && commonContest && <p className="ai-notice">程序核对 · 各组均显示「{commonContest}」</p>}
+    {!difference && commonContest && <p className="ai-notice">程序核对 · 各方案均显示「{commonContest}」</p>}
     {trace?.steps.filter(s => s.reason && (s.step === roles.lineup || s.step === roles.opponent)).map(s =>
       <p className="ai-notice" key={s.step}>{s.step} · {s.reason}</p>)}
     {!!result.reviews.length && <div className="pair-opinions">
@@ -31,7 +31,7 @@ export function PairReviewView({ result, trace }: { result: PairReview; trace?: 
       })}
     </div>}
     {result.options.length > 1 && <details className="ai-evidence">
-      <summary>对比各组争抢点与对手可选空间</summary>
+      <summary>对比争抢点与对手可选空间</summary>
       {result.options.map(option => <p key={option.id}>
         <strong>{option.title}</strong><br/>
         {option.facts.filter(f => f.id === option.id + "_contest" || f.id === option.id + "_last")

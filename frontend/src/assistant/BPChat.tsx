@@ -99,7 +99,7 @@ function ChatSession({ active, connection, context, onError, decision, pairInput
     const local = pair ? null : localCheck(text, context);
     if (local && "error" in local) return showInputError(local.error);
     const prefix = confirmedPrefix(context);
-    const query: Question = pair ? { pairReview: pair, connection }
+    const query: Question = pair ? { draftReview: { ...pair, strategy: "single" }, connection }
       : local ?? { messages: chatMessages(exchanges, prefix, text), connection };
     if (!pair) setQuestion("");
     const cached = decision && /^(?:这(?:一)?|本)轮的?(?:BP)?推荐[。?？]?$/i.test(text.replace(/\s+/g, ""));
@@ -144,7 +144,7 @@ function ChatSession({ active, connection, context, onError, decision, pairInput
       {pairInputs && <div className="pair-trigger">
         <button type="button" className="text-button" aria-describedby={noticeId}
           disabled={!canAsk || waiting} onClick={() => void send(pairInputs)}>双选会商</button>
-        <small id={noticeId}>{connection ? "最多 2 次模型请求，可能产生费用" : "仅本地核对，连接模型后可查看两方意见"}</small>
+        <small id={noticeId}>{connection ? "单 Agent 同时分析两个视角，最多 1 次请求，可能计费" : "仅本地核对，连接模型后可查看两方意见"}</small>
       </div>}
     </header>
     <div className="ai-panel-body">
