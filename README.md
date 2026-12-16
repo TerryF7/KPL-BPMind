@@ -55,6 +55,8 @@ uv run --locked --group analytics uvicorn bpmind.api:app --host 127.0.0.1 --port
 - **无需密钥**　开启「胜率预测」，回到「BP 模拟」选定第一名英雄后即可看到预测。分路核对和候选查询也可直接使用。
 - **双 Agent 评审**　「模型连接」默认使用 OpenAI 的 `gpt-6.2-sol`，也可选择 DeepSeek、千问或 OpenRouter。填入对应服务商的密钥并保存，开启「本手推荐」和「多 Agent 评审」，选择「每手双 Agent」。回到「BP 模拟」即可查看双方建议。
 
+切换应用内页面会保留本局对话和输入草稿，刷新网页后清空。战队或年度分路加载失败时仍可手动 BP，在原处重试会保留预选。
+
 直连 DeepSeek 时可用 `deepseek-flash`。通过千问调用本次实测的 DeepSeek 时，选择「千问」并填入 `deepseek-v4.1-flash-1214`。自由问答和模型评审会向所选服务发送问题、局面和证据，可能产生费用。
 
 ## Agent 如何辅助 BP
