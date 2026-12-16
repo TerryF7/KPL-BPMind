@@ -12,7 +12,10 @@ LABELS = {
     "outside": "越界查询率 ↓", "facts": "可核验事实正确率 ↑", "illegal": "非法候选率 ↓",
     "identified": "明确给出推荐的比例 ↑", "history": "上下文继承准确率 ↑", "leak": "上下文泄漏率 ↓",
     "separate": "混合问题隔离成功率 ↑", "blocked": "非法调用拦截率 ↑", "handled": "异常处理正确率 ↑",
-    "calls": "平均模型请求数 ↓", "tokens": "平均 Token ↓", "p50_ms": "P50 延迟 (ms) ↓",
+    "calls": "平均模型请求数 ↓", "tokens": "平均 Token ↓",
+    "input_tokens": "平均输入 Token ↓", "output_tokens": "平均输出 Token ↓",
+    "cached_tokens": "其中缓存输入 Token", "reasoning_tokens": "其中推理 Token",
+    "p50_ms": "P50 延迟 (ms) ↓",
     "p95_ms": "P95 延迟 (ms) ↓",
 }
 
@@ -56,6 +59,8 @@ def summarize(rows: list[Score]) -> dict:
             quantile = {"p50_ms": 0.50, "p95_ms": 0.95}.get(key)
             field = "ms" if quantile else key
             values = [row[field] for row in group if row.get(field) is not None]
+            if not values and key.endswith("_tokens"):
+                continue
             value = None
             if values:
                 value = efficiency.percentile(values, quantile) if quantile else mean(values)

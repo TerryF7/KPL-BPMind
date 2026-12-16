@@ -44,7 +44,7 @@ def execute(args):
         if args.max_calls < cost:
             raise ValueError("上限不足一整题")
         connection = store.current().connection
-    current = batch.Batch.create(args.run, questions, arms, connection, args.max_calls)
+    current = batch.Batch.create(args.run, questions, arms, connection, args.max_calls, low_effort=args.low_effort)
     asyncio.run(collect(current, names, connection, progress=progress))
     print(f"已登记 {len(current.results)}/{len(questions)} 题，请求含中断预留 {current.used} 次。")
     if not current.complete:
@@ -64,6 +64,8 @@ def main(argv=None):
     parser.add_argument("--offset", type=int, help="跳过多少个已选小局，默认 0")
     parser.add_argument("--arm", choices=batch.LIMITS, help="仅运行或比较指定组，默认采集两组")
     parser.add_argument("--max-calls", type=int, help="真实批次总请求上限，包含已尝试和中断")
+    parser.add_argument("--low-effort", action="store_true", help="只在本次真实对照中显式使用低推理强度")
+    parser.add_argument("--check", action="store_true", help="有题目或角色未交付时以非零状态退出")
     args = parser.parse_args(argv)
     if (args.live or args.mock) and not args.run:
         parser.error("采集必须指定 --run")
@@ -71,6 +73,10 @@ def main(argv=None):
         parser.error("真实采集必须指定正数 --max-calls")
     if not args.live and args.max_calls is not None:
         parser.error("--max-calls 只用于真实采集")
+    if not args.live and args.low_effort:
+        parser.error("--low-effort 只用于真实采集")
+    if args.check and not args.run:
+        parser.error("--check 需要指定 --run")
     if args.compare and args.run:
         parser.error("--compare 和 --run 不能同时指定")
     if args.size is not None and args.size <= 0:
@@ -82,6 +88,8 @@ def main(argv=None):
         series = execute(args)
         if series:
             print(report.write(series) / "report.md")
+        if args.check and (not series or any(not g.row(q).full for g in series for q in g.batch.questions)):
+            raise SystemExit(1)
     except (ValidationError, ExceptionGroup):
         parser.error("答卷格式或采集过程异常，请核对本地批次。已经认领的题目不会重发。")
     except (OSError, ValueError, sqlite3.Error, CoachError) as exc:

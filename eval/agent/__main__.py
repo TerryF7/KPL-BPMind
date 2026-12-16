@@ -61,6 +61,8 @@ def execute(args):
         print(f"已记录 {len(traces)}/{len(tasks)} 题，累计请求（含中断预留）{spent} 次。")
         if len(traces) < len(tasks):
             print("剩余额度不足以完成下一题，保留本批次。")
+            if args.check:
+                raise SystemExit(1)
             return
     else:
         manifest, tasks, traces = _load(args.run)
@@ -69,6 +71,8 @@ def execute(args):
     report.write(path, manifest, rows)
     write_tasks(path, manifest, tasks, traces, rows)
     print(f"共 {len(rows)} 轮，{sum(bool(row.failures) for row in rows)} 轮未通过。报告见 {path / 'report.md'}")
+    if args.check and any(row.failures for row in rows):
+        raise SystemExit(1)
 
 
 def main(argv=None):
@@ -80,9 +84,12 @@ def main(argv=None):
     parser.add_argument("--run", help="批次名。单独传入时离线复算")
     parser.add_argument("--suite", choices=("all", *cases.SUITES), help="预览或采集的题组，默认全部")
     parser.add_argument("--max-calls", type=int, help="真实批次累计模型请求数上限，续跑含已使用的额度")
+    parser.add_argument("--check", action="store_true", help="未完成批次或有未通过的检查时以非零状态退出")
     args = parser.parse_args(argv)
     if args.compare and (args.run or args.suite):
         parser.error("--compare 不能同时指定 --run 或 --suite")
+    if args.check and not args.run:
+        parser.error("--check 需要指定 --run")
     if args.live and (args.max_calls or 0) < 1:
         parser.error("--live 必须指定正数 --max-calls")
     if not args.live and args.max_calls is not None:

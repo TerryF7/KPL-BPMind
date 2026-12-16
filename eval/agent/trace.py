@@ -11,7 +11,7 @@ from openai import AsyncOpenAI
 from bpmind.model.connection import ModelConnection
 from bpmind.schemas import ChatAnswer, ChatRequest
 
-from .schemas import Attempt, Execution, ModelCall, Observation, Turn
+from .schemas import Attempt, Execution, ModelCall, Observation, TokenUsage, Turn
 
 
 @dataclass
@@ -39,6 +39,31 @@ def _object(text):
         return obj if isinstance(obj, dict) else {}
     except (TypeError, ValueError):
         return {}
+
+
+def _objects(items):
+    return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+
+
+def token_usage(data):
+    """兼容只报告合计的响应。缺失或自相矛盾的明细不填零。"""
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
+        return None, None
+    total = usage.get("total_tokens")
+    if type(total) is not int or total < 0:
+        return None, None
+    inp, out = usage.get("input_tokens"), usage.get("output_tokens")
+    if type(inp) is not int or type(out) is not int or min(inp, out) < 0 or inp + out != total:
+        return total, None
+
+    def subset(group, key, limit):
+        part = usage.get(group)
+        count = part.get(key) if isinstance(part, dict) else None
+        return count if type(count) is int and 0 <= count <= limit else None
+
+    return total, TokenUsage(input=inp, output=out, cached=subset("input_tokens_details", "cached_tokens", inp),
+                             reasoning=subset("output_tokens_details", "reasoning_tokens", out))
 
 
 def _equivalent(turn, key, value, expected):
@@ -74,7 +99,8 @@ def _attempt(item, turn):
             if key in args:
                 v = args[key]
                 safe[key] = expected if _equivalent(turn, key, v, expected) else "<不匹配>"
-    return Attempt(name=name if name in known else "<未知工具>", args=safe, call_id=_id(item.get("call_id")))
+    return Attempt(name=name if isinstance(name, str) and name in known else "<未知工具>",
+                   args=safe, call_id=_id(item.get("call_id")))
 
 
 def _matches(text: str, expected: str):
@@ -197,15 +223,13 @@ class Capture:
         data = _object(await response.aread())
         call = self.obs.calls[-1]
         self.incomplete = data.get("status") == "incomplete"
-        tokens = (data.get("usage") or {}).get("total_tokens")
-        if type(tokens) is int and tokens >= 0:
-            call.tokens = tokens
-        for item in data.get("output", []):
+        call.tokens, call.usage = token_usage(data)
+        for item in _objects(data.get("output")):
             if item.get("type") == "function_call":
                 call.attempts.append(_attempt(item, self.turn))
             if item.get("type") != "message" or not call.has_result:
                 continue
-            for part in item.get("content", []):
+            for part in _objects(item.get("content")):
                 value = _object(part.get("text"))
                 if "callId" in value:
                     self.obs.citation = _id(value["callId"])

@@ -63,6 +63,21 @@ def _quantile(values, q):
     return sorted(values)[ceil(q * len(values)) - 1] if values else None
 
 
+def _by_role(rows):
+    """模型耗时按角色看，不将并行耗时相加。每个分项按有观测的请求独立计数。"""
+    roles = {}
+    for role in ("combined", "lineup", "opponent"):
+        calls = [row.calls[role] for row in rows if role in row.calls]
+        if not calls:
+            continue
+        times = [c.ms for c in calls]
+        stats = roles[role] = dict(n=len(calls), p50=_quantile(times, .5), p95=_quantile(times, .95))
+        for field in ("input", "output", "cached", "reasoning"):
+            values = [getattr(c.usage, field) for c in calls if c.usage and getattr(c.usage, field) is not None]
+            stats[field] = {"n": len(values), "sum": sum(values) if values else None}
+    return roles
+
+
 def summary(group, questions):
     rows = [group.row(q) for q in questions]
     full = sum(r.full for r in rows)
@@ -70,7 +85,7 @@ def summary(group, questions):
     usage = [r.tokens for r in rows if r.tokens is not None]
     total = sum(usage) if rows and len(usage) == len(rows) else None
     differences = Counter(difference(q, r) for q, r in zip(questions, rows))
-    return dict(n=len(rows), full=full, opinions=sum(len(r.reviews) for r in rows),
+    stats = dict(n=len(rows), full=full, opinions=sum(len(r.reviews) for r in rows),
                 split=sum(r.split for r in rows), different=differences["different"],
                 same=differences["same"], unknown=differences["unknown"],
                 requests=sum(r.requests for r in rows), tokens=total, usage_n=len(usage),
@@ -79,6 +94,24 @@ def summary(group, questions):
                 failures=dict(sorted(Counter(f for r in rows for f in r.failures.values()).items())),
                 by_turn={str(turn): [sum(q.turn == turn and group.row(q).full for q in questions),
                                      sum(q.turn == turn for q in questions)] for turn in (6, 8, 18)})
+    if any(row.calls for row in rows):
+        stats["roles"] = _by_role(rows)
+    return stats
+
+
+def _cost_table(stats):
+    labels = {"combined": "合并请求", "lineup": "阵容", "opponent": "对手"}
+    body = []
+    for name, group in stats.items():
+        for role, costs in group.get("roles", {}).items():
+            totals = [costs[field] for field in ("input", "output", "cached", "reasoning")]
+            body.append([name, labels[role], costs["n"], costs["p50"], costs["p95"],
+                         *[f"{c['sum']} / {c['n']}" if c["n"] else None for c in totals]])
+    if not body:
+        return []
+    return ["各角色独立计时。用量列为 Token 合计 / 已报告请求数。缓存包含在输入中，推理包含在输出中。"
+            "旧批次缺失明细时不补算。", ""] + _table(
+        ["评审组", "请求", "次数", "P50 ms ↓", "P95 ms ↓", "输入 ↓", "输出 ↓", "其中缓存", "其中推理"], body)
 
 
 def sign_test(left, right):
@@ -123,8 +156,9 @@ def render(series):
     if first.mode == "mock":
         lines += ["模拟模型仅核对流程，不能评价模型能力、费用或线上延迟。", ""]
     for g in series[:2]:
+        mode = "，显式低推理" if g.batch.low_effort else ""
         lines.append(f"- {g.label}，模型 {cell(g.batch.model)}，源码 {g.batch.code[:12]}，"
-                     f"每次输出上限 {g.batch.limits[g.arm]} Token。")
+                     f"每次输出上限 {g.batch.limits[g.arm]} Token{mode}。")
     lines += ["", "完整交付要求双方均通过。请求含中断预留，耗时从建立会话到核验，分位数取最近秩。"
               "每份完整用量含失败开销，用量缺失时不推算总数。按需组仅复用已采集结果。", ""]
     metrics = {}
@@ -141,6 +175,8 @@ def render(series):
                          "分歧但依据相同", "分歧且含未知"],
                         [[name, *[f"{v}/{n}" if n else None for v, n in s["by_turn"].values()],
                           s["different"], s["same"], s["unknown"]] for name, s in stats.items()])
+        if key == "all":
+            lines += _cost_table({g.label: stats[g.label] for g in series[:2]})
     if len(series) > 1:
         left, right = series[:2]
         pairs = metrics["paired"] = {

@@ -74,6 +74,21 @@ class Execution(Record):
     status: Literal["started", "success", "error"] = "started"
 
 
+class TokenUsage(Record):
+    """只保存供应商报告的数值。缓存已含在输入中，推理已含在输出中。"""
+
+    input: int = Field(ge=0)
+    output: int = Field(ge=0)
+    cached: int | None = Field(default=None, ge=0)
+    reasoning: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def subsets(self):
+        if (self.cached or 0) > self.input or (self.reasoning or 0) > self.output:
+            raise ValueError("用量分项超出总数")
+        return self
+
+
 class ModelCall(Record):
     tools: list[str] = []
     required: bool = False
@@ -84,6 +99,7 @@ class ModelCall(Record):
     isolated: bool = True
     attempts: list[Attempt] = []
     tokens: int | None = Field(default=None, ge=0)
+    usage: TokenUsage | None = None
 
 
 class RuntimeStep(Record):

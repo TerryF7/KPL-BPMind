@@ -10,18 +10,20 @@ from bpmind.services import telemetry
 
 from .. import records
 from ..pair_review import Script
-from ..trace import Budget, ObservedConnection
-from .batch import COST, LIMITS, Arm, Batch, Question, Result
+from ..trace import Budget, ObservedConnection, _object, token_usage
+from .batch import COST, LIMITS, Arm, Batch, Call, Question, Result
 
 
 class Requests:
     """在 HTTP 发送边界核对预算与会商角色，不保留请求体或供应商原文。"""
 
-    def __init__(self, limit, schemas):
+    def __init__(self, limit, schemas, *, low_effort=False):
         self.limit = limit
+        self.effort = "low" if low_effort else None
         self.remaining = set(schemas)
         self.budget = Budget(len(self.remaining))
         self.failed = False
+        self.usage = {}
 
     async def on_request(self, request):
         self.budget.reserve()
@@ -29,19 +31,24 @@ class Requests:
         name = body["text"]["format"]["name"]
         if (name not in self.remaining or body.get("tools") or body.get("previous_response_id")
                 or body.get("store") is not False or body.get("max_output_tokens") != self.limit
+                or (body.get("reasoning") or {}).get("effort") != self.effort
                 or [msg["role"] for msg in body["input"]] != ["system", "user"]):
             raise ValueError("会商请求与角色、上下文或输出预算不符")
         self.remaining.remove(name)
+        request.extensions["pair_role"] = name.removeprefix("Pair").lower()
 
     async def on_response(self, response):
         if not response.is_success:
             self.failed = True
+            return
+        role = response.request.extensions["pair_role"]
+        self.usage[role] = token_usage(_object(await response.aread()))
 
 
-async def assess(q: Question, arm: Arm, names, connection):
+async def assess(q: Question, arm: Arm, names, connection, *, low_effort=False):
     single = arm == "single"
     limit = LIMITS[arm]
-    capture = Requests(limit, ["PairCombined"] if single else ["PairLineup", "PairOpponent"])
+    capture = Requests(limit, ["PairCombined"] if single else ["PairLineup", "PairOpponent"], low_effort=low_effort)
     start = perf_counter()
     with telemetry.tracing() as trace:
         telemetry.route("pair_review", max_requests=COST[arm])
@@ -54,7 +61,8 @@ async def assess(q: Question, arm: Arm, names, connection):
                 else:
                     watched = ObservedConnection(connection, capture)
                     async with model_session(watched, max_tokens=limit) as model:
-                        answer = await run_review(q.prepared, model, names=names, single=single, output_limit=limit)
+                        answer = await run_review(q.prepared, model, names=names, single=single,
+                                                  output_limit=limit, low_effort=low_effort)
         except TimeoutError:
             reviews = []
             failures = {"lineup": "deadline", "opponent": "deadline"}
@@ -68,8 +76,16 @@ async def assess(q: Question, arm: Arm, names, connection):
     if connection and (trace.requests != capture.budget.used or capture.budget.blocked
                        or len(capture.remaining) + trace.requests != COST[arm]):
         raise ValueError("会商请求与传输计数不符，停止采集")
+    calls = {}
+    if connection:
+        for step in trace.steps:
+            if step["kind"] == "model" and step["status"] != "running":
+                role = step["step"].removeprefix("model_")
+                total, usage = capture.usage.get(role, (None, None))
+                calls[role] = Call(ms=step["ms"], tokens=total, usage=usage)
+    totals = [c.tokens for c in calls.values()]
     row = Result(ms=telemetry.elapsed(start), requests=trace.requests, reviews=reviews, failures=failures,
-                 tokens=trace.tokens if trace.export()["budget"]["tokens"] is not None else None)
+                 calls=calls, tokens=sum(totals) if totals and None not in totals else None)
     row.check(q, arm)
     return row, capture.failed or "model_error" in failures.values()
 
@@ -103,7 +119,7 @@ async def collect(batch: Batch, names, connection=None, *, progress=None):
                 for arm in arms:
                     if stopped:
                         return
-                    row, failed = await assess(q, arm, names, connection)
+                    row, failed = await assess(q, arm, names, connection, low_effort=batch.low_effort)
                     group[arm] = row
                     batch.save()
                     if progress:

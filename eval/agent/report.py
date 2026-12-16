@@ -41,7 +41,7 @@ def cell(value):
 def display(key, value):
     if value is None:
         return "—"
-    if key in ("calls", "tokens", "p50_ms", "p95_ms"):
+    if key in ("calls", "tokens", "p50_ms", "p95_ms") or key.endswith("_tokens"):
         return f"{value:,.2f}"
     return f"{value:.2%}"
 

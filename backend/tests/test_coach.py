@@ -137,6 +137,17 @@ def assistant_message(text):
     ]}
 
 
+@pytest.mark.parametrize("direct", [True, False])
+@pytest.mark.parametrize("output", [None, [None], [{"type": "message", "content": None}]])
+def test_malformed_success_response_is_rejected_once(client, question, monkeypatch, direct, output):
+    if direct:
+        question["messages"][-1]["content"] = "为什么要先确认禁用再选人？"
+    captured = sdk_scenario(monkeypatch, lambda *_: output)
+    response = client.post("/api/ai/chat", json=question)
+    assert response.status_code == 502 and len(captured) == 1
+    assert "reply" not in response.json() and "evidence" not in response.json()
+
+
 @pytest.mark.parametrize(("lane", "expected_ids"), [("游走", ["101", "104"]), (None, ["101", "102", "103", "104"]), ("发育路", [])])
 def test_tool_returns_the_entire_lookup_with_catalogue_fields(client, question, monkeypatch, lane, expected_ids):
     candidates = question["context"]["legalHeroes"]

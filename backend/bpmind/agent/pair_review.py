@@ -237,11 +237,7 @@ async def _assess(prepared: PairReviewResult, session: _Session, roles: tuple[Pa
             if session.low_effort and getattr(session.model, "model_name", None) == "gpt-6-luna":
                 params["reasoning_effort"] = "low"
             bound = session.model.bind(**params)
-            try:
-                raw = await telemetry.model_request(lambda: bound.ainvoke(messages), step="model_" + label)
-            except (TypeError, AttributeError, LookupError) as exc:
-                # 兼容接口可能返回 HTTP 200 但缺少 output 或 message.content。
-                raise ValueError("模型响应结构不完整") from exc
+            raw = await telemetry.model_request(lambda: bound.ainvoke(messages), step="model_" + label)
         if missing := missing_advice(raw):
             raise _Rejected(missing)
         if raw.tool_calls or raw.invalid_tool_calls:

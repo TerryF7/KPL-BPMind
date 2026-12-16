@@ -5,8 +5,14 @@ from math import ceil
 
 def evaluate(turn, obs):
     tokens = [call.tokens for call in obs.calls]
-    return {"calls": len(obs.calls) if obs.status != "interrupted" else None, "ms": obs.ms,
-            "tokens": sum(tokens) if tokens and None not in tokens else None}
+    metrics = {"calls": len(obs.calls) if obs.status != "interrupted" else None, "ms": obs.ms,
+               "tokens": sum(tokens) if tokens and None not in tokens else None}
+    if obs.calls and all(call.usage is not None for call in obs.calls):
+        for field in ("input", "output", "cached", "reasoning"):
+            values = [getattr(call.usage, field) for call in obs.calls]
+            if None not in values:
+                metrics[field + "_tokens"] = sum(values)
+    return metrics
 
 
 def percentile(values, q):

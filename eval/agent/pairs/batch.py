@@ -14,7 +14,7 @@ from kpl_core import dataset
 
 from .. import records
 from ..pair_review import BUDGETS, annual, audit, check_citations, needs_dual
-from ..schemas import Record
+from ..schemas import Record, TokenUsage
 
 Arm = Literal["single", "dual"]
 LIMITS = {"single": BUDGETS["B_equal"][1], "dual": BUDGETS["C"][1]}
@@ -77,12 +77,19 @@ def sample(size: int, offset: int):
     return questions, names
 
 
+class Call(Record):
+    ms: int = Field(ge=0)
+    tokens: int | None = Field(ge=0)
+    usage: TokenUsage | None = None
+
+
 class Result(Record):
     requests: int = Field(ge=0, le=2)
     ms: int | None = Field(ge=0)
     tokens: int | None = Field(ge=0)
     reviews: list[PairOpinion] = Field(max_length=2)
     failures: dict[PairRole, str]
+    calls: dict[Literal["combined", "lineup", "opponent"], Call] = {}
 
     @classmethod
     def interrupted(cls, arm):
@@ -105,6 +112,16 @@ class Result(Record):
             raise ValueError("中断占用与整组预算不符")
         if self.reviews and self.requests < (1 if arm == "single" else len(self.reviews)):
             raise ValueError("有效意见与请求数不符")
+        if self.calls:
+            allowed = {"combined"} if arm == "single" else {"lineup", "opponent"}
+            if self.calls.keys() - allowed or len(self.calls) != self.requests:
+                raise ValueError("模型分项与评审角色不符")
+            for call in self.calls.values():
+                if call.usage and call.tokens != call.usage.input + call.usage.output:
+                    raise ValueError("请求用量与明细不符")
+            totals = [c.tokens for c in self.calls.values()]
+            if self.tokens != (None if None in totals else sum(totals)):
+                raise ValueError("模型请求与总用量不符")
         check_citations(q.prepared, self.reviews)
 
 
@@ -120,17 +137,20 @@ class Batch(Record):
     dataset_key: str
     plan: str
     limits: dict[Arm, int]
+    low_effort: bool = False
     questions: list[Question]
     results: dict[str, dict[Arm, Result]] = {}
     budget: int | None
 
     @classmethod
-    def create(cls, run, questions, arms, connection, budget):
+    def create(cls, run, questions, arms, connection, budget, *, low_effort=False):
         code, revision = records.source_version()
         live = connection is not None
         if live != (budget is not None) or (live and budget < 1):
             raise ValueError("真实批次必须指定正数累计上限")
-        return cls(run=run, mode="live" if live else "mock", budget=budget,
+        if low_effort and (not live or connection.model != "gpt-6-luna"):
+            raise ValueError("低推理对照仅用于已验证的 gpt-6-luna 真实模式")
+        return cls(run=run, mode="live" if live else "mock", budget=budget, low_effort=low_effort,
                    model=connection.model if live else "offline-script",
                    provider=connection.provider + "-" + records.digest(connection.endpoint)[:16] if live else "mock",
                    created=datetime.now().astimezone().isoformat(), code=code, revision=revision,
@@ -157,7 +177,7 @@ class Batch(Record):
                 raise ValueError("批次目录已有其他资料，请使用新批次")
         else:
             old = read(self.run)
-            for field in ("code", "dataset_key", "mode", "model", "provider", "plan", "limits"):
+            for field in ("code", "dataset_key", "mode", "model", "provider", "plan", "limits", "low_effort"):
                 if getattr(old, field) != getattr(self, field):
                     raise ValueError("模型、代码、预算配置或题目不符，请使用新批次")
             if self.budget is not None and self.budget < old.used:

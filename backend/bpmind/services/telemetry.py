@@ -141,13 +141,18 @@ async def model_request(invoke, *, step="model"):
     start = perf_counter()
     try:
         result = await invoke()
+        msg = result.result[0] if hasattr(result, "result") else result
+    except (TypeError, AttributeError, LookupError) as exc:
+        # 兼容接口可能在 HTTP 200 中返回空 output 或缺失 message.content。
+        record(step, "failed", kind="model", ms=elapsed(start), reason="invalid_format")
+        raise ValueError("模型响应结构不完整。") from exc
     except BaseException as exc:
         status = "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed"
         record(step, status, kind="model", ms=elapsed(start), reason="model_error")
         raise
-    msg = result.result[0] if hasattr(result, "result") else result
-    usage = (getattr(msg, "usage_metadata", None) or {}).get("total_tokens")
-    if trace and type(usage) is int:
+    meta = getattr(msg, "usage_metadata", None)
+    usage = meta.get("total_tokens") if isinstance(meta, dict) else None
+    if trace and type(usage) is int and usage >= 0:
         trace.tokens += usage
     record(step, "ok", kind="model", ms=elapsed(start), tokens=usage)
     if trace and trace.tokens > LIMITS["tokens"]:

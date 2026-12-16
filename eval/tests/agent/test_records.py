@@ -27,13 +27,30 @@ def test_offline_cli_and_compare(capsys):
     assert not records.ANSWERS.exists()
     for name in ("base", "after"):
         main(["--mock", "--suite", "synthetic", "--run", name])
-    main(["--run", "base"])
+    main(["--run", "base", "--check"])
     main(["--compare", "base", "after"])
     assert "配对比较" in capsys.readouterr().out
     batch, rows = rescore("base")
     assert batch.turns == len(rows) and all(not r.failures for r in rows)
     assert len([r for r in rows if r.status != "ok"]) == 9
     assert "10/22" not in (records.directory("base") / "traces.jsonl").read_text()
+
+
+def test_check_retains_report_and_rejects_unexpected_failure(monkeypatch):
+    real = runner.run_case
+
+    async def omit_answer(case, *args):
+        rows = await real(case, *args)
+        if case.id == "synthetic-direct":
+            rows[0].answered = False
+        return rows
+
+    monkeypatch.setattr(runner, "run_case", omit_answer)
+    with pytest.raises(SystemExit) as problem:
+        main(["--mock", "--suite", "synthetic", "--run", "bad", "--check"])
+    assert problem.value.code == 1
+    assert "synthetic-direct" in (records.directory("bad", reports=True) / "failures.md").read_text()
+    main(["--run", "bad"])
 
 
 @pytest.mark.parametrize("args", [["--live"], ["--live", "--run", "a"], ["--live", "--max-calls", "1"],

@@ -4,12 +4,14 @@ import asyncio
 import json
 
 import httpx
+import pytest
 
 from bpmind.model.connection import ModelConnection
 from eval.agent import runner
 from eval.agent.cases import load
+from eval.agent.metrics.efficiency import evaluate
 from eval.agent.mock import Simulator
-from eval.agent.trace import Budget, ObservedConnection
+from eval.agent.trace import Budget, ObservedConnection, token_usage
 
 
 def _collect(monkeypatch, budget, mutate):
@@ -49,6 +51,8 @@ def test_usage_and_redacted_trace(monkeypatch):
 
     obs = _collect(monkeypatch, Budget(2), mutate)
     assert obs.status == "invalid" and [c.tokens for c in obs.calls] == [14, None]
+    assert obs.calls[0].usage.input == 11 and obs.calls[0].usage.reasoning is None
+    assert "input_tokens" not in evaluate(None, obs)
     assert not any(key in obs.model_dump_json() for key in ("private-", "call_mock_", "offline.invalid", "合成甲"))
 
 
@@ -62,3 +66,32 @@ def test_unknown_model_fields_never_persist(monkeypatch):
     attempt, = obs.calls[0].attempts
     assert attempt.name == "<未知工具>" and attempt.args["unexpected"]
     assert "private-" not in obs.model_dump_json()
+
+
+def test_cost_details_sum_matching_calls_without_double_counting(monkeypatch):
+    def mutate(body, number):
+        body["usage"] = {"input_tokens": 10, "output_tokens": 6, "total_tokens": 16,
+                         "input_tokens_details": {"cached_tokens": 0},
+                         "output_tokens_details": {"reasoning_tokens": 3, "private": "private-text"}}
+
+    obs = _collect(monkeypatch, Budget(2), mutate)
+    numbers = evaluate(None, obs)
+    assert numbers["input_tokens"] == 20 and numbers["output_tokens"] == 12
+    assert numbers["tokens"] == 32 and numbers["cached_tokens"] == 0 and numbers["reasoning_tokens"] == 6
+    assert "private-" not in obs.model_dump_json()
+
+
+@pytest.mark.parametrize("usage,total", [
+    (None, None), ([], None), ({"total_tokens": -1}, None), ({"total_tokens": True}, None),
+    ({"total_tokens": 4, "input_tokens": 3, "output_tokens": 2}, 4), ({"total_tokens": 3}, 3),
+])
+def test_usage_details_require_consistent_nonnegative_numbers(usage, total):
+    assert token_usage({"usage": usage}) == (total, None)
+
+
+@pytest.mark.parametrize("output", [None, [None], [{"type": "message", "content": None}]])
+def test_bad_http_200_is_one_failed_call_not_an_aborted_experiment(monkeypatch, output):
+    obs = _collect(monkeypatch, Budget(2), lambda body, _: body.update(output=output))
+    assert obs.status == "invalid" and len(obs.calls) == 1 and not obs.executions
+    assert not obs.answered and not obs.calls[0].attempts
+    assert any(step.reason == "invalid_format" for step in obs.runtime.steps)

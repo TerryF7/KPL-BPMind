@@ -39,7 +39,7 @@ def test_cli_preview_and_replay_without_connection_or_data(capsys, monkeypatch):
     for name in ("a", "b"):
         main(["--mock", "--size", "3", "--run", name])
     monkeypatch.setattr(batch, "sample", lambda *_: pytest.fail("复算不得重建题面"))
-    main(["--run", "a"])
+    main(["--run", "a", "--check"])
     main(["--compare", "a", "b"])
     current = batch.read("a")
     assert current.used == 9 and current.complete
@@ -58,6 +58,7 @@ def test_cli_preview_and_replay_without_connection_or_data(capsys, monkeypatch):
     ["--live"], ["--live", "--run", "a"], ["--mock", "--live"], ["--max-calls", "3"],
     ["--run", "../a"], ["--live", "--run", "a", "--max-calls", "2", "--size", "1"],
     ["--run", "x", "--offset", "2"], ["--mock", "--run", "z", "--size", "0"],
+    ["--check"], ["--mock", "--run", "z", "--low-effort"],
 ])
 def test_unsafe_cli_never_opens_connection(args):
     with pytest.raises(SystemExit):
@@ -81,7 +82,7 @@ def test_ledger_rejects_edits_and_mixed_plans():
         batch.read("a")
 
 
-def transport(monkeypatch, *, error=False):
+def transport(monkeypatch, *, error=False, low=False):
     calls = []
 
     def endpoint(request):
@@ -89,7 +90,7 @@ def transport(monkeypatch, *, error=False):
         name = data["text"]["format"]["name"]
         combined = name == "PairCombined"
         assert data["max_output_tokens"] == (4000 if combined else 2000)
-        assert "reasoning" not in data
+        assert (data.get("reasoning") or {}).get("effort") == ("low" if low else None)
         calls.append(name)
         if error:
             return httpx.Response(429, json={"error": {"message": "sensitive"}})
@@ -124,6 +125,11 @@ def test_http_boundary_and_cumulative_resume(monkeypatch):
         assert current.used == len(calls) == expected
     assert calls.count("PairCombined") == 3
     assert sum(r.tokens for group in batch.read("live").results.values() for r in group.values()) == 135
+    text, stats = report.render(report.groups(batch.read("live")))
+    roles = stats["all"]["live · 双 Agent"]["roles"]
+    assert roles["lineup"]["input"] == {"n": 3, "sum": 30} and roles["opponent"]["output"]["sum"] == 15
+    assert roles["opponent"]["reasoning"] == {"n": 0, "sum": None}
+    assert "30 / 3 | 15 / 3 | — | —" in text
     content = (records.directory("live") / "pairs.json").read_text()
     assert "synthetic-key" not in content and "example.invalid" not in content
     changed = batch.Batch.create("live", qs, ["dual"], conn, 9)
@@ -143,6 +149,23 @@ def test_provider_failure_leaves_reservation_and_no_raw_error(monkeypatch):
     assert saved.used == 3 and saved.results["1"]["dual"].ms is None
     assert saved.results["1"]["single"].failures["opponent"] == "model_error"
     assert "sensitive" not in saved.model_dump_json()
+    with pytest.raises(SystemExit) as problem:
+        main(["--run", "failed", "--check"])
+    assert problem.value.code == 1 and (records.directory("failed", reports=True) / "report.md").exists()
+
+
+def test_effort_is_explicit_and_resume_rejects_switch(monkeypatch):
+    conn = ModelConnection("openai", "gpt-6-luna", "unused", "https://example.invalid")
+    calls = transport(monkeypatch, low=True)
+    qs, names = questions(1)
+    current = batch.Batch.create("low", qs, ["single", "dual"], conn, 3, low_effort=True)
+    asyncio.run(runner.collect(current, names, conn))
+    assert len(calls) == 3 and batch.read("low").low_effort
+    assert "显式低推理" in report.render(report.groups(current))[0]
+    with pytest.raises(ValueError, match="新批次"):
+        asyncio.run(runner.collect(current.model_copy(update={"low_effort": False}), names, conn))
+    with pytest.raises(ValueError, match="低推理"):
+        batch.Batch.create("mock", qs, ["dual"], None, None, low_effort=True)
 
 
 def test_partial_and_interrupted_are_not_complete_opinions():
