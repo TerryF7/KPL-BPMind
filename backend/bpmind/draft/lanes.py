@@ -70,13 +70,13 @@ def recommendation_gaps(position: Context, side: Side) -> Gaps | str:
     return [gap]
 
 
-def _candidate_lanes(position: Context, hero: Hero):
-    return hero.lanes[:1] if position.lane_sample is not None else hero.lanes
+def _candidate_lanes(hero: Hero, *, primary_only: bool):
+    return hero.lanes[:1] if primary_only else hero.lanes
 
 
 def contested(position: Context) -> set[str]:
     """合法池已按选人方（禁用时为对方）过滤。再检查另一方全局消耗与空位。"""
-    shared = position.shared_pick_ids
+    shared = set(position.shared_pick_ids) if position.shared_pick_ids is not None else None
     if shared is None and position.game > 1 and position.global_bp:
         return set()
     other = "red" if position.side == "blue" else "blue"
@@ -85,9 +85,10 @@ def contested(position: Context) -> set[str]:
     if isinstance(gaps, str):
         return set()
     open_lanes = {lane for gap in gaps for lane in gap}
+    primary_only = position.lane_sample is not None
     return {hero.id for hero in position.legal_heroes
             if (shared is None or hero.id in shared)
-            and open_lanes.intersection(_candidate_lanes(position, hero))}
+            and open_lanes.intersection(_candidate_lanes(hero, primary_only=primary_only))}
 
 
 def fitted_options(position: Context, gaps: Gaps, *, anchor: Hero | None = None, recommend: bool = True):
@@ -102,9 +103,10 @@ def fitted_options(position: Context, gaps: Gaps, *, anchor: Hero | None = None,
             allowed[lanes] = max(best, allowed.get(lanes, 0))
     # 同一英雄与不同搭档组合时，分路及其支持度都不变。
     open_lanes = {lane for lanes in allowed for lane in lanes}
+    primary_only = recommend and position.lane_sample is not None
 
     def supports(hero):
-        lanes = _candidate_lanes(position, hero) if recommend else hero.lanes
+        lanes = _candidate_lanes(hero, primary_only=primary_only)
         return [(lane, lane_support(position, hero.id, lane)) for lane in lanes if lane in open_lanes]
 
     candidates = [(h, options) for h in position.legal_heroes if (options := supports(h))]

@@ -1,7 +1,6 @@
 """逐手评审的本地依据。规则和历史查询均在模型请求前完成。"""
 
 import sqlite3
-from collections import Counter
 
 from kpl_core.rules import blocked_by_pick
 
@@ -119,12 +118,6 @@ def prepare_review(request: ReviewInputs) -> PairReviewResult:
     own_id, other_id = ctx.blue_team_id, ctx.red_team_id
     if ctx.side == "red":
         own_id, other_id = other_id, own_id
-    # 原始出场按选手拆行，战队口径仅跨选手求和，不混用时间衰减权重。
-    appearances = Counter()
-    if data and (own_id or other_id):
-        for (team, hero, lane, _), games in data.appearances.items():
-            if team in (own_id, other_id):
-                appearances[team, hero, lane] += games
     options = []
     contests, legal_counts, fit_counts = [], [], []
     for number, option in enumerate(plan.options[:3], 1):
@@ -192,7 +185,7 @@ def prepare_review(request: ReviewInputs) -> PairReviewResult:
                     f"与{prior.hero}同队{games}/{data.games}局")
             for team, label, role in ((own_id, "己方", "lineup"), (other_id, "对方", "opponent")):
                 if team in data.teams:
-                    counts = [appearances[team, h, lane] for h, lane in zip(ids, option.lanes, strict=True)]
+                    counts = [data.team_appearances[team, h, lane] for h, lane in zip(ids, option.lanes, strict=True)]
                     team_games[role] = sum(counts)
                     usage = [f"{names[h]}走{lane} {count} 局"
                              for h, lane, count in zip(ids, option.lanes, counts, strict=True)]

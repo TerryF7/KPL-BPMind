@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import date
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from itertools import combinations, product
 
 from kpl_core.dataset import connect
@@ -13,6 +13,7 @@ from kpl_core.rules import CURRENT_BANS, TURNS, WINDOWS
 from ..schemas import Context
 
 HALF_LIFE = 90
+_WINDOW_KINDS = {n: TURNS[window[0] - 1][1] for n, window in enumerate(WINDOWS, 1)}
 
 
 def weight(day: date, before: date, half_life: int | None = HALF_LIFE) -> float:
@@ -33,6 +34,8 @@ class LaneStats:
 
 @dataclass
 class Season:
+    """按截止日和半衰期生成的快照。汇总完成后只读，衍生统计随快照一起释放。"""
+
     names: dict = field(default_factory=dict)
     teams: dict = field(default_factory=dict)
     games: int = 0
@@ -55,6 +58,16 @@ class Season:
     together: Counter = field(default_factory=Counter)
     meetings: Counter = field(default_factory=Counter)
     victories: Counter = field(default_factory=Counter)
+
+    _window_rows: dict[int, list[dict]] = field(default_factory=dict, init=False, repr=False, compare=False)
+
+    @cached_property
+    def team_appearances(self) -> Counter:
+        """同战队、英雄和分路跨选手合计，保留原始局数。"""
+        totals = Counter()
+        for (team, hero, lane, _), games in self.appearances.items():
+            totals[team, hero, lane] += games
+        return totals
 
 
 @lru_cache(maxsize=4)
@@ -132,42 +145,51 @@ def season(before: date, half_life: int | None = HALF_LIFE) -> Season:
     return result
 
 
+def _rank_window(data: Season, number: int) -> list[dict]:
+    """同一赛季的同轮偏好只依赖已结束的对局，不依赖当前合法池。"""
+    kind = _WINDOW_KINDS[number]
+    first_pick = next((n for n, action in _WINDOW_KINDS.items() if n > number and action == "pick"), None)
+    same = [n for n, action in _WINDOW_KINDS.items() if action == kind]
+
+    def available(n, hero):
+        return max(0, data.windows[n] - data.blocked[n, hero])
+
+    rows = []
+    for hero in data.names:
+        opportunities = available(number, hero)
+        hits = data.chosen[number, hero]
+        prior = (sum(data.chosen[n, hero] for n in same) + .5) / (sum(available(n, hero) for n in same) + 10)
+        score = (hits + 12 * prior) / (opportunities + 12)
+        row = dict(heroId=hero, turn=round(score, 7), weightedChosen=round(hits, 2),
+                   weightedAvailable=round(opportunities, 2))
+        if kind == "ban" and first_pick:
+            row.update(nextPickChosen=round(data.chosen[first_pick, hero], 2),
+                       nextPickAvailable=round(available(first_pick, hero), 2))
+        if data.games and data.mass:
+            picks, bans = data.pick_games[hero], data.ban_games[hero]
+            row.update(picks=picks, bans=bans, bpRate=round((picks + bans) / data.games, 6),
+                       weightedBpRate=round((data.picks[hero] + data.bans[hero]) / data.mass, 6),
+                       weightedPickRate=round(data.picks[hero] / data.mass, 6))
+        rows.append(row)
+    rows.sort(key=lambda r: (-r["turn"], r["heroId"]))
+    return rows
+
+
 def annual_choice(position: Context, data: Season, limit: int | None, half_life=HALF_LIFE):
     ref = position.bp_reference
     if not ref or not data.known:
         return None
     number, window = next((n, w) for n, w in enumerate(WINDOWS, 1) if position.turn in w)
-    first_pick = next((n for n, w in enumerate(WINDOWS, 1)
-                       if n > number and TURNS[w[0] - 1][1] == "pick"), None)
-    same = [n for n, w in enumerate(WINDOWS, 1)
-            if TURNS[w[0] - 1][1] == position.kind]
-    rows = []
-    for h in position.legal_heroes:
-        if data.names.get(h.id) != h.name:
-            continue
-
-        def available(n):
-            return max(0, data.windows[n] - data.blocked[n, h.id])
-
-        opportunities = available(number)
-        hits = data.chosen[number, h.id]
-        prior = (sum(data.chosen[n, h.id] for n in same) + .5) / (sum(map(available, same)) + 10)
-        score = (hits + 12 * prior) / (opportunities + 12)
-        row = dict(heroId=h.id, turn=round(score, 7), weightedChosen=round(hits, 2),
-                   weightedAvailable=round(opportunities, 2))
-        if position.kind == "ban" and first_pick:
-            row.update(nextPickChosen=round(data.chosen[first_pick, h.id], 2),
-                       nextPickAvailable=round(available(first_pick), 2))
-        if data.games and data.mass:
-            picks, bans = data.pick_games[h.id], data.ban_games[h.id]
-            row.update(picks=picks, bans=bans, bpRate=round((picks + bans) / data.games, 6),
-                       weightedBpRate=round((data.picks[h.id] + data.bans[h.id]) / data.mass, 6),
-                       weightedPickRate=round(data.picks[h.id] / data.mass, 6))
-        rows.append(row)
-    rows.sort(key=lambda r: (-r["turn"], r["heroId"]))
+    if number not in data._window_rows:
+        data._window_rows[number] = _rank_window(data, number)
+    legal = {h.id for h in position.legal_heroes if data.names.get(h.id) == h.name}
+    rows = [row for row in data._window_rows[number] if row["heroId"] in legal]
+    if not rows:
+        return None
+    # 对外返回独立的行，避免调用方修改同一轮后续请求的证据。
     return dict(league=f"{ref.cutoff.year}年全年赛事", start=ref.cutoff.replace(month=1, day=1).isoformat(),
                 before=ref.decision_date, games=data.known, seasonGames=data.games, halfLifeDays=half_life, round=number,
-                turns=list(window), rows=rows[:limit]) if rows else None
+                turns=list(window), rows=[row.copy() for row in rows[:limit]])
 
 
 def pool(data: Season, team: str, player: str | None = None):

@@ -7,11 +7,11 @@ import pytest
 
 from bpmind.draft.decision import decision
 from bpmind.draft.lanes import fitting_choices, recommendation_gaps, side_gaps
-from bpmind.history.advice import Season, weight
+from bpmind.history.advice import Season, annual_choice, weight
 from bpmind.history.lanes import with_match_lanes
 from bpmind.model.prompts import DRAFT_GUIDANCE, model_snapshot, phase_guidance
 from bpmind.model.round import RoundChoice, selected_plan
-from bpmind.schemas import Context
+from bpmind.schemas import BPReference, Context
 from bpmind.services.team_pool import team_pool
 from kpl_core.rules import TURNS
 
@@ -145,6 +145,39 @@ def test_weighted_season_and_team_pool(monkeypatch):
     assert "未使用职业选择偏好" in decision(ctx, False).source
 
 
+def test_window_preferences_filter_each_pool_before_limiting_and_isolate_results():
+    data = Season(names={"101": "101", "102": "102", "104": "旧名称"}, known=20)
+    data.windows[6] = 20
+    data.chosen[6, "104"] = 8
+    data.chosen[6, "101"] = 6
+    data.chosen[6, "102"] = 2
+    ctx = board(6)
+    ctx.bp_reference = BPReference(decisionDate="2026-10-02")
+    first = annual_choice(ctx, data, 1)
+    assert [row["heroId"] for row in first["rows"]] == ["101"]
+    first["rows"][0]["weightedChosen"] = 99
+
+    # 连选第二手仍属同轮，已锁定的英雄须从候选移除。
+    following = board(7)
+    following.bp_reference = ctx.bp_reference
+    following.history[-1].hero_id = following.history[-1].hero = "101"
+    following.history[-1].lanes = ["中路"]
+    following.legal_heroes = [hero for hero in ctx.legal_heroes if hero.id != "101"]
+    assert [row["heroId"] for row in annual_choice(following, data, 1)["rows"]] == ["102"]
+    assert [row["weightedChosen"] for row in annual_choice(ctx, data, None)["rows"]] == [6, 2]
+
+    first_ban = board(1)
+    first_ban.bp_reference = ctx.bp_reference
+    ban = annual_choice(first_ban, data, 1)
+    assert ban["rows"][0]["weightedChosen"] == 0
+    assert "nextPickAvailable" in ban["rows"][0]
+
+    other = Season(names=data.names, known=10)
+    other.windows[6] = 10
+    other.chosen[6, "102"] = 5
+    assert annual_choice(ctx, other, 1)["rows"][0]["heroId"] == "102"
+
+
 def second_ban(turn=11):
     ctx = board(turn)
     # 蓝方已锁中、对抗、发育。红方已锁打野、游走、发育。
@@ -272,6 +305,9 @@ def test_early_heat_and_first_pick_opportunity_use_different_denominators(monkey
 def test_contested_pool_obeys_previous_games_turns_and_future_picks():
     ctx = board(5)
     assert "以抢代禁" in decision(ctx).render()
+    ctx.shared_pick_ids = []
+    assert not decision(ctx).contested_ids
+    ctx.shared_pick_ids = None
     ctx.game = 2
     assert not decision(ctx).contested_ids
     ctx.shared_pick_ids = ["102", "104"]
