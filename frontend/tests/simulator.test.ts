@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import { before, test, type TestContext } from "node:test";
-import { act, createElement } from "react";
+import { act } from "react";
 import { newSeries } from "../src/draft/series.ts";
 import { serializeSession, type TeamIds } from "../src/draft/simulationSession.ts";
 import { snapshotDate } from "../src/heroes/catalog.ts";
-import { fetchLocalLanes } from "../src/assistant/annualLanes.ts";
 import { click, loadComponent, render, typeInto } from "./dom.ts";
 
-let Simulator: typeof import("../src/app/Simulator").Simulator;
-let AssistantExtension: typeof import("../src/assistant/AssistantExtension").AssistantExtension;
+let localSimulator: typeof import("../src/app/localSimulator").localSimulator;
+let assistant: typeof import("../src/assistant/AssistantExtension");
 before(async () => {
-  ({ Simulator } = await loadComponent<typeof import("../src/app/Simulator")>("/src/app/Simulator.tsx"));
-  ({ AssistantExtension } = await loadComponent<typeof import("../src/assistant/AssistantExtension")>("/src/assistant/AssistantExtension.tsx"));
+  ({ localSimulator } = await loadComponent<typeof import("../src/app/localSimulator")>("/src/app/localSimulator.tsx"));
+  assistant = await loadComponent<typeof assistant>("/src/assistant/AssistantExtension.tsx");
 });
 
 const saved = { A: "11", B: "22" };
@@ -34,9 +33,10 @@ type Scenario = {
   directory?: () => Response | Promise<Response>;
   chat?: (signal: AbortSignal) => Response | Promise<Response>;
   lanes?: (path: string) => Response | Promise<Response>;
+  importFailure?: boolean;
 };
 
-async function start(t: TestContext, { teamIds, multi = false, directory, chat, lanes }: Scenario = {}) {
+async function start(t: TestContext, { teamIds, multi = false, directory, chat, lanes, importFailure }: Scenario = {}) {
   const requests: { path: string; turn: number; blue?: string; red?: string }[] = [];
   localStorage.setItem("bpmind:kpl-2026-01:series:v1", serializeSession({ regular: newSeries(), practice: null, teamIds }));
   localStorage.setItem("bpmind:ai-enabled", "true");
@@ -61,7 +61,8 @@ async function start(t: TestContext, { teamIds, multi = false, directory, chat, 
     });
     return chat ? chat(init.signal!) : Response.json({ reply: "样例回答" });
   });
-  await render(createElement(Simulator, { extension: AssistantExtension, loadLanes: fetchLocalLanes }));
+  const module = importFailure ? Promise.reject(new Error("Missing assistant chunk")) : Promise.resolve(assistant);
+  await render(await localSimulator(module));
   return requests;
 }
 
@@ -191,4 +192,19 @@ test("a season with no completed games stays distinct from a failed sample", asy
   assert.doesNotMatch(document.body.textContent, /重新加载分路/);
   await ask();
   assert.match(document.body.textContent, /样例回答/);
+});
+
+test("a failed assistant import keeps manual BP and navigation usable", async t => {
+  const requests = await start(t, { importFailure: true });
+  const hero = () => document.querySelector<HTMLInputElement>('input[aria-label="合成英雄"]')!;
+  await act(async () => hero().click());
+  assert.ok(hero().checked);
+  await click("AI 辅助");
+  assert.match(document.querySelector('[role="alert"]')!.textContent, /AI 辅助暂时不可用.*刷新网页/);
+  assert.doesNotMatch(document.body.textContent, /需在本地版运行/);
+  await click("BP 模拟");
+  assert.ok(hero().checked);
+  await click("确认禁用");
+  assert.match(document.body.textContent, /第 2 手/);
+  assert.deepEqual(requests, []);
 });
