@@ -17,10 +17,10 @@ from .batch import COST, LIMITS, Arm, Batch, Question, Result
 class Requests:
     """在 HTTP 发送边界核对预算与会商角色，不保留请求体或供应商原文。"""
 
-    def __init__(self, arm):
-        self.limit = LIMITS[arm]
-        self.remaining = {"PairCombined"} if arm == "single" else {"PairLineup", "PairOpponent"}
-        self.budget = Budget(COST[arm])
+    def __init__(self, limit, schemas):
+        self.limit = limit
+        self.remaining = set(schemas)
+        self.budget = Budget(len(self.remaining))
         self.failed = False
 
     async def on_request(self, request):
@@ -41,7 +41,7 @@ class Requests:
 async def assess(q: Question, arm: Arm, names, connection):
     single = arm == "single"
     limit = LIMITS[arm]
-    capture = Requests(arm)
+    capture = Requests(limit, ["PairCombined"] if single else ["PairLineup", "PairOpponent"])
     start = perf_counter()
     with telemetry.tracing() as trace:
         telemetry.route("pair_review", max_requests=COST[arm])
@@ -65,7 +65,8 @@ async def assess(q: Question, arm: Arm, names, connection):
             reviews = result.reviews
             failures = {s["step"]: s["reason"] for s in trace.steps
                         if s["step"] in ("lineup", "opponent") and s["reason"]}
-    if connection and (trace.requests != capture.budget.used or capture.budget.blocked):
+    if connection and (trace.requests != capture.budget.used or capture.budget.blocked
+                       or len(capture.remaining) + trace.requests != COST[arm]):
         raise ValueError("会商请求与传输计数不符，停止采集")
     row = Result(ms=telemetry.elapsed(start), requests=trace.requests, reviews=reviews, failures=failures,
                  tokens=trace.tokens if trace.export()["budget"]["tokens"] is not None else None)

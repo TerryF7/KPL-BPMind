@@ -156,3 +156,21 @@ def test_partial_and_interrupted_are_not_complete_opinions():
     assert metrics["paired"]["完整交付"] == [1, 1, 1, 1.0]
     assert metrics["all"]["r · 双 Agent"]["latency_n"] == 2
     assert metrics["common"]["r · 单 Agent"]["n"] == 1
+
+
+def test_small_sign_probabilities_and_uninformative_pairs():
+    assert 0 < report.sign_test(2, 28) < 1e-6
+    assert report.sign_test(0, 0) is None and report.sign_test(4, 4) == 1
+
+
+def test_replay_rejects_self_comparison_and_missing_evidence():
+    main(["--mock", "--size", "3", "--run", "r"])
+    current = batch.read("r")
+    with pytest.raises(ValueError, match="两个不同批次"):
+        report.groups(current, current)
+    last = current.questions[2]
+    last.prepared.options[0].facts = [f for f in last.prepared.options[0].facts if not f.id.endswith("_last")]
+    current.plan = batch.plan_key(current.questions)
+    current.save()
+    with pytest.raises(ValueError, match="必引"):
+        batch.read("r")

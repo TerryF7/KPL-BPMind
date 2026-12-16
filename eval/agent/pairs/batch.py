@@ -29,6 +29,21 @@ class Question(Record):
     prepared: PairReviewResult
     dual: bool
 
+    def check(self):
+        if self.prepared.status != "local" or self.prepared.reviews or not self.prepared.options:
+            raise ValueError("冻结题面含评审意见或缺少候选")
+        options = self.prepared.options
+        if (len({o.id for o in options}) != len(options)
+                or len({frozenset(o.hero_ids) for o in options}) != len(options)):
+            raise ValueError("候选编号或组合重复")
+        for o in options:
+            facts = {f.id: f.role for f in o.facts}
+            if (len(facts) != len(o.facts) or len(set(o.lanes)) != 2 or len(set(o.hero_ids)) != 2
+                    or any(not fid.startswith(o.id + "_") for fid in facts)
+                    or facts.get(o.id + "_fit") != "lineup" or facts.get(o.id + "_contest") != "opponent"
+                    or facts.get(o.id + "_last") != ("opponent" if self.turn == 18 else None)):
+                raise ValueError("冻结候选的分路或必引依据不符")
+
 
 def sample(size: int, offset: int):
     """一局只取一个窗口。跳过前面整组可评审题，保证扩展题和原题没有共用小局。"""
@@ -88,6 +103,8 @@ class Result(Record):
             raise ValueError("会商意见、缺失原因或请求数异常")
         if self.ms is None and self != Result.interrupted(arm):
             raise ValueError("中断占用与整组预算不符")
+        if self.reviews and self.requests < (1 if arm == "single" else len(self.reviews)):
+            raise ValueError("有效意见与请求数不符")
         check_citations(q.prepared, self.reviews)
 
 
@@ -166,11 +183,13 @@ def read(run):
     numbers = {str(q.number) for q in batch.questions}
     if (not numbers or len(numbers) != len(batch.questions) or batch.run != run
             or len({q.game for q in batch.questions}) != len(numbers)
-            or not batch.limits or batch.results.keys() - numbers or batch.plan != plan_key(batch.questions)
+            or not batch.limits or any(n < 1 for n in batch.limits.values())
+            or batch.results.keys() - numbers or batch.plan != plan_key(batch.questions)
             or (batch.mode == "live") != (batch.budget is not None)
             or (batch.budget is not None and batch.used > batch.budget)):
         raise ValueError("批次、题面或预算不匹配")
     for q in batch.questions:
+        q.check()
         group = batch.results.get(str(q.number))
         if group is None:
             continue

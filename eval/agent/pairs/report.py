@@ -32,6 +32,8 @@ def groups(batch, other=None, arm="dual"):
     if not batch.complete or (other and not other.complete):
         raise ValueError("批次未完成，不补发请求或生成不完整报告")
     if other:
+        if batch.run == other.run:
+            raise ValueError("比较需要两个不同批次")
         if (batch.plan, batch.dataset_key, batch.mode) != (other.plan, other.dataset_key, other.mode):
             raise ValueError("批次题面、数据或调用模式不同")
         if arm not in batch.limits or batch.limits[arm] != other.limits.get(arm):
@@ -47,10 +49,13 @@ def difference(q: Question, row: Result):
     if not row.split:
         return None
     choices = {r.option_id for r in row.reviews}
-    evidence = [tuple(f.text for f in o.facts if f.id.endswith(("_contest", "_last")))
+    evidence = [{f.id.removeprefix(o.id + "_"): f.text for f in o.facts if f.id.endswith(("_contest", "_last"))}
                 for o in q.prepared.options if o.id in choices]
-    if any("未知" in text for facts in evidence for text in facts):
+    if any("未知" in text for facts in evidence for text in facts.values()):
         return "unknown"
+    for facts in evidence:
+        targets, _, gaps = facts["contest"].partition("。")
+        facts["contest"] = (frozenset(targets.removeprefix("双方争抢点：").split("、")), gaps)
     return "same" if evidence[0] == evidence[1] else "different"
 
 
@@ -76,6 +81,15 @@ def summary(group, questions):
                                      sum(q.turn == turn for q in questions)] for turn in (6, 8, 18)})
 
 
+def sign_test(left, right):
+    """双侧精确符号检验，忽略平局。无偏向任何一方的观测时不报告 p 值。"""
+    n, k = left + right, min(left, right)
+    if not n:
+        return None
+    p = min(1., 2 * sum(comb(n, i) for i in range(k + 1)) / 2**n)
+    return float(f"{p:.5g}")
+
+
 def paired(left, right, field):
     counts = Counter()
     for q in left.batch.questions:
@@ -83,10 +97,7 @@ def paired(left, right, field):
         if a is None or b is None:
             continue
         counts["tie" if a == b else "left" if a > b else "right"] += 1
-    n = counts["left"] + counts["right"]
-    k = min(counts["left"], counts["right"])
-    p = min(1., 2 * sum(comb(n, i) for i in range(k + 1)) / 2**n)
-    return [counts["left"], counts["right"], counts["tie"], round(p, 5) if counts else None]
+    return [counts["left"], counts["right"], counts["tie"], sign_test(counts["left"], counts["right"])]
 
 
 def _row(*values):
@@ -149,13 +160,18 @@ def render(series):
     return "\n".join(lines), metrics
 
 
-def write(series):
+def directory(series):
     folder = records.directory(series[-1].batch.run, reports=True)
     if series[0].batch.run != series[-1].batch.run:
         folder /= f"vs-{series[0].batch.run}-{series[0].arm}"
-    report, metrics = render(series)
     if folder.is_symlink():
         raise ValueError("报告目录不能为符号链接")
+    return folder
+
+
+def write(series):
+    folder = directory(series)
+    report, metrics = render(series)
     folder.mkdir(parents=True, exist_ok=True)
     for name, content in (("report.md", report), ("metrics.json", json.dumps(metrics, ensure_ascii=False, indent=2))):
         path = folder / name

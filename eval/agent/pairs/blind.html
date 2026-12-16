@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>双选会商盲评 · KPL-BPMind</title>
+<style>
+* { box-sizing:border-box }
+body { margin:auto; max-width:1160px; padding:24px; background:#fbfaff; color:#231f2a; font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif }
+h1,h2,h3,p { margin:0 }
+h1 { font-size:24px; letter-spacing:-.5px }
+h2 { font-size:18px }
+h3, legend { font-size:15px; font-weight:600 }
+small,summary,.meta { color:#58585e; font-size:13px }
+header,footer,.bar { display:flex; gap:8px 12px; align-items:center; justify-content:space-between; flex-wrap:wrap }
+header { margin-bottom:18px }
+.panel,article { background:white; border:1px solid #e7e4ec; border-radius:16px; padding:16px 20px; margin-bottom:12px; min-width:0; overflow-wrap:anywhere }
+#choices { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+article h2 { color:#6a3ca3 }
+section + section { margin-top:12px; border-top:1px solid #e7e4ec; padding-top:12px }
+article p,summary,#source { margin-top:5px }
+article p b { font-weight:500; margin-right:10px; color:#58585e }
+button, select, .open { appearance:auto; color:#6a3ca3; background:white; padding:7px 14px; font:inherit; cursor:pointer; border:1px solid #d9c6f0; border-radius:10px }
+button:hover:not(:disabled),.open:hover,select:hover { background:#f3edfc }
+button.primary { background:#7950b1; color:white; border-color:#7950b1 }
+button.primary:hover:not(:disabled) { background:#69419f }
+button:disabled { cursor:default; color:#6e6e73; background:#f6f5fa; border-color:#e7e4ec }
+:focus-visible,.open:focus-within { outline:2px solid #8654c0; outline-offset:3px }
+#fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:12px; margin-top:12px }
+fieldset { margin:0; padding:0; min-width:0; border:none }
+legend { padding:0 }
+fieldset small { display:block; margin:3px 0 8px }
+label.vote { position:relative; display:inline-flex; margin:2px 4px 2px 0 }
+input { position:absolute; width:1px; height:1px; opacity:0 }
+.vote span { display:inline-block; border:1px solid #e7e4ec; padding:6px 11px; border-radius:9px; cursor:pointer }
+.vote input:checked + span { background:#f3edfc; border-color:#7950b1; color:#6a3ca3; font-weight:600 }
+.vote input:focus-visible + span { outline:2px solid #8654c0; outline-offset:2px }
+summary { cursor:pointer; color:#6a3ca3 }
+#notice { min-height:1.7em; margin-top:8px; color:#6a3ca3 }
+ul { margin:6px 0; padding-inline-start:20px }
+@media (max-width:760px) {
+ body { padding:14px }
+ #choices { grid-template-columns:1fr; gap:0 }
+ .panel,article { padding:14px }
+}
+@media (any-pointer:coarse) { button, select, .open, .vote span,summary { min-height:44px } }
+</style>
+<header>
+<div><h1>双选会商盲评</h1><p class="meta">KPL-BPMind · 只比较同一局面的两份意见</p></div>
+<div class="bar"><label class="open">导入进度<input type="file" id="load" accept=".json"></label>
+<button id="save" class="primary">导出评分</button></div>
+</header>
+<main>
+<div class="panel"><div class="bar"><h2 id="position" tabindex="-1"></h2><select id="jump" aria-label="跳转题目"></select></div>
+<p id="source"></p><details><summary>核对全部候选和证据</summary><div id="facts"></div></details></div>
+<div id="choices"></div>
+<div class="panel"><h2>逐项判断</h2><p class="meta">每题的 A、B 顺序独立安排。请根据当时可见的证据评分，避免按篇幅、分歧数量或真实赛果判断。</p>
+<div id="fields"></div></div>
+</main>
+<footer>
+<div class="bar"><button id="prev">上一题</button><button id="next">下一题</button><button id="pending">下个未评</button></div>
+<div><strong id="progress" aria-live="polite"></strong><p class="meta">离线填写，关闭前请导出评分。未完成也可导出。</p></div>
+</footer>
+<p id="notice" role="status"></p>
+<script id="packet" type="application/json">__PACKET__</script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const {packet,items,rubric} = JSON.parse(get("packet").textContent);
+const ratings = items.map(() => ({}));
+let index = 0;
+let dirty = false;
+const values = {A:"A", B:"B", tie:"相当", skip:"难判断"};
+function add(parent,tag,text,style) {
+  const element = document.createElement(tag);
+  if (text != null) element.textContent = text;
+  if (style) element.className = style;
+  parent.append(element);
+  return element;
+}
+const complete = row => Object.keys(rubric).every(k => Object.hasOwn(values,row[k]));
+function update() {
+  const count = ratings.filter(complete).length;
+  get("progress").textContent = "已评 " + count + " / " + items.length;
+  get("pending").disabled = count === items.length;
+  Array.from(get("jump").options).forEach((o,i) => o.textContent = "第 " + (i+1) + " 题" + (complete(ratings[i]) ? " ✓" : ""));
+  get("save").textContent = count === items.length ? "导出评分" : "导出进度";
+}
+function show(i, focus=true) {
+  index = i;
+  const item = items[i];
+  get("jump").value = String(i);
+  get("position").textContent = "第 " + (i+1) + " 题 · " + items.length + " 题";
+  get("source").textContent = item.source;
+  get("prev").disabled = !i;
+  get("next").disabled = i === items.length-1;
+  get("notice").textContent = "";
+  for (const id of ["facts","choices","fields"]) get(id).replaceChildren();
+  for (const option of item.options) {
+    const block = add(get("facts"),"section");
+    add(block,"h3",option.title);
+    const ul = add(block,"ul");
+    for (const fact of Object.values(option.facts)) add(ul,"li",fact);
+  }
+  for (const side of ["A","B"]) {
+    const card = add(get("choices"),"article");
+    add(card,"h2","意见 " + side);
+    for (const view of item[side]) {
+      const option = item.options.find(o => o.id === view.option);
+      const block = add(card,"section");
+      add(block,"h3",view.role + " · " + option.title);
+      add(block,"p",view.refs.map(ref => option.facts[ref]).join(" "),"meta");
+      for (const [label,text] of [["推断",view.judgment],["风险",view.risk],["应对",view.response]]) {
+        const p=add(block,"p");
+        add(p,"b",label);
+        p.append(text);
+      }
+    }
+  }
+  for (const [key,[label,help]] of Object.entries(rubric)) {
+    const field = add(get("fields"),"fieldset");
+    add(field,"legend",label);
+    add(field,"small",help);
+    for (const [v,text] of Object.entries(values)) {
+      const choice = add(field,"label",null,"vote");
+      const input = add(choice,"input");
+      input.type="radio";
+      input.name=key;
+      input.value=v;
+      input.checked=ratings[i][key]===v;
+      input.onchange=() => { ratings[i][key]=v; dirty=true; update(); };
+      add(choice,"span",text);
+    }
+  }
+  update();
+  if (focus) {get("position").focus({preventScroll:true}); window.scrollTo(0,0);}
+}
+items.forEach((_,i) => add(get("jump"),"option").value=String(i));
+get("jump").onchange=e => show(Number(e.target.value));
+get("prev").onclick=() => show(index-1);
+get("next").onclick=() => show(index+1);
+get("pending").onclick=() => {
+  for (let n=1;n<=items.length;n++) {
+    const i=(index+n)%items.length;
+    if (!complete(ratings[i])) {show(i);break;}
+  }
+};
+get("save").onclick=() => {
+  const rows=items.map((item,i) => ({id:item.id,votes:ratings[i]}));
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(new Blob([JSON.stringify({packet,rows},null,2)],{type:"application/json"}));
+  link.download="ratings-"+packet.slice(0,10)+".json";
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  dirty=false;
+  get("notice").textContent="已请求下载，请确认文件已保存。";
+};
+get("load").onchange=async e => {
+  const file=e.target.files[0];
+  if (!file) return;
+  e.target.value="";
+  try {
+    if (file.size>1024*1024) throw Error();
+    const data=JSON.parse(await file.text());
+    if (data.packet!==packet || !Array.isArray(data.rows) || data.rows.length!==items.length) throw Error();
+    const rows=data.rows.map(({id,votes},i) => {
+      if (id!==items[i].id || typeof votes!=="object" || Array.isArray(votes) ||
+          Object.entries(votes).some(([k,v])=>!Object.hasOwn(rubric,k)||typeof v!=="string"||!Object.hasOwn(values,v))) throw Error();
+      return votes;
+    });
+    if (dirty && !window.confirm("用文件中的评分替换当前未导出的进度？")) return;
+    rows.forEach((r,i)=>ratings[i]=r);
+    dirty=false;
+    show(Math.max(0,ratings.findIndex(row=>!complete(row))));
+    get("notice").textContent="已恢复本份盲评的进度。";
+  } catch {get("notice").textContent="评分文件无效或不属于这份盲评，当前进度未变。";}
+};
+window.addEventListener("beforeunload", e=>{if(dirty){e.preventDefault(); e.returnValue=true;}});
+show(0,false);
+</script>
+</html>

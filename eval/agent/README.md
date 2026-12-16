@@ -67,6 +67,25 @@ uv run --locked python -m eval.agent.pairs --compare pairs-b pairs-c --arm dual
 - 本地 `data/assessment/agent/<run>/pairs.json` 仅含批次信息、公开候选、事实、通过校验的展示意见和诊断，未通过的草稿不落盘。复算从快照读取，不重新生成题面或调用模型。报告位于 `data/verification/agent/<run>/`。
 - 同题比较核对题面、数据版本、预算与调用模式。另报双方均完整交付的交集和逐题结果。比较争抢对象和末选原文，未知单列。多出的分歧不等于更好的战术判断。
 
+### 双选会商盲评
+
+只比较双方都完整交付的题，按事实契合、阵容配合、对手预判和临场应变分别评分。离线页面可以直接交给教练，支持导入和导出进度。随机顺序的还原信息单独保存在本地批次目录，页面不含组别、耗时、原题号或程序对比结论。
+
+```sh
+# 同一批单、双评审。只导出本地 blind.html
+uv run --locked python -m eval.agent.pairs.blind --run pairs-b
+# 收回填完的 JSON 后还原评分。重复、漏填或其他批次的答卷会被拒绝
+uv run --locked python -m eval.agent.pairs.blind --run pairs-b --ratings ratings.json
+# 跨版本同一评审组，默认双路
+uv run --locked python -m eval.agent.pairs.blind --compare pairs-b pairs-c --arm dual
+# 获授权后才可调用模型评分。两次独立请求交换 A、B 位置，最多每题两次
+uv run --locked python -m eval.agent.pairs.blind --run pairs-b --live --max-calls 60
+# 从已存的评分复算，不读取连接
+uv run --locked python -m eval.agent.pairs.blind --run pairs-b --model-ratings
+```
+
+换位盲评独立于应用，复用同一套校验、落盘和请求上限。每次只发送匿名题面、候选、依据与已通过核验的意见，每次输出上限 2,000 Token。首票失败会跳过反向请求。整题占用两个名额，同一命令续跑时只补明确未发送的方向。不会自动重抽失败项。两次评分还原后须一致，难判断、换位不稳定和缺失分列。模型可能偏爱自身表达，匿名也无法完全消除文风差异，最终仍需教练判断。
+
 ## 样本和证据范围
 
 | 主套件 | 模拟任务 | 模拟轮次 | 真实模式轮次 | 真实请求上限 | 核对内容 |
