@@ -137,6 +137,10 @@ def test_annual_evidence_uses_raw_counts_in_the_right_direction(monkeypatch):
     result = prepare_review(request)
     assert "[2026-01-01, 2026-10-02)" in result.source
     option = next(o for o in result.options if "101" in o.hero_ids)
+    briefs = {f.id.split("_")[-1]: f._brief for f in option.facts}
+    assert "同队12/" in briefs["duo"]
+    assert "对方红队各自出场9/" in briefs["opponent"]
+    assert "己方蓝队各自出场3/" in briefs["lineup"]
     assert "同队 12 局" in fact(option, "duo")
     assert "后选对阵英雄7 8 局，英雄101一方 3 胜" in fact(option, "versus")
     assert "对方红队当年记录，英雄101走中路 9 局" in fact(option, "opponent")

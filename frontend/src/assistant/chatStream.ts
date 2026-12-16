@@ -32,6 +32,7 @@ const steps = new Map(Object.entries({
 const reasons = new Map(Object.entries({
   disagree: "两方意见不同", local_only: "仅本地核对",
   invalid_reference: "方案或引用编号不符", missing_reference: "缺少必引的补位、争抢或末选依据",
+  fact_conflict: "战术推断含未核验的统计或与局面不符",
   invalid_format: "模型返回格式错误", unsupported_claim: "战术推断含未核验的事实或英雄名", refusal: "模型拒答",
   abstain: "依据不足，暂不推荐", invalid_answer: "回答或引用未通过校验", budget: "已达预算", invalid_call: "工具请求未通过校验",
   output_limit: "模型达到输出上限", incomplete_reply: "模型未完成回答", empty_reply: "模型未返回正文",

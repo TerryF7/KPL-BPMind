@@ -192,19 +192,19 @@ class Script:
             options = json.loads(messages[-1].content)["options"]
 
             for option in options:
-                for fact in option["facts"]:
-                    if name != "PairCombined" and name.lower() != "pair" + fact["role"]:
+                for role, facts in option["facts"].items():
+                    if name != "PairCombined" and name.lower() != "pair" + role:
                         raise ValueError("角色收到了越权证据")
-                    self.seen.add((option["id"], fact["role"], fact["id"]))
+                    self.seen.update((option["id"], role, fid) for fid in facts)
 
             def select(role):
                 # 阵容沿用排序第一。对手视角优先有具体争抢点的选项。
                 option = options[0]
                 if role == "opponent":
                     option = next((o for o in options if any(
-                        f["id"].endswith("_contest") and not f["text"].startswith(("双方争抢点：无。", "双方争抢点：未知。"))
-                        for f in o["facts"])), option)
-                refs = [f["id"] for f in option["facts"] if f["role"] == role]
+                        fid.endswith("_contest") and not text.startswith(("争抢:无 ", "争抢未知"))
+                        for fid, text in o["facts"][role].items())), option)
+                refs = list(option["facts"][role])
                 return dict(optionId=option["id"], refs=refs[:3], judgment="模拟评审", risk="模拟风险", response="模拟应对")
 
             if name == "PairCombined":

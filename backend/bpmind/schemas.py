@@ -263,12 +263,16 @@ PairRole = Literal["lineup", "opponent"]
 
 
 class PairFact(WireModel):
+    # 模型只接收同一事实的紧凑表示。界面和回放仍保留完整原文。
+    _brief: str = PrivateAttr(default="")
     id: str
     role: PairRole
     text: str
 
 
 class PairOption(WireModel):
+    _contest_lanes: frozenset[str] | None = PrivateAttr(default=None)
+    _last_fits: int | None = PrivateAttr(default=None)
     id: str
     hero_ids: list[HeroId] = Field(min_length=2, max_length=2)
     lanes: list[Lane] = Field(min_length=2, max_length=2)
@@ -277,6 +281,7 @@ class PairOption(WireModel):
 
 
 class PairOpinion(WireModel):
+    comparison: str | None = None
     role: PairRole
     option_id: str
     refs: list[str]
@@ -286,6 +291,7 @@ class PairOpinion(WireModel):
 
 
 class PairReviewResult(WireModel):
+    _comparison: str = PrivateAttr(default="")
     status: Literal["agree", "disagree", "partial", "local", "empty"]
     source: str
     options: list[PairOption] = Field(max_length=3)

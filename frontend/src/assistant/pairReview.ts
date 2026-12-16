@@ -14,7 +14,7 @@ type PairOption = {
   facts: { id: string; role: Role; text: string }[];
 };
 type Review = {
-  role: Role; optionId: string; refs: string[]; judgment: string; risk: string; response: string;
+  role: Role; optionId: string; refs: string[]; comparison?: string | null; judgment: string; risk: string; response: string;
 };
 export type PairReview = {
   status: "agree" | "disagree" | "partial" | "local" | "empty";
@@ -63,6 +63,7 @@ export function readPairReview(value: unknown, context: AdviceContext): PairRevi
     if (!record(review) || !role(review.role) || reviews.has(review.role) || !text(review.optionId) ||
         ![review.judgment, review.risk, review.response].every(text) || !Array.isArray(review.refs) ||
         !review.refs.length || new Set(review.refs).size !== review.refs.length) throw invalid;
+    if (review.comparison != null && (review.role !== "opponent" || !text(review.comparison))) throw invalid;
     const option = options.get(review.optionId);
     if (!option || !review.refs.every(id => option.facts.some(f => f.id === id && f.role === review.role))) throw invalid;
     const required = option.id + (review.role === "lineup" ? "_fit" : "_contest");

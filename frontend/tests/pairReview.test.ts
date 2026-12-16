@@ -72,6 +72,9 @@ test("pair reviews bind the status, distinct roles, legal pairs and citations to
   assert.throws(() => readAssistantReply(answer, context));
   assert.throws(() => readAssistantReply({ reply: "合成" }, context, true));
   assert.throws(() => parse({ status: "agree" }));
+  assert.throws(() => parse({ reviews: [{ ...reviews[0], comparison: "伪造对比" }, reviews[1]] }));
+  assert.throws(() => parse({ reviews: [reviews[0], { ...reviews[1], comparison: {} }] }));
+  assert.ok(parse({ reviews: [reviews[0], { ...reviews[1], comparison: "争抢人数未知" }] }));
   assert.throws(() => parse({ reviews: [reviews[0], reviews[0]], status: "agree" }));
   for (const refs of [[], ["option1_fit"], ["option0_contest"], ["option0_fit", "option0_fit"]]) {
     assert.throws(() => parse({ reviews: [{ ...reviews[0], refs }, reviews[1]] }));

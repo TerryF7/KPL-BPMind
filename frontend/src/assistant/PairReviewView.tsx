@@ -19,6 +19,7 @@ export function PairReviewView({ result, trace }: { result: PairReview; trace?: 
         return <section key={review.role} aria-label={roles[review.role]}>
           <p><strong>{roles[review.role]}</strong>　{option.title}</p>
           <p className="pair-basis">事实依据 · {option.facts.filter(f => review.refs.includes(f.id)).map(f => f.text).join(" ")}</p>
+          {review.comparison && <p className="pair-basis">程序对比 · {review.comparison}</p>}
           <p>战术推断 · {review.judgment}</p>
           <p>潜在风险 · {review.risk}</p>
           <p>应对建议 · {review.response}</p>

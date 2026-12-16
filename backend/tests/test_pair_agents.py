@@ -43,8 +43,8 @@ def choice(role, option="p1"):
                 judgment="优先补位", risk="可能暴露意图", response="调整开团节奏")
 
 
-def provider(monkeypatch, handle):
-    source = ModelConnection("openai", "synthetic-model", "synthetic-key", "https://private.invalid/v1")
+def provider(monkeypatch, handle, model="synthetic-model"):
+    source = ModelConnection("openai", model, "synthetic-key", "https://private.invalid/v1")
     calls = []
 
     def current(expected):
@@ -54,6 +54,10 @@ def provider(monkeypatch, handle):
     async def endpoint(request):
         payload = json.loads(request.content)
         assert payload["max_output_tokens"] == 2000
+        if model == "gpt-6-luna":
+            assert payload["reasoning"]["effort"] == "low"
+        else:
+            assert "reasoning" not in payload
         assert not payload.get("tools") and not payload["store"]
         role = {"PairLineup": "lineup", "PairOpponent": "opponent"}[payload["text"]["format"]["name"]]
         assert len(payload["input"]) == 2
@@ -61,7 +65,7 @@ def provider(monkeypatch, handle):
         assert set(snapshot) == {"source", "options"}
         assert len(snapshot["options"]) >= 2
         for option in snapshot["options"]:
-            assert {f["role"] for f in option["facts"]} == {role}
+            assert set(option["facts"]) == {role} and option["facts"][role]
         calls.append(role)
         result = await handle(role)
         if isinstance(result, httpx.Response):
@@ -278,3 +282,58 @@ def test_lineup_cannot_replace_fit_with_history():
     response = pair_review._Choice(**(choice("lineup") | {"refs": ["p1_duo"]}))
     with pytest.raises(pair_review._Rejected, match="missing_reference"):
         pair_review._verify(prepared, "lineup", response, ())
+
+
+@pytest.mark.parametrize("field,claim", [
+    ("judgment", "争抢持平，优先开团"),
+    ("risk", "本队有该位使用记录"),
+    ("response", "较另两组多争一处对方空位"),
+    ("judgment", "两位选手有同队磨合经历"),
+    ("response", "后续补位选前排"),
+])
+def test_unverified_comparison_or_late_pick_is_removed(client, monkeypatch, field, claim):
+    async def handle(role):
+        return choice(role) | ({field: claim} if role == "opponent" else {})
+
+    provider(monkeypatch, handle, "gpt-6-luna")
+    result, trace = stream(client, body())
+    assert result["status"] == "partial"
+    assert [s["reason"] for s in trace["steps"] if s["step"] == "opponent" and s["reason"]] == ["fact_conflict"]
+    assert claim not in json.dumps(result, ensure_ascii=False)
+
+
+def test_server_comparison_keeps_unknowns_and_preserves_citations(client, monkeypatch):
+    async def handle(role):
+        return choice(role)
+
+    provider(monkeypatch, handle)
+    data = body()
+    data["context"]["history"][5]["lanes"] = []
+    result, _ = stream(client, data)
+    lineup, opponent = result["reviews"]
+    assert not lineup.get("comparison")
+    assert "争抢人数 未知" in opponent["comparison"] and "主分路可补位人数 未知" in opponent["comparison"]
+    assert opponent["refs"] == choice("opponent")["refs"]
+
+
+def test_tactical_claim_must_match_lane_and_known_pool():
+    option = prepare_review(request_at()).options[0]
+
+    def conflict(text):
+        return pair_review._conflicts(text, option, "opponent", True)
+
+    option._contest_lanes = None
+    assert conflict("中路争抢，边路未知")
+    assert not conflict("争抢未知")
+    option._contest_lanes = frozenset()
+    assert not conflict("对抗路空位无需争抢")
+    assert conflict("中路争抢")
+    option._contest_lanes = frozenset({"游走"})
+    assert not conflict("避开发育路争抢，游走位争抢压力较低")
+    assert conflict("避开游走争抢")
+    assert conflict("中路有争抢")
+    assert conflict("己方中路仍空")
+    assert conflict("边路可后选应对")
+    assert not pair_review._conflicts("边路可后选应对", option, "opponent", False)
+    option._last_fits = 0
+    assert conflict("红方末选仍有适配空间")

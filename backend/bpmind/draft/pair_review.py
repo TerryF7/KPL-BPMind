@@ -65,12 +65,12 @@ def _last_pick(ctx, pool, ids, gaps):
     remaining = pool.difference(*(blocked_by_pick(h) for h in ids))
     text = f"红方末选合法英雄 {len(remaining)} 名，主分路可补位"
     if isinstance(gaps, str) or not ctx.lane_sample or not ctx.lane_sample["games"]:
-        return text + "未知。"
+        return text + "未知。", len(remaining), None, None
     counts = ctx.lane_sample["counts"]
     available = {lane for gap in gaps for lane in gap}
     fits = sum(next(iter(counts[h])) in available for h in remaining if counts.get(h))
     missing = sum(not counts.get(h) for h in remaining)
-    return text + f" {fits} 名，另有 {missing} 名缺少分路样本。"
+    return text + f" {fits} 名，另有 {missing} 名缺少分路样本。", len(remaining), fits, missing
 
 
 def _source(ctx, basis):
@@ -109,42 +109,70 @@ def prepare_review(request: PairReviewRequest) -> PairReviewResult:
             if team in (own_id, other_id):
                 appearances[team, hero, lane] += games
     options = []
+    contests, legal_counts, fit_counts = [], [], []
     for number, option in enumerate(plan.options, 1):
         key = f"p{number}"
         ids = option.hero_ids
         facts = []
 
-        def add(suffix, role, text):
-            facts.append(PairFact(id=f"{key}_{suffix}", role=role, text=text))
+        def add(suffix, role, text, brief):
+            fact = PairFact(id=f"{key}_{suffix}", role=role, text=text)
+            fact._brief = brief
+            facts.append(fact)
 
-        fit = []
+        fit, samples = [], []
         for hero, lane in zip(ids, option.lanes, strict=True):
             n = support.get(hero, {}).get(lane)
+            samples.append(str(n or "未知"))
             fit.append(f"{names[hero]}走{lane}" + (f"（主分路 {n} 局）" if n else ""))
-        add("fit", "lineup", "、".join(fit) + ("，可补齐五路。" if ctx.turn == 18 else "，可同时补位。"))
+        add("fit", "lineup", "、".join(fit) + ("，可补齐五路。" if ctx.turn == 18 else "，可同时补位。"),
+            ("齐五路" if ctx.turn == 18 else "可补位") + " 分路局数" + "/".join(samples))
+        contest_lanes = fits = None
         if isinstance(gaps, str):
-            add("contest", "opponent", f"双方争抢点：未知。对方{gaps}。")
+            contests.append(None)
+            add("contest", "opponent", f"双方争抢点：未知。对方{gaps}。", f"争抢未知，对方{gaps}")
         else:
+            contest_lanes = frozenset(lane for h, lane in zip(ids, option.lanes, strict=True) if h in targets)
+            contests.append(len(contest_lanes))
             shared = "、".join(names[h] for h in ids if h in targets) or "无"
             lanes = "或".join("、".join(gap) for gap in gaps)
-            add("contest", "opponent", f"双方争抢点：{shared}。对方空位为{lanes}。")
+            add("contest", "opponent", f"双方争抢点：{shared}。对方空位为{lanes}。", f"争抢:{shared} 空位:{lanes}")
         if ctx.turn == 18:
-            add("last", "opponent", _last_pick(ctx, pool, ids, gaps))
+            text, legal, fits, missing = _last_pick(ctx, pool, ids, gaps)
+            legal_counts.append(legal)
+            fit_counts.append(fits)
+            detail = f"适配{fits} 缺样本{missing}" if fits is not None else "适配未知"
+            add("last", "opponent", text, f"红末选合法{legal} {detail}")
 
         if data and data.games and all(data.names.get(h) == names[h] for h in ids):
             games = data.together[tuple(sorted(ids))]
-            add("duo", "lineup", f"两名候选在当年 {data.games} 局普通局中同队 {games} 局。")
+            add("duo", "lineup", f"两名候选在当年 {data.games} 局普通局中同队 {games} 局。", f"全赛事同队{games}/{data.games}局")
             for team, label, role in ((own_id, "己方", "lineup"), (other_id, "对方", "opponent")):
                 if team in data.teams:
                     usage = [f"{names[h]}走{lane} {appearances[team, h, lane]} 局"
                              for h, lane in zip(ids, option.lanes, strict=True)]
-                    add(role, role, f"{label}{data.teams[team]}当年记录，" + "、".join(usage) + "。")
+                    counts = "/".join(str(appearances[team, h, lane]) for h, lane in zip(ids, option.lanes, strict=True))
+                    add(role, role, f"{label}{data.teams[team]}当年记录，" + "、".join(usage) + "。",
+                        f"{label}{data.teams[team]}各自出场{counts}局")
             # 只引用候选后选的方向，取有最多对阵样本的一对，不反推克制。
             pairs = ((h, a.hero_id) for h in ids for a in enemies if data.names.get(a.hero_id) == a.hero)
             matchup = max(pairs, key=data.meetings.__getitem__, default=None)
             if matchup and (total := data.meetings[matchup]):
                 hero, enemy = matchup
                 add("versus", "opponent", f"{names[hero]}后选对阵{data.names[enemy]} {total} 局，"
-                    f"{names[hero]}一方 {data.victories[matchup]} 胜。")
-        options.append(PairOption(id=key, heroIds=ids, lanes=option.lanes, title=option.title, facts=facts))
-    return PairReviewResult(status="local", source=_source(ctx, plan.source), options=options, reviews=[])
+                    f"{names[hero]}一方 {data.victories[matchup]} 胜。",
+                    f"{names[hero]}后选对{data.names[enemy]} {data.victories[matchup]}胜/{total}局")
+        candidate = PairOption(id=key, heroIds=ids, lanes=option.lanes, title=option.title, facts=facts)
+        candidate._contest_lanes = contest_lanes
+        candidate._last_fits = fits
+        options.append(candidate)
+    result = PairReviewResult(status="local", source=_source(ctx, plan.source), options=options, reviews=[])
+
+    def series(values):
+        return "未知" if None in values else " / ".join(map(str, values))
+
+    comparison = f"按候选顺序，争抢人数 {series(contests)}"
+    if legal_counts:
+        comparison += f"，红方末选合法人数 {series(legal_counts)}，主分路可补位人数 {series(fit_counts)}"
+    result._comparison = comparison + "。"
+    return result
