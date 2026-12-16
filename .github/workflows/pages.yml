@@ -35,6 +35,11 @@ jobs:
         run: uv run --locked python -m analytics.web build
       - name: Test the backend, data scripts, tournament analytics and simulator integration
         run: uv run --locked pytest -q
+      - name: Test agent evaluation and replay pair reviews without model credentials
+        run: |
+          uv run --locked pytest -q eval/tests/agent/test_pair*.py eval/tests/agent/test_records.py
+          uv run --locked python -m eval.agent.pairs --mock --run pair-ci --size 3
+          uv run --locked python -m eval.agent.pairs --run pair-ci
       - name: Test the frontend
         run: npm --prefix frontend test
       - name: Get the Pages base path

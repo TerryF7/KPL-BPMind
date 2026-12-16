@@ -1,0 +1,181 @@
+"""只冻结公开局面与核验后允许展示的意见。答卷文件独立于模型连接和赛事缓存。"""
+
+import json
+import random
+from contextlib import closing
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field
+
+from bpmind.draft.pair_review import prepare_review
+from bpmind.schemas import PairOpinion, PairReviewResult, PairRole
+from kpl_core import dataset
+
+from .. import records
+from ..pair_review import BUDGETS, annual, audit, check_citations, needs_dual
+from ..schemas import Record
+
+Arm = Literal["single", "dual"]
+LIMITS = {"single": BUDGETS["B_equal"][1], "dual": BUDGETS["C"][1]}
+COST = {"single": 1, "dual": 2}
+SEED = 20261216
+
+
+class Question(Record):
+    number: int = Field(ge=1)
+    game: int = Field(ge=1)
+    turn: Literal[6, 8, 18]
+    prepared: PairReviewResult
+    dual: bool
+
+
+def sample(size: int, offset: int):
+    """一局只取一个窗口。跳过前面整组可评审题，保证扩展题和原题没有共用小局。"""
+    if size < 1 or offset < 0:
+        raise ValueError("题数须为正数，起点不可为负")
+    asset = dataset.RELEASE / dataset.ASSET
+    dataset.check(asset)
+    with closing(dataset.connect(asset)) as db:
+        windows = [r for r, _ in annual(db)]
+    if len(windows) % 3 or any(r.context.turn != (6, 8, 18)[i % 3] for i, r in enumerate(windows)):
+        raise ValueError("年总窗口顺序或数量不符")
+    order = list(range(len(windows) // 3))
+    random.Random(SEED).shuffle(order)
+    questions = []
+    names = {h.id: h.name for h in windows[0].roster} if windows else {}
+    for i in range(offset + size):
+        while order:
+            game = order.pop()
+            request = windows[3 * game + i % 3]
+            prepared = prepare_review(request)
+            audit(request, prepared)
+            if prepared.options:
+                break
+        else:
+            raise ValueError("可用独立小局不足，请减小题数或起点")
+        if i >= offset:
+            if names != {h.id: h.name for h in request.roster}:
+                raise ValueError("抽样题的赛前图鉴不一致")
+            questions.append(Question(number=i + 1, game=game + 1, turn=request.context.turn,
+                                      prepared=prepared, dual=needs_dual(prepared)))
+    return questions, names
+
+
+class Result(Record):
+    requests: int = Field(ge=0, le=2)
+    ms: int | None = Field(ge=0)
+    tokens: int | None = Field(ge=0)
+    reviews: list[PairOpinion] = Field(max_length=2)
+    failures: dict[PairRole, str]
+
+    @classmethod
+    def interrupted(cls, arm):
+        return cls(requests=COST[arm], ms=None, tokens=None, reviews=[],
+                   failures={"lineup": "interrupted", "opponent": "interrupted"})
+
+    @property
+    def full(self):
+        return len(self.reviews) == 2
+
+    @property
+    def split(self):
+        return self.full and self.reviews[0].option_id != self.reviews[1].option_id
+
+    def check(self, q: Question, arm: Arm):
+        roles = [v.role for v in self.reviews] + list(self.failures)
+        if sorted(roles) != ["lineup", "opponent"] or self.requests > COST[arm]:
+            raise ValueError("会商意见、缺失原因或请求数异常")
+        if self.ms is None and self != Result.interrupted(arm):
+            raise ValueError("中断占用与整组预算不符")
+        check_citations(q.prepared, self.reviews)
+
+
+class Batch(Record):
+    version: Literal[1] = 1
+    run: str
+    model: str
+    provider: str
+    mode: Literal["mock", "live"]
+    created: str
+    revision: str
+    code: str
+    dataset_key: str
+    plan: str
+    limits: dict[Arm, int]
+    questions: list[Question]
+    results: dict[str, dict[Arm, Result]] = {}
+    budget: int | None
+
+    @classmethod
+    def create(cls, run, questions, arms, connection, budget):
+        code, revision = records.source_version()
+        live = connection is not None
+        if live != (budget is not None) or (live and budget < 1):
+            raise ValueError("真实批次必须指定正数累计上限")
+        return cls(run=run, mode="live" if live else "mock", budget=budget,
+                   model=connection.model if live else "offline-script",
+                   provider=connection.provider + "-" + records.digest(connection.endpoint)[:16] if live else "mock",
+                   created=datetime.now().astimezone().isoformat(), code=code, revision=revision,
+                   dataset_key=records.data_key("replay"), plan=plan_key(questions), questions=questions,
+                   limits={arm: LIMITS[arm] for arm in arms})
+
+    @property
+    def used(self):
+        return sum(row.requests for group in self.results.values() for row in group.values())
+
+    @property
+    def complete(self):
+        return len(self.results) == len(self.questions)
+
+    def save(self):
+        value = self.model_dump(mode="json", by_alias=True)
+        records.atomic(records.directory(self.run) / "pairs.json",
+                       json.dumps({"sha256": records.digest(value), "batch": value}, ensure_ascii=False))
+
+    def resume(self):
+        path = records.directory(self.run)
+        if not (path / "pairs.json").exists():
+            if any(path.iterdir()) or records.directory(self.run, reports=True).exists():
+                raise ValueError("批次目录已有其他资料，请使用新批次")
+        else:
+            old = read(self.run)
+            for field in ("code", "dataset_key", "mode", "model", "provider", "plan", "limits"):
+                if getattr(old, field) != getattr(self, field):
+                    raise ValueError("模型、代码、预算配置或题目不符，请使用新批次")
+            if self.budget is not None and self.budget < old.used:
+                raise ValueError("上限低于批次已使用请求数")
+            self.created, self.results = old.created, old.results
+        self.save()
+
+
+def plan_key(questions):
+    # 不把是否启用双路的派生决策当成题面，允许比较不同调度策略。
+    return records.digest([q.model_dump(by_alias=True, exclude={"dual"}) for q in questions])
+
+
+def read(run):
+    """调用者持有目录锁。复算不读连接、不下载或重新构建局面。"""
+    path = records.directory(run) / "pairs.json"
+    if path.is_symlink():
+        raise ValueError("答卷不能是符号链接")
+    obj = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(obj, dict) or records.digest(obj.get("batch")) != obj.get("sha256"):
+        raise ValueError("答卷摘要不匹配")
+    batch = Batch.model_validate(obj["batch"])
+    numbers = {str(q.number) for q in batch.questions}
+    if (not numbers or len(numbers) != len(batch.questions) or batch.run != run
+            or len({q.game for q in batch.questions}) != len(numbers)
+            or not batch.limits or batch.results.keys() - numbers or batch.plan != plan_key(batch.questions)
+            or (batch.mode == "live") != (batch.budget is not None)
+            or (batch.budget is not None and batch.used > batch.budget)):
+        raise ValueError("批次、题面或预算不匹配")
+    for q in batch.questions:
+        group = batch.results.get(str(q.number))
+        if group is None:
+            continue
+        if group.keys() != batch.limits.keys():
+            raise ValueError("答卷缺少评审组")
+        for arm, row in group.items():
+            row.check(q, arm)
+    return batch

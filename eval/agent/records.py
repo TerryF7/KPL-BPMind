@@ -57,17 +57,23 @@ def plan_key(cases: list[Case]):
     return digest([c.model_dump(exclude={"turns": {"__all__": {"reply"}}}) for c in cases])
 
 
-def manifest(run, suite, cases, connection=None, budget=None):
+def source_version():
     backend = ROOT / "backend/bpmind"
     source = [backend, ROOT / "backend/kpl_core", ROOT / "analytics", ROOT / "eval/agent"]
+    revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    code = _files([p for root in source for p in root.rglob("*.py")] + [ROOT / "uv.lock"])
+    return code, revision.stdout.strip()
+
+
+def manifest(run, suite, cases, connection=None, budget=None):
+    code, revision = source_version()
+    backend = ROOT / "backend/bpmind"
     prompts = [backend / name for name in ("model/prompts.py", "services/analysis.py", "agent/review.py", "agent/__init__.py",
                                            "agent/bindings.py", "agent/middleware.py", "services/conversation.py")]
-    revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
     return Manifest(run=run, suite=suite, mode="live" if connection else "mock",
                     provider=connection.provider + "-" + digest(connection.endpoint)[:16] if connection else "mock",
                     model=connection.model if connection else "offline-script",
-                    code=_files([p for root in source for p in root.rglob("*.py")] + [ROOT / "uv.lock"]),
-                    revision=revision.stdout.strip(), prompts=_files(prompts),
+                    code=code, revision=revision, prompts=_files(prompts),
                     choice=enabled(), budget=budget,
                     dataset=data_key(suite), plan=plan_key(cases), tasks=len(cases),
                     turns=sum(len(c.turns) for c in cases), created=datetime.now().astimezone().isoformat())
@@ -80,7 +86,7 @@ def read_manifest(run):
     return result
 
 
-def _atomic(path, text):
+def atomic(path, text):
     with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as f:
         f.write(text)
         f.flush()
@@ -127,18 +133,18 @@ class Journal:
             self.manifest = previous
             if (current.budget or 0) > (previous.budget or 0):
                 self.manifest = previous.model_copy(update={"budget": current.budget})
-                _atomic(manifest_path, self.manifest.model_dump_json(indent=2))
+                atomic(manifest_path, self.manifest.model_dump_json(indent=2))
         else:
             if any(self.path.iterdir()) or directory(current.run, reports=True).exists():
                 raise ValueError("批次目录已有其他资料，请使用新批次")
             self.records = {}
             self.manifest = current
-            _atomic(self.path / "traces.jsonl", "")
-            _atomic(manifest_path, current.model_dump_json(indent=2))
+            atomic(self.path / "traces.jsonl", "")
+            atomic(manifest_path, current.model_dump_json(indent=2))
 
     def save(self, case_id, observations):
         self.records[case_id] = observations
-        _atomic(self.path / "traces.jsonl", "".join(
+        atomic(self.path / "traces.jsonl", "".join(
             _row(self.manifest, item) for group in self.records.values() for item in group))
 
 

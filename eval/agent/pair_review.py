@@ -218,12 +218,13 @@ class Script:
         return SimpleNamespace(ainvoke=invoke)
 
 
-def check_reviews(prepared, result):
-    if prepared.options != result.options:
-        raise ValueError("会商改写了候选或证据")
+def check_citations(prepared, reviews):
+    """完整和部分交付都要逐条核验，不能用成功的另一侧掩盖错误。"""
     valid = {(o.id, f.role, f.id) for o in prepared.options for f in o.facts}
-    for review in result.reviews:
-        if not review.refs or any((review.option_id, review.role, ref) not in valid for ref in review.refs):
+    for review in reviews:
+        if len(set(review.refs)) != len(review.refs) or not 1 <= len(review.refs) <= 3:
+            raise ValueError("评审引用重复或数量异常")
+        if any((review.option_id, review.role, ref) not in valid for ref in review.refs):
             raise ValueError("评审引用跨角色或跨方案")
         prefix = review.option_id + "_"
         required = {prefix + ("fit" if review.role == "lineup" else "contest")}
@@ -231,6 +232,12 @@ def check_reviews(prepared, result):
             required.add(prefix + "last")
         if not required.issubset(review.refs):
             raise ValueError("缺少补位、争抢或红方末选依据")
+
+
+def check_reviews(prepared, result):
+    if prepared.options != result.options:
+        raise ValueError("会商改写了候选或证据")
+    check_citations(prepared, result.reviews)
     if {r.role for r in result.reviews} != {"lineup", "opponent"}:
         raise ValueError("脚本未完成两项评审")
     if result.status != ("agree" if result.reviews[0].option_id == result.reviews[1].option_id else "disagree"):

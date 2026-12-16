@@ -20,7 +20,7 @@ def sample(turn=18):
     roster = [dict(id=str(i), name=f"英雄{i}") for i in [*range(1, turn), *range(18, 22)]]
     req = PairReviewRequest(mode="pairReview", roster=roster, blueSpent=[], redSpent=[], context=dict(
         game=1, bestOf=5, globalBP=True, gameVersion="合成", turn=turn, phase="双选", history=actions,
-        team="A", side="blue" if turn == 18 else "red", kind="pick", legalHeroes=[
+        team="A", side="blue" if TURNS[turn - 1][0] == 1 else "red", kind="pick", legalHeroes=[
             dict(**item, roles=[], lanes=[lanes[int(item["id"])]]) for item in roster[turn - 1:]]))
     req.context._lane_sample = dict(games=20, league="合成", name="合成",
                                     counts={str(i): {role: 1} for i, role in lanes.items()})

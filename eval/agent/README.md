@@ -48,6 +48,25 @@ A 取本地首组，B 单次请求评审两个视角，C 各请求一次，每�
 
 同题复核时，完整交付要求两个角色均通过。关键依据齐全要求阵容引用本组补位、对手引用本组争抢，第 18 手另引红方末选空间。新版把关键依据列入交付门槛，跨版本比较时按同一标准复算旧版引用。分歧只计两方完整交付且选择不同组合的题，不代表推荐更优。单请求截断可能同时损失两条意见，诊断时区分请求数与缺失意见数。真实模型对照应记录推理强度、总 Token、含失败开销的每份完整评审用量，以及两版均交付题目的耗时。追加本地校验时单列回放结果。
 
+### 双选实测与离线复算
+
+`eval.agent.pairs` 复用主套件的批次锁、源码指纹、原子保存和传输计数。默认只预览。单 Agent 一次 4,000，双 Agent 并行两次各 2,000，共用同一输出上限和服务端默认推理设置。真实用量还包括输入。双选双方从同一题面出发，对手与阵容各看自己的依据。单请求同时读取两种依据。
+
+```sh
+uv run --locked python -m eval.agent.pairs --size 30
+uv run --locked python -m eval.agent.pairs --mock --run pairs-a --size 30
+uv run --locked python -m eval.agent.pairs --run pairs-a
+# 经授权后使用真实接口。每个批次只需运行相应命令
+uv run --locked python -m eval.agent.pairs --live --run pairs-b --size 30 --max-calls 90
+uv run --locked python -m eval.agent.pairs --live --run pairs-c --size 30 --max-calls 90
+uv run --locked python -m eval.agent.pairs --compare pairs-b pairs-c --arm dual
+```
+
+- 固定种子 20261216 打乱年总普通局，逐题轮换第 6、8、18 手，每局只取一个有候选的窗口。`--offset 30` 从第 31 题开始，不复用前 30 个入选小局。全量空窗率仍看上面的 714 窗口评估。
+- 采集可用 `--arm single` 或 `--arm dual` 只跑一组。同题先后顺序交替，最多并行三题。整题预留，余额不足时停在题间。中断保留已完成的结果，已认领而未完成的组按上限占用，不重试。模型接口异常会停止认领新题。用相同批次与配置续跑。
+- 本地 `data/assessment/agent/<run>/pairs.json` 仅含批次信息、公开候选、事实、通过校验的展示意见和诊断，未通过的草稿不落盘。复算从快照读取，不重新生成题面或调用模型。报告位于 `data/verification/agent/<run>/`。
+- 同题比较核对题面、数据版本、预算与调用模式。另报双方均完整交付的交集和逐题结果。比较争抢对象和末选原文，未知单列。多出的分歧不等于更好的战术判断。
+
 ## 样本和证据范围
 
 | 主套件 | 模拟任务 | 模拟轮次 | 真实模式轮次 | 真实请求上限 | 核对内容 |

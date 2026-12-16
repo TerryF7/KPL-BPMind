@@ -1,0 +1,156 @@
+"""真实接口的测试也使用内存传输，不读用户配置。"""
+
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from bpmind.draft.pair_review import prepare_review
+from bpmind.model import store
+from bpmind.model.connection import ModelConnection
+from eval.agent import records
+from eval.agent.pairs import batch, report, runner
+from eval.agent.pairs.__main__ import main
+from eval.agent.trace import ObservedConnection
+from eval.tests.agent.test_pair_review import sample
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    monkeypatch.setattr(records, "ANSWERS", tmp_path / "answers")
+    monkeypatch.setattr(records, "REPORTS", tmp_path / "reports")
+    monkeypatch.setattr(store, "current", lambda: pytest.fail("不得读取真实配置"))
+    monkeypatch.setattr(batch, "sample", questions)
+
+
+def questions(size=3, offset=0):
+    q = []
+    for n in range(offset, offset + size):
+        turn = (6, 8, 18)[n % 3]
+        request = sample(turn)
+        q.append(batch.Question(number=n + 1, game=n + 1, turn=turn, prepared=prepare_review(request), dual=n % 2 == 0))
+    return q, {h.id: h.name for h in request.roster}
+
+
+def test_cli_preview_and_replay_without_connection_or_data(capsys, monkeypatch):
+    main(["--size", "3"])
+    assert "9 次" in capsys.readouterr().out and not records.ANSWERS.exists()
+    for name in ("a", "b"):
+        main(["--mock", "--size", "3", "--run", name])
+    monkeypatch.setattr(batch, "sample", lambda *_: pytest.fail("复算不得重建题面"))
+    main(["--run", "a"])
+    main(["--compare", "a", "b"])
+    current = batch.read("a")
+    assert current.used == 9 and current.complete
+    text, metrics = report.render(report.groups(current))
+    assert "模拟模型" in text
+    assert metrics["all"]["a · 按需回放"]["requests"] == 5
+    assert metrics["all"]["a · 单 Agent"]["tokens"] is None
+    out = records.directory("a", reports=True) / "report.md"
+    out.write_text("不可覆盖")
+    with pytest.raises(ValueError, match="复算结果不同"):
+        report.write(report.groups(current))
+    assert out.read_text() == "不可覆盖"
+
+
+@pytest.mark.parametrize("args", [
+    ["--live"], ["--live", "--run", "a"], ["--mock", "--live"], ["--max-calls", "3"],
+    ["--run", "../a"], ["--live", "--run", "a", "--max-calls", "2", "--size", "1"],
+    ["--run", "x", "--offset", "2"], ["--mock", "--run", "z", "--size", "0"],
+])
+def test_unsafe_cli_never_opens_connection(args):
+    with pytest.raises(SystemExit):
+        main(args)
+
+
+def test_ledger_rejects_edits_and_mixed_plans():
+    main(["--mock", "--size", "2", "--run", "a"])
+    main(["--mock", "--size", "2", "--run", "b", "--offset", "1"])
+    with pytest.raises(ValueError, match="题面"):
+        report.groups(batch.read("a"), batch.read("b"))
+    path = records.directory("a") / "pairs.json"
+    obj = json.loads(path.read_text())
+    obj["batch"]["results"]["1"]["dual"]["reviews"][0]["refs"] = ["p1_contest"]
+    path.write_text(json.dumps(obj))
+    with pytest.raises(ValueError, match="摘要"):
+        batch.read("a")
+    obj["sha256"] = records.digest(obj["batch"])
+    path.write_text(json.dumps(obj))
+    with pytest.raises(ValueError, match="跨角色"):
+        batch.read("a")
+
+
+def transport(monkeypatch, *, error=False):
+    calls = []
+
+    def endpoint(request):
+        data = json.loads(request.content)
+        name = data["text"]["format"]["name"]
+        combined = name == "PairCombined"
+        assert data["max_output_tokens"] == (4000 if combined else 2000)
+        assert "reasoning" not in data
+        calls.append(name)
+        if error:
+            return httpx.Response(429, json={"error": {"message": "sensitive"}})
+        option = json.loads(data["input"][-1]["content"])["options"][0]
+        output = {}
+        for role, facts in option["facts"].items():
+            output[role] = dict(optionId=option["id"], refs=list(facts)[:3],
+                                judgment="中路清线", risk="敌方游走包夹", response="打野反蹲")
+        if not combined:
+            output, = output.values()
+        return httpx.Response(200, json={
+            "object": "response", "status": "completed", "id": "response",
+            "usage": {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
+            "output": [{"id": "message", "type": "message", "role": "assistant", "content": [
+                {"type": "output_text", "text": json.dumps(output), "annotations": []}]}],
+        })
+
+    monkeypatch.setattr(runner, "ObservedConnection", lambda src, cap:
+                        ObservedConnection(src, cap, httpx.MockTransport(endpoint)))
+    return calls
+
+
+def test_http_boundary_and_cumulative_resume(monkeypatch):
+    conn = ModelConnection("openai", "gpt-6-luna", "synthetic-key", "https://example.invalid")
+    calls = transport(monkeypatch)
+    qs, names = questions()
+    for limit, expected in ((4, 3), (5, 3), (9, 9), (9, 9)):
+        current = batch.Batch.create("live", qs, ["single", "dual"], conn, limit)
+        asyncio.run(runner.collect(current, names, conn))
+        assert current.used == len(calls) == expected
+    assert calls.count("PairCombined") == 3
+    assert sum(r.tokens for group in batch.read("live").results.values() for r in group.values()) == 135
+    content = (records.directory("live") / "pairs.json").read_text()
+    assert "synthetic-key" not in content and "example.invalid" not in content
+    changed = batch.Batch.create("live", qs, ["dual"], conn, 9)
+    with pytest.raises(ValueError, match="新批次"):
+        asyncio.run(runner.collect(changed, names, conn))
+
+
+def test_provider_failure_leaves_reservation_and_no_raw_error(monkeypatch):
+    conn = ModelConnection("openai", "test", "synthetic-key", "https://example.invalid")
+    calls = transport(monkeypatch, error=True)
+    qs, names = questions(1)
+    current = batch.Batch.create("failed", qs, ["single", "dual"], conn, 3)
+    for _ in range(2):
+        asyncio.run(runner.collect(current, names, conn))
+    assert len(calls) == 1
+    saved = batch.read("failed")
+    assert saved.used == 3 and saved.results["1"]["dual"].ms is None
+    assert saved.results["1"]["single"].failures["opponent"] == "model_error"
+    assert "sensitive" not in saved.model_dump_json()
+
+
+def test_partial_and_interrupted_are_not_complete_opinions():
+    main(["--mock", "--size", "3", "--run", "r"])
+    current = batch.read("r")
+    current.results["1"]["dual"] = batch.Result.interrupted("dual")
+    row = current.results["2"]["single"]
+    row.reviews.pop()
+    row.failures["opponent"] = "deadline"
+    _, metrics = report.render(report.groups(current))
+    assert metrics["paired"]["完整交付"] == [1, 1, 1, 1.0]
+    assert metrics["all"]["r · 双 Agent"]["latency_n"] == 2
+    assert metrics["common"]["r · 单 Agent"]["n"] == 1
