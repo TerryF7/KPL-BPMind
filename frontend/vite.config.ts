@@ -8,7 +8,7 @@ import { teamDataPlugin } from "./vite/teamDataPlugin.ts";
 const asset = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const catalog = "hero-data/catalog.json";
 
-function simulatorAssets(): Plugin {
+function simulatorAssets(localApp: boolean): Plugin {
   return {
     name: "kpl-simulator-assets",
     configureServer(server) {
@@ -20,7 +20,7 @@ function simulatorAssets(): Plugin {
     },
     generateBundle() {
       for (const id of this.getModuleIds()) {
-        if (id.includes("/src/assistant/")) this.error("Local assistant imported by the static site: " + id);
+        if (!localApp && id.includes("/src/assistant/")) this.error("Local assistant imported by the static site: " + id);
       }
       // Never copy a local portrait cache or an unrelated file from public/.
       const icon = "game-icons/honor-of-kings.png";
@@ -87,12 +87,12 @@ function prepareDatabase() {
   }).trim();
 }
 
-export default defineConfig({
-  plugins: [teamDataPlugin(prepareDatabase), tournamentData(), simulatorAssets()],
+export default defineConfig(({ mode }) => ({
+  plugins: [teamDataPlugin(prepareDatabase), tournamentData(), simulatorAssets(mode === "local-app")],
   build: { copyPublicDir: false },
   server: {
     fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/data/**"] },
     proxy: { "/api/ai/": "http://127.0.0.1:8000" },
   },
   preview: { proxy: {} },
-});
+}));

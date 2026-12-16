@@ -1,16 +1,33 @@
-/* Compact the four public views before the brand or game badge can collide. */
-@media (min-width: 681px) and (max-width: 760px) {
-  .top-inner:not([data-local]) nav button { padding-inline: 8px; }
+/* All five views share the navigation track. */
+@media (max-width: 960px) {
+  .top-inner nav button { padding-inline: 9px; }
 }
-@media (max-width: 575px) {
-  .top-inner:not([data-local]) .game-description { display: none; }
+@media (max-width: 800px) {
+  .top-inner .game-description, .top-inner nav svg { display: none; }
 }
-@media (max-width: 480px) {
-  .top-inner:not([data-local]) .brand span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+@media (max-width: 545px) {
+  .top-inner .brand span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 }
-@media (max-width: 405px) {
-  .top-inner:not([data-local]) nav button { padding-inline: 5px; }
+@media (max-width: 460px) {
+  .top-inner { justify-content: center; gap: 6px; }
+  .top-inner nav button { padding-inline: 6px; }
+  .top-inner .game-badge { display: none; }
 }
-@media (max-width: 355px) {
-  .top-inner:not([data-local]) .game-badge { display: none; }
+@media (max-width: 395px) {
+  .top-inner .brand { display: none; }
+  .top-inner nav button { padding-inline: clamp(3px, 1.4vw, 6px); }
 }
+
+.local-guide {
+  max-width: 560px; margin: clamp(16px, 8vh, 96px) auto 0;
+  display: grid; justify-items: center; gap: 12px;
+  padding: clamp(24px, 5vw, 44px) 20px; text-align: center;
+}
+.local-guide > svg {
+  box-sizing: content-box; padding: 12px; border-radius: var(--radius-md);
+  color: var(--primary-text); background: var(--primary-tint);
+}
+.local-guide h2 { font-size: 22px; margin-top: 6px; }
+.local-guide p { font-size: 14px; color: var(--muted); line-height: 1.6; text-wrap: balance; }
+.local-guide > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+.local-guide .primary:hover { background: var(--primary-hover); text-decoration: none; }

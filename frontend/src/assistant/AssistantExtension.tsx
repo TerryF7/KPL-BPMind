@@ -1,5 +1,4 @@
 import { lazy, useContext, useMemo, useState } from "react";
-import { MessagesSquare } from "lucide-react";
 import type { ExtensionProps } from "../app/Simulator";
 import { SimulationTeams } from "../teams/TeamPicker";
 import { currentTurns } from "../draft/series.ts";
@@ -14,13 +13,9 @@ import "./assistant.css";
 
 const AiAssistant = lazy(() => import("./AiAssistant"));
 
-export const assistantExtension = {
-  hash: "ai", title: "AI 辅助", icon: <MessagesSquare size={14} aria-hidden="true"/>, component: AssistantExtension,
-};
-
-function AssistantExtension({ tab, series, catalog, session, draftActive, onReturn, children }: ExtensionProps) {
+export function AssistantExtension({ tab, series, catalog, session, draftActive, onReturn, children }: ExtensionProps) {
   const [chatFailure, setChatFailure] = useState<{ key: string; message: string } | null>(null);
-  const assistant = useAssistantSettings(tab === "extension" ? "ai" : tab);
+  const assistant = useAssistantSettings(tab);
   const { enabled } = assistant;
   const multi = enabled && assistant.features.multiAgent;
   const connected = enabled && draftActive && assistant.connectionReady;
@@ -63,7 +58,7 @@ function AssistantExtension({ tab, series, catalog, session, draftActive, onRetu
   }
 
   return children({
-    page: <AiAssistant settings={assistant} active={tab === "extension" && assistant.visible}
+    page: <AiAssistant settings={assistant} active={tab === "ai" && assistant.visible}
       analysisError={analysis.error} chatError={chatError} onRetry={retryAssistant}/>,
     dock: <div className="bp-ai-dock" hidden={!showEstimate && !chatOpen && !review.task}>
       {series && showEstimate && <BPInsights blueTeam={series.blueTeam} estimate={analysis.winEstimate}

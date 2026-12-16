@@ -1,0 +1,16 @@
+services:
+  bpmind:
+    build: .
+    ports:
+      - "127.0.0.1:${BPMIND_PORT:-8080}:8080"
+    volumes:
+      - settings:/home/bpmind/.config/bpmind
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/api/ai/status', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  settings:

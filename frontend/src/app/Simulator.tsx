@@ -1,7 +1,7 @@
 import { useStaticData } from "../data/useStaticData";
 import { lazy, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookOpen, Check, Eraser, Settings2, Flag,
+  BookOpen, Check, Eraser, ExternalLink, Settings2, Flag,
   Grid2X2, LayoutDashboard, Monitor, RotateCcw, Swords, X,
 } from "lucide-react";
 import { phaseNames, turns } from "../draft/bpRules";
@@ -43,12 +43,20 @@ export type ExtensionProps = {
   children: (slots: { page?: ReactNode; dock?: ReactNode; pool?: PoolExtras }) => ReactNode;
 };
 
-type SimulatorProps = {
-  extension?: { hash: string; title: string; icon: ReactNode; component: ComponentType<ExtensionProps> };
-};
+type SimulatorProps = { extension?: ComponentType<ExtensionProps> };
 
-function NoExtension({ children }: ExtensionProps) {
-  return children({});
+function LocalGuide({ children, onReturn }: ExtensionProps) {
+  return children({ page: <section className="panel local-guide" aria-labelledby="local-guide-title">
+    <Monitor size={28} aria-hidden="true"/>
+    <h2 id="local-guide-title">AI 辅助需在本地版运行</h2>
+    <p>在电脑上用 Docker 或源码启动本地版，再到「AI 辅助」开启助手。</p>
+    <div>
+      <a className="primary" href="https://github.com/TerryF7/KPL-BPMind#快速开始" target="_blank" rel="noreferrer">
+        查看启动指南<ExternalLink size={15} aria-hidden="true"/>
+      </a>
+      <button className="quiet" type="button" onClick={onReturn}>返回 BP 模拟</button>
+    </div>
+  </section> });
 }
 
 type ResetTarget = "game" | "series" | { bestOf: BestOf; globalBP: boolean };
@@ -84,10 +92,9 @@ function BPSettings({ series, onConfigure, onPractice, onReturn, onRules, onRese
   </>}</SeriesMenu>;
 }
 
-export function Simulator({ extension }: SimulatorProps) {
-  const Extension = extension?.component ?? NoExtension;
+export function Simulator({ extension: Extension = LocalGuide }: SimulatorProps) {
   const { workspace, setWorkspace, persisted } = useSimulationSession();
-  const { tab, title, navigate } = useNavigation(extension);
+  const { tab, title, navigate } = useNavigation();
   const [editingTeam, setEditingTeam] = useState<Team>();
   const { teamIds } = workspace;
   const directory = useStaticData<TeamIndex>("team-data/index", tab === "teams" || tab === "analytics" || !!editingTeam || !!teamIds);
@@ -259,7 +266,7 @@ export function Simulator({ extension }: SimulatorProps) {
 
   return <SimulationTeams.Provider value={{ names, clubs, choose: setEditingTeam }}>
     <a className="skip" href="#content">跳至工作区</a>
-    <Navigation tab={tab} navigate={navigate} extension={extension} catalog={catalog}/>
+    <Navigation tab={tab} navigate={navigate} catalog={catalog}/>
     <main id="content" className="page-shell" tabIndex={-1}>
       <div className="workspace" data-page={tab}>
         {tab !== "bp" && <h1 className="visually-hidden">{title}</h1>}
@@ -315,7 +322,7 @@ export function Simulator({ extension }: SimulatorProps) {
                 {error && <p className="error" role="alert">{error}</p>}
               </div>
             </DeferredTab>}
-            {extension && <DeferredTab active={tab === "extension"} name={extension.title}>{page}</DeferredTab>}
+            <DeferredTab active={tab === "ai"} name={pageName.ai}>{page}</DeferredTab>
           </>}
         </Extension>
       </div>

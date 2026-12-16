@@ -80,14 +80,22 @@ for (const event of events) {
   assert.equal(data.allies.reduce((sum, pair) => sum + pair[2], 0), event.regular * 20);
   assert.equal(data.opponents.reduce((sum, pair) => sum + pair[2], 0), event.regular * 25);
 }
-const localOnly = /\/api\/ai\b|bpmind:ai-|X-BPMind-|api\.openai\.com|openrouter\.ai|#ai\b|\bhash["']?\s*:\s*["']ai["']|AI\s*辅助|BP 咨询|赛事问答|本手推荐|胜率预测|双选评审|多\s*Agent\s*评审|draftReview|pairReview|\.draft-review|\.pair-review|\.ai-workspace|\.bp-ai-dock|\.model-settings/i;
+const localOnly = /\/api\/ai\b|bpmind:ai-|X-BPMind-|api\.openai\.com|openrouter\.ai|api\.deepseek\.com|maas\.qianwenaiapi\.com|模型连接|API Key|BP 咨询|赛事问答|本手推荐|胜率预测|双选评审|多\s*Agent\s*评审|draftReview|pairReview|\.draft-review|\.pair-review|\.ai-workspace|\.bp-ai-dock|\.model-settings/i;
 
+let hasLocalGuide = false;
 for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true })) {
   if (entry.isDirectory()) continue;
   const path = relative(dist, join(entry.parentPath, entry.name)).replaceAll("\\", "/");
   assert(entry.isFile(), "Unexpected link or device: " + path);
   assert(required.delete(path) || /^assets\/[\w.-]+\.(js|css)$/.test(path), "Unexpected Pages file: " + path);
-  if (/\.(html|js|css)$/.test(path)) assert(!localOnly.test(read(path)), "Local AI feature found in " + path);
+  if (/\.(html|js|css)$/.test(path)) {
+    const source = read(path);
+    assert(!localOnly.test(source), "Local AI feature found in " + path);
+    if (path.endsWith(".js") && source.includes("AI 辅助需在本地版运行") && source.includes("KPL-BPMind#快速开始")) {
+      hasLocalGuide = true;
+    }
+  }
 }
+assert(hasLocalGuide, "Missing the local setup guide on Pages");
 assert.equal(required.size, 0, "Missing Pages files: " + [...required].join(", "));
 console.log("Verified the static simulator, %d heroes, %d team files and %d tournaments.", heroes.length, teams.length, events.length);

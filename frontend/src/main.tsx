@@ -9,8 +9,9 @@ function mount(extension?: ComponentProps<typeof Simulator>["extension"]) {
 }
 
 // Vite removes the local entry and its entire dependency graph from static builds.
-if (import.meta.env.DEV && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
-  void import("./assistant/AssistantExtension").then(({ assistantExtension }) => mount(assistantExtension));
+if ((import.meta.env.DEV || import.meta.env.MODE === "local-app") &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+  void import("./assistant/AssistantExtension").then(({ AssistantExtension }) => mount(AssistantExtension));
 } else {
   mount();
 }

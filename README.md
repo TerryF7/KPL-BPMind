@@ -10,32 +10,47 @@
 
 ## 快速开始
 
-模拟器支持全局 BP、巅峰对决、英雄图鉴和赛事复盘，按 [2026 年 KPL 赛事规则第 6 节](https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782) 校验禁选。AI 辅助仅在本地开发模式下提供。
+在线版支持全局 BP、巅峰对决、英雄图鉴和赛事复盘，按 [2026 年 KPL 赛事规则第 6 节](https://pvp.qq.com/web201706/newsdetail.shtml?tid=792782) 校验禁选。在线版的「AI 辅助」提供启动指引，使用助手请在电脑上运行本地版。
 
-### 启动本地模拟器
-
-准备 Node.js 24 和 Python 3.12，在终端运行以下命令。
+先获取项目，再任选一种方式启动。首次构建或启动时会下载并校验 [KPL-Dataset v0.3.0](https://github.com/TerryF7/KPL-Dataset/releases/tag/v0.3.0)（约 71 MiB）。
 
 ```sh
 git clone https://github.com/TerryF7/KPL-BPMind.git
 cd KPL-BPMind
+```
+
+### 方式一 · Docker Compose
+
+安装并启动支持 Compose 的 Docker，在项目根目录运行以下命令。前后端会一起启动，无需另装 Node.js、Python 或 uv。
+
+```sh
+docker compose up -d --build --wait
+```
+
+打开 [本地版](http://127.0.0.1:8080/)。端口被占用时，可在项目根目录的 `.env` 中设置 `BPMIND_PORT=8081` 后重新运行，访问对应端口。
+
+运行 `docker compose down` 停止服务。模型连接和密钥保存在独立的 Docker 数据卷中，停止后仍会保留。首次使用需在网页中配置，容器不会读取宿主机保存的模型连接。
+
+### 方式二 · 从源码启动
+
+准备 Node.js 24 和 Python 3.12。
+
+```sh
 npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-首次启动会自动下载并校验 [KPL-Dataset v0.3.0](https://github.com/TerryF7/KPL-Dataset/releases/tag/v0.3.0)（约 71 MiB）。下载失败时，可将 `KPL_DATASET_PATH` 设为同版本 `kpl-data.sqlite3` 的绝对路径。
+打开终端显示的地址（默认 `http://127.0.0.1:5173/`）。赛事库下载失败时，可将 `KPL_DATASET_PATH` 设为同版本 `kpl-data.sqlite3` 的绝对路径。
 
-打开终端显示的地址（默认 `http://127.0.0.1:5173/`），进入「BP 模拟」即可开始禁选。
-
-### 启用 AI 辅助（可选）
-
-安装 uv，在项目根目录另开一个终端启动后端。
+如需 AI 辅助，安装 uv，在项目根目录另开一个终端启动后端。
 
 ```sh
 uv run --locked --group analytics uvicorn bpmind.api:app --host 127.0.0.1 --port 8000
 ```
 
-进入「AI 辅助 → 助手设置」，打开「AI 辅助」。
+### 启用 AI 辅助（可选）
+
+进入本地版「AI 辅助 → 助手设置」，打开「AI 辅助」。
 
 - **无需密钥**　开启「胜率预测」，回到「BP 模拟」选定第一名英雄后即可看到预测。分路核对和候选查询也可直接使用。
 - **双 Agent 评审**　「模型连接」默认使用 OpenAI 的 `gpt-6.2-sol`，也可选择 DeepSeek、千问或 OpenRouter。填入对应服务商的密钥并保存，开启「本手推荐」和「多 Agent 评审」，选择「每手双 Agent」。回到「BP 模拟」即可查看双方建议。
