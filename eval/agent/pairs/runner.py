@@ -52,7 +52,7 @@ async def assess(q: Question, arm: Arm, names, connection, *, effort=None):
     capture = Requests(limit, ["PairCombined"] if single else ["PairLineup", "PairOpponent"], effort=effort)
     start = perf_counter()
     with telemetry.tracing() as trace:
-        telemetry.route("pair_review", max_requests=COST[arm])
+        telemetry.route("draft_review", max_requests=COST[arm])
         try:
             async with asyncio.timeout(telemetry.LIMITS["ms"] / 1000) as deadline:
                 trace.deadline = deadline

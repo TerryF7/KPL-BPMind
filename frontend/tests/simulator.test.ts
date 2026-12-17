@@ -25,11 +25,12 @@ const catalog = {
 };
 const today = snapshotDate(new Date().toISOString());
 const annual = { name: today.slice(0, 4) + "年全年赛事", games: 10, counts: { "100": { 游走: 3 } } };
-const connection = { id: "fixture", provider: "openai", model: "mock" };
+const connection = { id: "fixture", provider: "openai", model: "mock", baseUrl: "https://api.openai.com/v1" };
 
 type Scenario = {
   teamIds?: TeamIds;
   regular?: Series;
+  rawSave?: string;
   enabled?: boolean;
   automatic?: boolean;
   connected?: boolean;
@@ -50,7 +51,7 @@ function session() {
 async function start(t: TestContext, scenario: Scenario = {}) {
   const { teamIds, regular = newSeries(), multi = false, directory, chat, lanes, importFailure } = scenario;
   const requests: { path: string; turn: number; blue?: string; red?: string }[] = [];
-  localStorage.setItem(storageKey, serializeSession({ regular, practice: null, teamIds }));
+  localStorage.setItem(storageKey, scenario.rawSave ?? serializeSession({ regular, practice: null, teamIds }));
   localStorage.setItem("bpmind:ai-enabled", String(scenario.enabled ?? true));
   localStorage.setItem("bpmind:ai-recommendations", String(scenario.automatic ?? true));
   localStorage.setItem("bpmind:ai-winEstimate", String(scenario.forecast ?? false));
@@ -252,6 +253,15 @@ test("a missing local service still permits a validated annual snapshot", async 
   const requests = await start(t, { lanes: path => path === "/api/ai/lanes"
     ? new Response(null, { status: 503 }) : Response.json({ annual }) });
   assert.equal(requests.length, 1);
+});
+
+test("opening an unsupported save preserves it until the first confirmed edit", async t => {
+  const rawSave = JSON.stringify(recordHero(newSeries(3), catalog.heroes[0]).history);
+  await start(t, { rawSave, enabled: false });
+  assert.equal(localStorage.getItem(storageKey), rawSave);
+  await act(async () => firstHero().click());
+  await click("确认禁用");
+  assert.deepEqual(session().regular, recordHero(newSeries(), catalog.heroes[0]));
 });
 
 for (const multi of [false, true]) {

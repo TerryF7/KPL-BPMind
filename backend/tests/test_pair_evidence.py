@@ -1,13 +1,12 @@
 """双选会商的合成局面。只检查局面投影和事实，不调用模型。"""
 
 import pytest
-from pydantic import ValidationError
 
 from bpmind.draft.decision import decision
 from bpmind.draft.pair_review import prepare_review
 from bpmind.history.advice import Season
 from bpmind.model.connection import CoachError
-from bpmind.schemas import BPReference, PairReviewRequest
+from bpmind.schemas import BPReference, DraftReviewRequest
 from kpl_core.rules import TURNS
 
 
@@ -29,7 +28,7 @@ def request_at(turn=18, *, blue=(), red=(), forms=False):
                team="B" if active == "blue" else "A", kind="pick", phase="合成", history=history,
                legalHeroes=visible, gameVersion="合成", blueTeamId="20", redTeamId="30",
                sharedPickIds=[str(i) for i in candidates] if blue else None)
-    req = PairReviewRequest(mode="pairReview", context=ctx, roster=roster,
+    req = DraftReviewRequest(mode="draftReview", strategy="dual", context=ctx, roster=roster,
                             blueSpent=list(map(str, blue)), redSpent=list(map(str, red)))
     counts = {str(i): {lane: 10} for i, lane in {**lanes, **candidates, 201: "中路"}.items() if lane}
     req.context._lane_sample = dict(games=100, league="合成", name="合成分路", counts=counts)
@@ -101,9 +100,9 @@ def test_inconsistent_snapshot_is_rejected_before_ranking(change):
     assert error.value.status == 422
 
 
-def test_only_double_pick_start_is_accepted():
-    with pytest.raises(ValidationError):
-        request_at(7)
+def test_second_pick_reviews_only_the_remaining_slot():
+    review = prepare_review(request_at(7))
+    assert review.options and all(len(option.hero_ids) == 1 for option in review.options)
 
 
 def test_spent_forms_block_each_other_but_a_ban_does_not():

@@ -6,15 +6,11 @@ from ..schemas import ChatRequest, Context, Message
 
 # 历史消息预留 6 KiB UTF-8，按完整问答对截断。字节数为保守的输入规模限制。
 HISTORY_BYTES = 6144
-_LEGACY_POSITION = re.compile(r"第\s*(\d+)\s*局\s*·\s*第\s*(\d+)(?:\s*[-–—]\s*\d+)?\s*手")
 
 
 def _in_scope(question: Message, ctx: Context) -> bool:
-    if position := question.position:
-        return position.game == ctx.game and position.turn <= ctx.turn
-    # 旧页面把局面标签拼进问题，命令行也允许不带标签的历史。
-    label = _LEGACY_POSITION.match(question.content)
-    return label is None or (int(label[1]) == ctx.game and int(label[2]) <= ctx.turn)
+    position = question.position
+    return position is not None and position.game == ctx.game and position.turn <= ctx.turn
 
 
 def bounded_request(request: ChatRequest) -> ChatRequest:
@@ -31,7 +27,7 @@ def bounded_request(request: ChatRequest) -> ChatRequest:
             break
         if answer.review or answer.comparison:
             answer = answer.model_copy(update={"content": "赛事复盘"})
-        # 旧协议的历史分路和近期关系只有文本，不带可验证的复盘 scope。
+        # 没有结构化查询范围的赛事文本不能带入本手建议。
         if not (answer.review or answer.comparison) and (
             re.search(r"历史|历年|赛季|赛事|职业|KPL|总决赛|杯赛|20\d{2}", question.content, re.I)
             or re.search(r"分路来自赛事标注|比赛服版本未知|在这项赛事走|【赛事对比|【赛事复盘", answer.content)

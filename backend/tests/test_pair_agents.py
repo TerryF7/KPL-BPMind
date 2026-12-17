@@ -168,7 +168,7 @@ def stream(client, payload):
     *progress, last = map(json.loads, response.iter_lines())
     assert last["type"] == "answer", last
     trace = last["trace"]
-    assert trace["route"] == "pair_review"
+    assert trace["route"] == "draft_review"
     assert all(f["type"] == "progress" and f["traceId"] == trace["traceId"] for f in progress)
     assert [(f["step"], f["status"]) for f in progress] == [(s["step"], s["status"]) for s in trace["steps"]]
     logged = json.dumps([progress, trace], ensure_ascii=False)

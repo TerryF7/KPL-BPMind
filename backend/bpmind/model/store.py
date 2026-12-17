@@ -34,8 +34,7 @@ def load() -> SavedConnection | None:
                 or not re.fullmatch(r"[!-~]{1,160}", data["model"])
                 or not re.fullmatch(r"[!-~]{1,2048}", data["apiKey"])):
             raise ValueError
-        raw_base_url = data.get("baseUrl")
-        base_url = normalize_base_url(raw_base_url) if raw_base_url is not None else PROVIDER_URLS[data["provider"]]
+        base_url = normalize_base_url(data["baseUrl"])
         return SavedConnection(data["id"], ModelConnection(data["provider"], data["model"], data["apiKey"], base_url))
     except FileNotFoundError:
         return None

@@ -2,7 +2,7 @@
 
 import pytest
 
-from bpmind.draft.rules import TURNS, WINDOWS, checked_rounds
+from kpl_core.rules import TURNS, WINDOWS, checked_rounds
 
 
 def actions(bans):

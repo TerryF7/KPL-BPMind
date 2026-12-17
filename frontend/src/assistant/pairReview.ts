@@ -42,7 +42,7 @@ export function readReviewRoute(value: unknown, context: AdviceContext, strategy
 }
 
 // 分路样本由服务端按决策日读取。页面核对动作、候选人数、本轮合法池和各自的证据引用。
-export function readPairReview(value: unknown, context: AdviceContext, draft = false): PairReview {
+export function readPairReview(value: unknown, context: AdviceContext): PairReview {
   const invalid = new Error("评审结果与候选或证据不符，请重试。");
   const last = context.turn === 18 || context.turn === 19;
   if (!isRecord(value) || typeof value.source !== "string" ||
@@ -54,7 +54,7 @@ export function readPairReview(value: unknown, context: AdviceContext, draft = f
   const pairs = new Set<string>();
   for (const option of value.options) {
     if (!isRecord(option) || !isText(option.id) || options.has(option.id) || !Array.isArray(option.facts) ||
-        !isDraftOption(option, context, draft ? "current" : "legacyPair")) throw invalid;
+        !isDraftOption(option, context)) throw invalid;
     const pair = [...option.heroIds].sort().join("/");
     if (pairs.has(pair)) throw invalid;
     pairs.add(pair);

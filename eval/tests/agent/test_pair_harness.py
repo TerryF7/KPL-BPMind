@@ -263,13 +263,14 @@ def test_short_reviews_bind_effort_and_role_specific_refs(monkeypatch, provider,
         asyncio.run(runner.collect(current.model_copy(update={"effort": None}), names, conn))
 
 
-def test_old_batch_keeps_original_effort():
+def test_rejects_outdated_batch_settings():
     qs, _ = questions(1)
     data = batch.Batch.create("old", qs, ["dual"], None, None).model_dump(by_alias=True)
-    data.pop("effort")
-    data.pop("menu")
-    for old in (False, True):
-        assert batch.Batch.model_validate(dict(data, low_effort=old)).effort == ("low" if old else None)
+    for field in ("effort", "menu"):
+        with pytest.raises(ValueError):
+            batch.Batch.model_validate({k: v for k, v in data.items() if k != field})
+    with pytest.raises(ValueError):
+        batch.Batch.model_validate(dict(data, low_effort=True))
 
 
 def test_review_menu_rejects_unknown_choices_and_preserves_abstentions():

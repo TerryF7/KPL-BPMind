@@ -288,33 +288,19 @@ class RosterHero(WireModel):
     name: Name
 
 
-class ReviewInputs(WireModel):
-    """独立于聊天消息。当前双方各自的消耗按本局蓝红方传入。"""
-
-    context: Context
-    roster: list[RosterHero] = Field(min_length=1, max_length=256)
-    blue_spent: list[HeroId] = Field(max_length=40)
-    red_spent: list[HeroId] = Field(max_length=40)
-
-
-class PairReviewRequest(ReviewInputs):
-    mode: Literal["pairReview"]
-
-    @model_validator(mode="after")
-    def double_pick_start(self) -> Self:
-        turn = self.context.turn
-        if self.context.kind != "pick" or TURNS[turn:turn + 1] != TURNS[turn - 1:turn]:
-            raise ValueError("评审只在双选第一手开放。")
-        return self
-
-
 PairRole = Literal["lineup", "opponent"]
 ReviewStrategy = Literal["single", "dual", "adaptive"]
 
 
-class DraftReviewRequest(ReviewInputs):
+class DraftReviewRequest(WireModel):
+    """独立于聊天消息。当前双方各自的消耗按本局蓝红方传入。"""
+
     mode: Literal["draftReview"]
     strategy: ReviewStrategy
+    context: Context
+    roster: list[RosterHero] = Field(min_length=1, max_length=256)
+    blue_spent: list[HeroId] = Field(max_length=40)
+    red_spent: list[HeroId] = Field(max_length=40)
 
 
 class ReviewRoute(WireModel):

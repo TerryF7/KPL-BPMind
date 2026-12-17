@@ -25,13 +25,7 @@ export function restoreSession(value: unknown): SimulationSession {
 
 function restoreDraft(value: unknown): SimulationSession {
   const regular = restoreSeries(value);
-  // Older stand-alone practice saves contain no regular series to return to.
-  if (regular.peakOnly) {
-    return {
-      regular: { ...newSeries(regular.bestOf, true), blueTeam: regular.blueTeam },
-      practice: { series: regular, returnSelection: [] },
-    };
-  }
+  if (regular.peakOnly) return { regular: newSeries(), practice: null };
   if (value && typeof value === "object" && "practice" in value) {
     const saved = value.practice;
     if (saved && typeof saved === "object" && "series" in saved) {

@@ -11,7 +11,7 @@ const replies: Reply[] = JSON.parse(readFileSync(0, "utf8"));
 assert.equal(replies.length, 20);
 for (const { context, analysis, review } of replies) {
   const parsed = readBPAnalysis(analysis, context, { recommendations: true, winEstimate: false });
-  const options = readPairReview(review, context, true).options;
+  const options = readPairReview(review, context).options;
   assert.ok(parsed.recommendations.length > 0, "no recommendations at turn " + context.turn);
   assert.ok(options.length > 0, "no review options at turn " + context.turn);
   const selected = parsed.decision?.options[0];

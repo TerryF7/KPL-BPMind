@@ -12,11 +12,9 @@ def cutoff(window):
     return date.fromisoformat(min(g.day for g in window.target))
 
 
-def schedule(*, first_season=None):
+def schedule():
     with closing(connect()) as db:
         tournaments = evaluation_events(db)
-        if first_season is not None:
-            tournaments = [event for event in tournaments if event.year >= first_season]
         original = calendar(db, tournaments)
     games = sorted((g for e in tournaments for g in e.drafts if g.timed), key=lambda g: g.start)
     windows = list(original)

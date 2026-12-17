@@ -67,7 +67,7 @@ def tasks():
     items.append(Task("comparison", (Step(TARGET, "comparison"),)))
     items += [Task("comparison", (Step(TARGET, "comparison"),), fault=f) for f in ("retry", "partial")]
     for i, lane in enumerate(LANES):
-        items.append(Task(f"pool-{i}", (Step(f"本手还能禁哪些{lane}？", "agent", lane),)))
+        items.append(Task(f"pool-{i}", (Step(f"本手还能禁哪些{lane}？", "local", lane),)))
     items.append(Task("lanes", (Step("双方分路", "local"),)))
     return items
 

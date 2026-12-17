@@ -112,7 +112,7 @@ flowchart LR
 
 评审卡片和英雄池先显示战术推断，再按方案和角色列出引用的事实。对手分析只引用争抢点时，如有对应战队的分路出场记录，另标为「程序补充」。补充数据不计入模型引用，预判对象不同的交手记录只列为历史背景。
 
-`POST /api/ai/chat` 发送 `mode: "draftReview"`、`strategy`、`context`、可参赛图鉴 `roster`（每项含 `id` 和 `name`），以及按本局阵营映射的前局选用 ID 数组 `blueSpent` 和 `redSpent`。不传聊天消息，评审结果也不进入后续问答。只有显式指定匹配的 `X-BPMind-Connection` 才能调用模型。旧版 `mode: "pairReview"` 仍只接受第 6、8、18 手。
+`POST /api/ai/chat` 发送 `mode: "draftReview"`、`strategy`、`context`、可参赛图鉴 `roster`（每项含 `id` 和 `name`），以及按本局阵营映射的前局选用 ID 数组 `blueSpent` 和 `redSpent`。不传聊天消息，评审结果也不进入后续问答。只有显式指定匹配的 `X-BPMind-Connection` 才能调用模型。单双选共用这一请求格式，服务端按当前手次确定候选人数。
 
 | `strategy` | 评审方式 | 最多请求数 | 每次输出上限 |
 |---|---|---:|---:|
@@ -141,7 +141,7 @@ flowchart LR
 | [DeepSeek](https://api-docs.deepseek.com/zh-cn/guides/responses_api/) | `https://api.deepseek.com` | `deepseek-flash`、`deepseek-v4-pro` |
 | [千问](https://platform.qianwenai.com/docs/api-reference/chat/openai-responses) | `https://maas.qianwenaiapi.com/compatible-mode/v1` | `qwen4-max`、`deepseek-v4.1-flash-1214` |
 
-两种连接均用 `GET /models` 验证密钥，通过 `POST /responses` 咨询。DeepSeek 端点可能返回并行工具调用，服务端会拒绝并行调用。切换服务商或更改地址时，页面不会把原地址的密钥发给新地址。千问已实测，DeepSeek 直连仅验证了模拟传输。详见[评测报告](agent-models.md)。
+新建连接时，网页通过 `X-BPMind-Base-Url` 传入 API 地址。保存的连接必须包含 `baseUrl`，缺少地址时要求重新配置。两种连接均用 `GET /models` 验证密钥，通过 `POST /responses` 咨询。DeepSeek 端点可能返回并行工具调用，服务端会拒绝并行调用。切换服务商或更改地址时，页面不会把原地址的密钥发给新地址。千问已实测，DeepSeek 直连仅验证了模拟传输。详见[评测报告](agent-models.md)。
 
 通过千问调用 `qwen4-max` 时，单、双 Agent 都从[本手可选项](../backend/bpmind/agent/review_choices.py)中选择候选、分路、事实编号和战术短语。程序将必引事实与候选绑定，风险与应对成对列出。模型可弃权，选项越界时拒收，不猜测缺失字段。解码后仍核对交手对象和引用归属。预设措辞减少了格式错误，也限制了战术细节，界面会标明短语来源。
 
@@ -171,9 +171,9 @@ flowchart LR
 
 ### 上下文与可观测性
 
-[助手](../frontend/src/assistant/useDraftAssistant.ts)让本手推荐、逐手评审和问答共用已确认局面。恢复存档时，已选战队须先通过 KPL 名单核对，未选战队的局面可直接分析。切页或查看历史会中止进行中的提问，保留本局回答与未发送草稿。连接状态读取失败时暂停问答，确认同一连接后可继续。清空本局、切换战队、换边、更改赛制、进入新局、更换模型连接或图鉴版本变化都会重置会话。
+[助手](../frontend/src/assistant/useDraftAssistant.ts)让本手推荐、逐手评审和问答共用已确认局面。存档以系列赛为根对象，巅峰练习放在 `practice` 中。无法恢复时打开新系列赛，首次编辑前保留原记录。恢复存档时，已选战队须先通过 KPL 名单核对，未选战队的局面可直接分析。切页或查看历史会中止进行中的提问，保留本局回答与未发送草稿。连接状态读取失败时暂停问答，确认同一连接后可继续。清空本局、切换战队、换边、更改赛制、进入新局、更换模型连接或图鉴版本变化都会重置会话。
 
-前端只续接同局已确认前缀的最近三轮有效交流。撤销改选后剔除其他分支，跨局消耗始终由规则引擎计算。网页在历史提问的 `position` 中传入 `game` 和 `turn`，连选取提问当时的手次。当前问题沿用 `context`。后端兼容旧版单手和连选标签，过滤跨局和撤销后的消息，为历史问答对预留 6 KiB 文本预算。复盘沿用已解析的对象和筛选条件，重新查数。本手只接受用户明确声明的风格偏好，已确认局面和合法性优先。受限回放丢弃旧消息，只开放决策时允许的数据。
+前端只续接同局已确认前缀的最近三轮有效交流。撤销改选后剔除其他分支，跨局消耗始终由规则引擎计算。网页在历史提问的 `position` 中传入 `game` 和 `turn`，连选取提问当时的手次。当前问题沿用 `context`。后端从最近一轮向前读取完整问答对，遇到缺少位置、跨局或晚于当前手次的提问时停止，为历史问答对预留 6 KiB 文本预算。复盘沿用已解析的对象和筛选条件，重新查数。本手只接受用户明确声明的风格偏好，已确认局面和合法性优先。受限回放丢弃旧消息，只开放决策时允许的数据。
 
 `POST /api/ai/chat` 默认返回 JSON。使用 `Accept: application/x-ndjson` 可接收进度帧和唯一终止帧（已校验的回答或错误）。`X-BPMind-Local-Only: 1` 禁止使用保存的模型连接。轨迹按请求关联步骤、耗时、重试、调用编号摘要和引用行，不记录原始对话或凭据。页面只在本次会话内回放，取消后关闭模型客户端。每轮最多 45 秒、48 个轨迹步骤、3 次模型请求。单次输出上限通常为 1,000 Token，双选和详细分析为 2,000 Token，含模型推理用量。累计用量达到供应商已报告的 65,536 Token 后不再发起下一次请求，单次响应可能跨过阈值，缺报时用量显示未知。
 

@@ -39,15 +39,20 @@ test("normalizeBaseUrl rejects malformed, credentialed, or unsafe URLs", () => {
 
 test("restores DeepSeek and Qwen profiles without accepting inherited provider names", async t => {
   for (const provider of ["deepseek", "qwen"] as const) {
-    const connection = { id: "test", provider, model: defaultModels[provider] };
+    const connection = { id: "test", provider, model: defaultModels[provider], baseUrl: defaultBaseUrls[provider] };
     const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ connection }));
-    assert.deepEqual(await savedConnection(new AbortController().signal), {
-      ...connection, baseUrl: defaultBaseUrls[provider],
-    });
+    assert.deepEqual(await savedConnection(new AbortController().signal), connection);
     mock.mock.restore();
   }
   t.mock.method(globalThis, "fetch", async () => Response.json({
-    connection: { id: "test", provider: "constructor", model: "test" },
+    connection: { id: "test", provider: "constructor", model: "test", baseUrl: "https://example.com" },
+  }));
+  await assert.rejects(savedConnection(new AbortController().signal), /模型连接信息不完整/);
+});
+
+test("saved connections without an endpoint cannot silently switch providers", async t => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    connection: { id: "test", provider: "openai", model: "test" },
   }));
   await assert.rejects(savedConnection(new AbortController().signal), /模型连接信息不完整/);
 });

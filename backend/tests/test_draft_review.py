@@ -171,6 +171,10 @@ def test_adaptive_known_differences_only(client, calls):
 
 
 def test_explicit_strategy_no_history_and_local_fallback(client):
+    old = turn_request(6).model_dump(by_alias=True)
+    old.pop("strategy")
+    old["mode"] = "pairReview"
+    assert client.post(PATH, json=old).status_code == 422
     body = turn_request(11).model_dump(by_alias=True)
     for headers in ({}, {**LINK, "X-BPMind-Local-Only": "1"}):
         local = client.post(PATH, headers=headers, json=body).json()

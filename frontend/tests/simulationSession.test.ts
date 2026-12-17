@@ -26,14 +26,12 @@ test("reloading peak practice preserves the regular game, sides, turn and pendin
   assert.deepEqual(JSON.parse(serializeSession({ regular, practice: null })), regular);
 });
 
-test("old regular and stand-alone practice saves resume in their original mode", () => {
+test("array-only and stand-alone practice saves start a fresh session", () => {
   const regular = recordHero(newSeries(3), lineup[0]);
-  assert.deepEqual(restoreSession(regular.history), { regular, practice: null });
-  const oldPractice = recordPeakLineup(newPeakSeries("B"), "blue", lineup);
-  assert.deepEqual(restoreSession(oldPractice), {
-    regular: { ...newSeries(7, true), blueTeam: "B" },
-    practice: { series: oldPractice, returnSelection: [] },
-  });
+  const practice = recordPeakLineup(newPeakSeries("B"), "blue", lineup);
+  for (const value of [regular.history, practice]) {
+    assert.deepEqual(restoreSession(value), { regular: newSeries(), practice: null });
+  }
 });
 
 test("optional team selection follows the competitors after a side swap without changing the draft or score", () => {

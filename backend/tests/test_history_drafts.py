@@ -6,8 +6,8 @@ from datetime import date
 
 import pytest
 
-from bpmind.draft.rules import TURNS
 from bpmind.history.drafts import load_history
+from kpl_core.rules import TURNS
 
 
 @pytest.fixture

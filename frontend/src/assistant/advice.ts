@@ -132,22 +132,23 @@ export function assistantMessage(answer: AssistantReply): Message {
   return { role: "assistant", content: answer.reply.slice(0, 4000) };
 }
 
-export function readAssistantReply(body: unknown, context: AdviceContext, pair: boolean | ReviewStrategy = false): AssistantReply {
+export function readAssistantReply(body: unknown, context: AdviceContext, strategy?: ReviewStrategy): AssistantReply {
   if (!isRecord(body) || typeof body.reply !== "string" || !body.reply.trim()) {
     throw new Error("本地 AI 服务未能返回回复，请重试。");
   }
   const reply = body.reply.trim();
   if (body.comparison != null) {
-    if (pair || body.pairReview != null || body.reviewRoute != null || body.analyticsEvidence != null ||
+    if (strategy || body.pairReview != null || body.reviewRoute != null || body.analyticsEvidence != null ||
         body.evidence != null || !validComparison(body.comparison)) throw new Error("对比范围未通过核对。");
     return { reply, comparison: body.comparison };
   }
-  if (pair || body.pairReview != null || body.reviewRoute != null) {
-    if (!pair || (pair === true && (!canPair(context) || body.reviewRoute != null)) || body.analyticsEvidence != null || body.evidence != null)
+  if (strategy || body.pairReview != null || body.reviewRoute != null) {
+    if (!strategy || body.analyticsEvidence != null || body.evidence != null) {
       throw new Error("评审结果与当前提问不符。");
-    const pairReview = readPairReview(body.pairReview, context, pair !== true);
-    return pair === true ? { reply, pairReview } :
-      { reply, pairReview, reviewRoute: readReviewRoute(body.reviewRoute, context, pair, pairReview) };
+    }
+    const pairReview = readPairReview(body.pairReview, context);
+    const reviewRoute = readReviewRoute(body.reviewRoute, context, strategy, pairReview);
+    return { reply, pairReview, reviewRoute };
   }
   let analyticsEvidence: AnalyticsEvidence | undefined;
   if (body.analyticsEvidence != null) {
@@ -188,15 +189,12 @@ export function readAssistantReply(body: unknown, context: AdviceContext, pair: 
 }
 
 export type Question = LaneCheck | ({ connection: ModelConnection | null } &
-  ({ messages: Message[] } | { pairReview: PairInputs } | { draftReview: PairInputs & { strategy: ReviewStrategy } }));
+  ({ messages: Message[] } | { draftReview: PairInputs & { strategy: ReviewStrategy } }));
 
 export async function askAssistant(context: AdviceContext, question: Question, signal: AbortSignal, events?: ChatEvents): Promise<AssistantReply> {
   const connection = "connection" in question ? question.connection : null;
-  const pair = "pairReview" in question;
-  const expected = "draftReview" in question ? question.draftReview.strategy : pair;
-  if (pair && !canPair(context)) throw new Error("只能在连选的第一手发起双选评审。");
-  const body = pair ? { mode: "pairReview", context, ...question.pairReview }
-    : "draftReview" in question ? { mode: "draftReview", context, ...question.draftReview }
+  const expected = "draftReview" in question ? question.draftReview.strategy : undefined;
+  const body = "draftReview" in question ? { mode: "draftReview", context, ...question.draftReview }
     : "messages" in question ? { context, messages: question.messages } : { context, ...question };
   const response = await fetch("/api/ai/chat", {
     method: "POST",

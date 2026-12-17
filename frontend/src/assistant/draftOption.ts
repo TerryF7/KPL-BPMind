@@ -9,9 +9,8 @@ export function canPair(context: AdviceContext) {
   return context.kind === "pick" && consecutiveTurnsAt(turns, context.turn - 1) === 2;
 }
 
-// 普通推荐和逐手评审共用同一条校验路径。旧双选接口没有标准标题，分路由服务端核对。
-export function isDraftOption(value: Record<string, unknown>, context: AdviceContext,
-    format: "current" | "legacyPair" = "current"): value is Record<string, unknown> & DraftOption {
+// 普通推荐和逐手评审共用同一条校验路径。
+export function isDraftOption(value: Record<string, unknown>, context: AdviceContext): value is Record<string, unknown> & DraftOption {
   const { heroIds, lanes, title } = value;
   const size = canPair(context) ? 2 : 1;
   if (!isText(title) || !Array.isArray(heroIds) || heroIds.length !== size ||
@@ -22,7 +21,6 @@ export function isDraftOption(value: Record<string, unknown>, context: AdviceCon
   const [first, second] = heroes;
   if (!first || (size === 2 && (!second ||
       actionUsesHero({ ...turns[context.turn - 1], heroId: first.id, hero: first.name }, second)))) return false;
-  if (format === "legacyPair") return heroes.every(hero => hero && title.includes(hero.name));
 
   const labels: string[] = [];
   for (const [i, hero] of heroes.entries()) {

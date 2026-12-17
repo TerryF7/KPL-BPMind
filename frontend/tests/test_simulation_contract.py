@@ -10,10 +10,10 @@ from bpmind.draft.checks import LaneCheck
 from bpmind.draft.decision import decision
 from bpmind.draft.lanes import double_pick
 from bpmind.draft.pair_review import prepare_review
-from bpmind.draft.rules import TURNS, blocked_by_pick
 from bpmind.model.round import RoundChoice, selected_plan
 from bpmind.schemas import DraftReviewRequest, FinishedPosition
 from bpmind.services.analysis import AnalysisRequest, BPAnalysis, Recommendation
+from kpl_core.rules import TURNS, blocked_by_pick
 
 TESTS = Path(__file__).parent
 NODE = ["node", "--experimental-strip-types"]

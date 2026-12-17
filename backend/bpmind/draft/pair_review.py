@@ -4,13 +4,13 @@ from kpl_core.rules import blocked_by_pick
 
 from ..history.advice import season_for
 from ..model.connection import CoachError
-from ..schemas import Context, PairFact, PairOption, PairReviewResult, ReviewInputs, ReviewRoute, ReviewStrategy
+from ..schemas import Context, DraftReviewRequest, PairFact, PairOption, PairReviewResult, ReviewRoute, ReviewStrategy
 from .decision import decision
 from .lanes import LANES, contested, double_pick, recommendation_gaps
 from .scoring import next_pick_side
 
 
-def _opposing_pool(request: ReviewInputs, names: dict[str, str]) -> set[str]:
+def _opposing_pool(request: DraftReviewRequest, names: dict[str, str]) -> set[str]:
     ctx = request.context
     if len(names) != len(request.roster):
         raise CoachError(422, "评审图鉴中有重复英雄。")
@@ -84,7 +84,7 @@ def _position(ctx: Context):
     return "".join(rows)
 
 
-def prepare_review(request: ReviewInputs) -> PairReviewResult:
+def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
     ctx = request.context
     names = {h.id: h.name for h in request.roster}
     pool = _opposing_pool(request, names)

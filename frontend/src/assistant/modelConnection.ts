@@ -57,9 +57,7 @@ function readConnection(body: unknown): ModelConnection {
       !isProvider(value.provider) ||
       !("model" in value) || typeof value.model !== "string" || !("id" in value) || typeof value.id !== "string")
     throw new Error("模型连接信息不完整，请重试。");
-  const baseUrl = "baseUrl" in value && value.baseUrl !== undefined
-    ? (typeof value.baseUrl === "string" ? normalizeBaseUrl(value.baseUrl) : null)
-    : defaultBaseUrls[value.provider];
+  const baseUrl = "baseUrl" in value && typeof value.baseUrl === "string" ? normalizeBaseUrl(value.baseUrl) : null;
   if (!baseUrl) throw new Error("模型连接信息不完整，请重试。");
   return { provider: value.provider, model: value.model, baseUrl, id: value.id };
 }

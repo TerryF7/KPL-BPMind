@@ -9,6 +9,8 @@ from openai import AsyncOpenAI
 
 from bpmind.api import app
 from bpmind.model import store as model_store
+from bpmind.model.connection import PROVIDER_URLS, CoachError, ModelConnection
+from bpmind.schemas import ChatRequest
 from bpmind.services import coach
 
 
@@ -75,14 +77,17 @@ def assert_conversation(payload, question):
     for item, original in zip(conversation, question["messages"], strict=True):
         content = item["content"]
         value = content if isinstance(content, str) else "".join(block["text"] for block in content)
-        assert (item["role"], value) == (original["role"], original["content"])
+        expected = original["content"]
+        if position := original.get("position"):
+            expected = f"第 {position['game']} 局 · 第 {position['turn']} 手：{expected}"
+        assert (item["role"], value) == (original["role"], expected)
 
 
 @pytest.mark.parametrize("upstream_status", [200, 429])
 def test_model_transport_and_errors(client, question, monkeypatch, upstream_status):
-    model_store.save(coach.ModelConnection("openai", "offline-model", "offline-test-only"))
+    model_store.save(ModelConnection("openai", "offline-model", "offline-test-only"))
     question["messages"] = [
-        {"role": "user", "content": "谁在行动？"},
+        {"role": "user", "content": "谁在行动？", "position": {"game": 1, "turn": 1}},
         {"role": "assistant", "content": "蓝方。"},
         {"role": "user", "content": "为什么先确认禁用再选人？"},
     ]
@@ -109,7 +114,7 @@ def test_model_transport_and_errors(client, question, monkeypatch, upstream_stat
 
 
 def sdk_scenario(monkeypatch, responder, *, status="completed"):
-    model_store.save(coach.ModelConnection("openai", "offline-model", "offline-test-only"))
+    model_store.save(ModelConnection("openai", "offline-model", "offline-test-only"))
     captured = []
 
     def endpoint(request):
@@ -272,6 +277,7 @@ def test_direct_reply_preserves_context_without_building_agent(client, question,
         raise AssertionError("未开放工具的问答不应构建 Agent")
 
     monkeypatch.setattr("bpmind.agent._load_tool_runner", unexpected)
+    question["messages"][0]["position"] = {"game": 1, "turn": 1}
     question["messages"] += [
         {"role": "assistant", "content": "蓝方可以禁合成英雄。"},
         {"role": "user", "content": "请给本手禁用建议。"},
@@ -308,7 +314,7 @@ def test_round_advice_uses_current_window_not_previous_lane_list(client, questio
                history=[dict(side="blue" if c == 1 else "red", kind=k, heroId=str(i), hero=f"已操作{i}")
                         for i, (c, k) in enumerate(TURNS[:turn-1], 1)])
     question["messages"] = [
-        {"role": "user", "content": "我偏好保护。本手有哪些游走？"},
+        {"role": "user", "content": "我偏好保护。本手有哪些游走？", "position": {"game": 1, "turn": 1}},
         {"role": "assistant", "content": "旧的游走名单"},
         {"role": "user", "content": "这一轮的 BP 推荐"},
     ]
@@ -334,6 +340,7 @@ def test_round_advice_uses_current_window_not_previous_lane_list(client, questio
 
 
 def test_edited_round_advice_preserves_followup(client, question, monkeypatch):
+    question["messages"][0]["position"] = {"game": 1, "turn": 1}
     question["messages"] += [
         {"role": "assistant", "content": "上次建议"},
         {"role": "user", "content": "这一轮的 BP 推荐，请解释刚才的选择。"},
@@ -515,7 +522,7 @@ def test_open_questions_and_current_side_scope(client, question, monkeypatch, te
 ])
 def test_panel_saves_and_uses_verified_connection(client, question, monkeypatch, provider, address):
     headers = {"Authorization": "Bearer synthetic-panel-key", "X-BPMind-Provider": provider,
-               "X-BPMind-Model": "selected/model"}
+               "X-BPMind-Model": "selected/model", "X-BPMind-Base-Url": PROVIDER_URLS[provider]}
     received = []
     monkeypatch.setenv("OPENAI_CUSTOM_HEADERS", "authorization: Bearer ignored-env-header")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://unused.example/v1")
@@ -549,7 +556,7 @@ def test_panel_saves_and_uses_verified_connection(client, question, monkeypatch,
     assert received == ["key" if provider == "openrouter" else "models"]
     metadata = result.json()["connection"]
     assert set(metadata) == {"provider", "model", "baseUrl", "id"}
-    assert metadata["baseUrl"] == coach.PROVIDER_URLS[provider]
+    assert metadata["baseUrl"] == PROVIDER_URLS[provider]
     assert model_store.SETTINGS_FILE.stat().st_mode & 0o777 == 0o600
     with TestClient(app, base_url="http://localhost") as reopened:
         assert reopened.get("/api/ai/status").json() == result.json()
@@ -583,7 +590,7 @@ def test_panel_rejects_invalid_or_incomplete_settings_even_with_environment(clie
     monkeypatch.setenv("OPENAI_MODEL", "env-model")
     headers = {"Authorization": "Bearer private-test", "X-BPMind-Provider": "https://external.example",
                "X-BPMind-Model": "demo"}
-    for invalid in (headers, {"X-BPMind-Provider": "openrouter"}, {"Authorization": "Bearer private-test"}):
+    for invalid in (headers, {**headers, "X-BPMind-Provider": "openrouter"}, {"Authorization": "Bearer private-test"}):
         for endpoint, body in (("connection/test", None), ("chat", question)):
             result = client.post(f"/api/ai/{endpoint}", headers=invalid, json=body)
             assert result.status_code == 422 and "private-test" not in result.text
@@ -593,7 +600,7 @@ def test_panel_rejects_invalid_or_incomplete_settings_even_with_environment(clie
 
 @pytest.mark.parametrize(("status", "message"), [(401, "密钥"), (404, "端点"), (429, "额度")])
 def test_probe_failure_hides_provider_error(client, monkeypatch, status, message):
-    prior = model_store.save(coach.ModelConnection("openrouter", "old-model", "retained-key"))
+    prior = model_store.save(ModelConnection("openrouter", "old-model", "retained-key"))
 
     def endpoint(request):
         return httpx.Response(status, json={"error": {"message": "synthetic-private-detail"}})
@@ -601,20 +608,22 @@ def test_probe_failure_hides_provider_error(client, monkeypatch, status, message
     monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
     ))
-    response = client.post("/api/ai/connection/test", headers={"X-BPMind-Provider": "openai",
-                           "X-BPMind-Model": "offline", "Authorization": "Bearer synthetic-secret"})
+    response = client.post("/api/ai/connection/test", headers={
+        "X-BPMind-Provider": "openai", "X-BPMind-Base-Url": PROVIDER_URLS["openai"],
+        "X-BPMind-Model": "offline", "Authorization": "Bearer synthetic-secret",
+    })
     assert response.status_code == 502 and message in response.json()["detail"]
     assert "synthetic" not in response.text
     assert model_store.current() == prior
 
 
 def test_failed_write_keeps_previous_connection_and_cleans_temporary_file(monkeypatch):
-    previous = model_store.save(coach.ModelConnection("openai", "old", "old-demo"))
+    previous = model_store.save(ModelConnection("openai", "old", "old-demo"))
     def fail_replace(*args):
         raise PermissionError
     monkeypatch.setattr(type(model_store.SETTINGS_FILE), "replace", fail_replace)
-    with pytest.raises(coach.CoachError, match="无法写入"):
-        model_store.save(coach.ModelConnection("openai", "new", "new-demo"))
+    with pytest.raises(CoachError, match="无法写入"):
+        model_store.save(ModelConnection("openai", "new", "new-demo"))
     assert model_store.current() == previous
     assert list(model_store.SETTINGS_FILE.parent.iterdir()) == [model_store.SETTINGS_FILE]
 
@@ -659,7 +668,7 @@ def test_custom_base_url_is_normalized_persisted_and_used(client, question, monk
     "https://proxy.example/../v1", "https://proxy.example:99999/v1", "https://proxy.example/v1 bad",
 ])
 def test_invalid_custom_base_url_is_rejected_and_blocked_on_chat(client, question, bad_url):
-    prior = model_store.save(coach.ModelConnection("openai", "saved-model", "saved-key"))
+    prior = model_store.save(ModelConnection("openai", "saved-model", "saved-key"))
     headers = {
         "Authorization": "Bearer candidate-key",
         "X-BPMind-Provider": "openai",
@@ -671,19 +680,15 @@ def test_invalid_custom_base_url_is_rejected_and_blocked_on_chat(client, questio
     assert client.post("/api/ai/chat", headers={"X-BPMind-Base-Url": "https://other.example/v1"}, json=question).status_code == 422
 
 
-def test_legacy_saved_connection_without_base_url_defaults_to_provider_url(client):
+def test_saved_connection_requires_explicit_base_url(client):
     model_store.SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     model_store.SETTINGS_FILE.write_text(json.dumps({
         "id": "a" * 32, "provider": "openai", "model": "gpt-6-luna", "apiKey": "legacy-key",
     }), encoding="utf-8")
     response = client.get("/api/ai/status")
-    assert response.status_code == 200
-    assert response.json() == {
-        "available": True,
-        "connection": {
-            "id": "a" * 32, "provider": "openai", "model": "gpt-6-luna", "baseUrl": "https://api.openai.com/v1",
-        },
-    }
+    assert response.status_code == 503
+    assert "重新测试并保存" in response.json()["detail"]
+    assert "legacy-key" not in response.text
 
 
 @pytest.mark.parametrize(("scenario", "rounds", "queries"), [
@@ -739,10 +744,10 @@ def test_concurrent_answers_isolate_evidence_with_same_call_id(question, monkeyp
     monkeypatch.setattr("openai.AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(endpoint)),
     ))
-    config = coach.ModelConnection("openai", "offline-model", "offline-test-only")
+    config = ModelConnection("openai", "offline-model", "offline-test-only")
 
     async def ask(hero_id):
-        request = coach.ChatRequest.model_validate(question)
+        request = ChatRequest.model_validate(question)
         hero, = request.context.legal_heroes
         hero.id, hero.name = hero_id, f"合成英雄{hero_id}"
         return await coach.answer(request, config)
@@ -808,7 +813,7 @@ def test_review_tool_reuses_prior_league_and_surfaces_misses(client, question, m
         raise LookupProblem("合成缺失报告")
 
     monkeypatch.setattr("bpmind.agent.review.query", lookup)
-    question["messages"] = [{"role": "user", "content": "2026 夏季赛战绩"},
+    question["messages"] = [{"role": "user", "content": "2026 夏季赛战绩", "position": {"game": 1, "turn": 1}},
                             {"role": "assistant", "content": "任意标题，旧结果 7/11",
                              "review": {"leagueId": "20260003", "topic": "event"}},
                             {"role": "user", "content": "那其他统计呢？"}]
@@ -835,7 +840,7 @@ def test_previous_edition_reuses_verified_filters_without_copying_output(client,
 
     monkeypatch.setattr("bpmind.agent.review.query", lookup)
     review = {"leagueId": "20250002", "topic": "hero", "hero": "525", "turn": 5}
-    question["messages"] = [{"role": "user", "content": "2025 夏季赛鲁班大师一抢"},
+    question["messages"] = [{"role": "user", "content": "2025 夏季赛鲁班大师一抢", "position": {"game": 1, "turn": 1}},
                             {"role": "assistant", "content": "【赛事复盘 · 2026年总】7/11", "review": review},
                             {"role": "user", "content": "那上一届呢？"}]
 
@@ -856,7 +861,7 @@ def test_previous_edition_reuses_verified_filters_without_copying_output(client,
 def test_replay_discards_previous_event_exchange_and_rejects_invalid_scope(client, question, monkeypatch):
     review = {"leagueId": "20250002", "topic": "hero", "hero": "525", "turn": 5}
     question["context"]["bpReference"] = {"decisionDate": "2026-10-10", "leagueId": "20260004"}
-    question["messages"] = [{"role": "user", "content": "合成旧问题 7/11"},
+    question["messages"] = [{"role": "user", "content": "合成旧问题 7/11", "position": {"game": 1, "turn": 1}},
                             {"role": "assistant", "content": "合成旧答案 8/12", "review": review},
                             {"role": "user", "content": "本手推荐谁？"}]
 

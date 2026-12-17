@@ -14,10 +14,8 @@ from ..draft.lanes import double_pick
 from ..draft.pair_review import prepare_review, review_route
 from ..history.lanes import with_match_lanes
 from ..history.tournament import LookupProblem
-from ..model.connection import (
-    PROVIDER_URLS, CoachError, ModelConnection, model_session, normalize_base_url, prepare_model, probe_connection,
-)
-from ..schemas import Action, BPReference, ChatAnswer, ChatRequest, Context, DraftReviewRequest, Hero, HeroId, ReviewInputs, WireModel
+from ..model.connection import CoachError, ModelConnection, model_session, prepare_model
+from ..schemas import ChatAnswer, ChatRequest, DraftReviewRequest
 from . import telemetry
 from .conversation import bounded_request
 from .planning import Task, append_draft, candidate_answer, execute, plan_tasks
@@ -26,14 +24,8 @@ from .review_policy import apply_profile
 from .routing import TOOL_REQUEST, detailed_advice, draft_question, local_query, plan_turn, round_advice
 from .team_pool import team_pool
 
-# 保留原有局面和模型连接导出，兼容已有脚本。
-__all__ = [
-    "Action", "BPReference", "ChatAnswer", "ChatRequest", "Context", "Hero", "HeroId", "WireModel",
-    "CoachError", "ModelConnection", "PROVIDER_URLS", "answer", "consult", "normalize_base_url", "probe_connection",
-]
 
-
-async def consult(request: ChatRequest | LaneCheck | ReviewInputs, connect: Callable[[], ModelConnection]) -> ChatAnswer:
+async def consult(request: ChatRequest | LaneCheck | DraftReviewRequest, connect: Callable[[], ModelConnection]) -> ChatAnswer:
     """网页和 CLI 共享路由，按需为问答或评审读取连接。"""
     with nullcontext() if telemetry.current() else telemetry.tracing():
         try:
@@ -54,8 +46,8 @@ async def consult(request: ChatRequest | LaneCheck | ReviewInputs, connect: Call
 async def _consult(request, connect):
     position = await with_match_lanes(request.context)
     request = request.model_copy(update={"context": position})
-    if isinstance(request, ReviewInputs):
-        return await _pair_review(request, connect)
+    if isinstance(request, DraftReviewRequest):
+        return await _draft_review(request, connect)
     if isinstance(request, ChatRequest):
         start = perf_counter()
         request = bounded_request(request)
@@ -146,42 +138,37 @@ async def _select_metrics(question, connect):
         return ("普通局胜率", "普通局 BP 率")
 
 
-async def _pair_review(request: ReviewInputs, connect: Callable[[], ModelConnection]) -> ChatAnswer:
-    draft = isinstance(request, DraftReviewRequest)
+async def _draft_review(request: DraftReviewRequest, connect: Callable[[], ModelConnection]) -> ChatAnswer:
     start = perf_counter()
     prepared = await asyncio.to_thread(prepare_review, request)
-    route = review_route(request.context.turn, request.strategy if draft else "dual", prepared)
-    route_name = "draft_review" if draft else "pair_review"
+    route = review_route(request.context.turn, request.strategy, prepared)
     telemetry.record("pair_evidence", "ok", kind="context", ms=telemetry.elapsed(start))
 
-    def routed(answer):
-        return answer.model_copy(update={"reviewRoute": route}) if draft else answer
-
     if not prepared.options:
-        telemetry.route(route_name, max_requests=1 if route.execution == "single" else 2)
-        return routed(ChatAnswer(reply=prepared.source, pairReview=prepared))
+        telemetry.route("draft_review", max_requests=1 if route.execution == "single" else 2)
+        return ChatAnswer(reply=prepared.source, pairReview=prepared, reviewRoute=route)
     try:
         connection = connect()
     except CoachError as exc:
         if exc.status not in (409, 503):
             raise
-        telemetry.route(route_name, max_requests=1 if route.execution == "single" else 2)
+        telemetry.route("draft_review", max_requests=1 if route.execution == "single" else 2)
         telemetry.record("pair_merge", "ok", kind="answer", reason="local_only")
         hint = "请刷新页面以确认当前连接。" if exc.status == 409 else "请在「AI 辅助」连接模型后再发起评审。"
         route = route.model_copy(update={"execution": "local", "reason": hint})
-        label = "本地候选" if draft else "本地双选方案"
-        return routed(ChatAnswer(reply=f"仅展示{label}。" + hint, pairReview=prepared))
+        return ChatAnswer(reply="仅展示本地候选。" + hint, pairReview=prepared, reviewRoute=route)
 
     route = apply_profile(route, connection)
     single = route.execution == "single"
-    telemetry.route(route_name, max_requests=1 if single else 2)
+    telemetry.route("draft_review", max_requests=1 if single else 2)
     await prepare_model()
     from ..agent.pair_review import run_review
 
     limit = 4000 if single else 2000
     async with model_session(connection, max_tokens=limit) as model:
-        return routed(await run_review(prepared, model, names={h.id: h.name for h in request.roster},
-                                       single=single, output_limit=limit, effort=connection.review_effort))
+        answer = await run_review(prepared, model, names={h.id: h.name for h in request.roster},
+                                  single=single, output_limit=limit, effort=connection.review_effort)
+    return answer.model_copy(update={"reviewRoute": route})
 
 
 async def answer(request: ChatRequest, connection: ModelConnection, *, draft_only=False) -> ChatAnswer:

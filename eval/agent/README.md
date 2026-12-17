@@ -78,17 +78,17 @@ uv run --locked python -m eval.agent.pairs --run turns-a --with-bans bans-b
 
 A 取本地首组，B 单次请求评审两个视角，C 各请求一次，每次上限 2,000 token。C_equal 将每次上限降到 1,000，与 B 总额度相同。B_equal 将单次上限提高到 4,000，与 C 两路合计的上限相同，便于比较服务端默认推理下的单、双评审。脚本让阵容角色取首组，对手角色优先取有争抢点的首组，核对候选合法性、分路、争抢点、红方末选空间和引用。B、C、C_equal、B_equal 的同角色结果应完全一致。
 
-旧版双选对照的 `adaptive` 仅比较已知争抢人数和红方末选主分路可补位人数。任一指标存在不同的已知值时复用 C，否则复用 B。未知不按零计，模型失败不切组。逐手评估另按上面的应用策略执行。比较推理强度时，保持同一提示、角色、输出上限和验证器，对 gpt-6-luna 分别使用 `run_review(..., effort="low")` 和 `effort=None`（省略推理参数）。
+双选与逐手评估共用应用的 `review_route` 分流逻辑。按需组只复用请求前确定的单路或双路结果，模型失败不切组。比较推理强度时，保持同一提示、角色、输出上限和验证器，对 gpt-6-luna 分别使用 `run_review(..., effort="low")` 和 `effort=None`（省略推理参数）。
 
 输出按组统计交付、请求、分歧和逐题去重引用，`extra_refs_vs_B` 统计双请求比单请求多引用的证据条数。P50/P95 含公共准备和本地模拟调用。脚本仅验证协作流程，无法衡量真实模型判断、网络延迟或费用。
 
 `uv run --locked python -m eval.agent.pairs.challenges` 在每个合法候选上生成合成正反例，逐项替换引用、分路、预判对象或选人阶段。对照意见须通过，反例须命中对应原因，任一不符即失败。合成意见不代表真实模型错误率。年总真实前缀和短窗模拟前缀分别报告，无模型调用。
 
-同题复核时，完整交付要求两个角色均通过。关键依据齐全要求阵容引用本组补位、对手引用本组争抢，第 18 手另引红方末选空间。新版把关键依据列入交付门槛，跨版本比较时按同一标准复算旧版引用。分歧只计两方完整交付且选择不同组合的题，不代表推荐更优。单请求截断可能同时损失两条意见，诊断时区分请求数与缺失意见数。真实模型对照应记录推理强度、总 Token、含失败开销的每份完整评审用量，以及两版均交付题目的耗时。追加本地校验时单列回放结果。
+同题复核时，完整交付要求两个角色均通过。关键依据齐全要求阵容引用本组补位、对手引用本组争抢，第 18 手另引红方末选空间。关键依据不全时该角色未通过。分歧只计两方完整交付且选择不同组合的题，不代表推荐更优。单请求截断可能同时损失两条意见，诊断时区分请求数与缺失意见数。真实模型对照应记录推理强度、总 Token、含失败开销的每份完整评审用量，以及两版均交付题目的耗时。追加本地校验时单列回放结果。
 
 ### 双选实测与离线复算
 
-`eval.agent.pairs` 复用主套件的批次锁、源码指纹、原子保存和传输计数。默认只预览。单 Agent 一次 4,000，双 Agent 并行两次各 2,000，共用同一总输出上限。推理设置与应用一致，详见[评审配置](../../docs/architecture.md#逐手评审)。批次记录推理设置 `effort` 和是否使用预设短语 `menu`。采集时核对请求中的 `reasoning.effort`，配置不同不能续跑或合并。旧批次按原始设置复算。千问的 `qwen4-max` 由模型选择候选、分路、引用和预设战术短语，完整交付率只衡量程序验收结果。真实用量还包括输入。双选双方从同一题面出发，对手与阵容各看自己的依据。单请求同时读取两种依据。
+`eval.agent.pairs` 复用主套件的批次锁、源码指纹、原子保存和传输计数。默认只预览。单 Agent 一次 4,000，双 Agent 并行两次各 2,000，共用同一总输出上限。推理设置与应用一致，详见[评审配置](../../docs/architecture.md#逐手评审)。批次记录推理设置 `effort` 和是否使用预设短语 `menu`。采集时核对请求中的 `reasoning.effort`，配置不同不能续跑或合并。缺少 `effort` 或 `menu` 字段的批次不能续跑或复算。千问的 `qwen4-max` 由模型选择候选、分路、引用和预设战术短语，完整交付率只衡量程序验收结果。真实用量还包括输入。双选双方从同一题面出发，对手与阵容各看自己的依据。单请求同时读取两种依据。
 
 ```sh
 uv run --locked python -m eval.agent.pairs --size 30
@@ -143,7 +143,7 @@ uv run --locked python -m eval.agent.pairs.blind --run pairs-b --model-ratings
 
 ## 如何读报告
 
-主套件的每个批次独立保存答卷与报告。跨版本对照使用上面的 `--compare` 命令。扩展实验另行生成混合咨询与跨届任务的配对报告。
+主套件的每个批次独立保存答卷与报告。跨版本对照使用上面的 `--compare` 命令。扩展实验另行生成混合咨询与跨届任务的离线报告。
 
 | 目录 | 文件 | 用途 |
 |---|---|---|
@@ -173,6 +173,6 @@ uv run --locked python -m eval.agent.pairs.blind --run pairs-b --model-ratings
 - `schemas.py` 定义用例、观察、清单和评分。`cases/fixtures/` 存固定题面。各组构造器单独标注允许及必要工具、参数、事实、范围和完成条件。新增题目使用唯一 ID，不从被测路由生成预期。
 - `__main__.py` 分派命令。`runner.py` 调用实际 `coach.consult`，`mock.py` 只替换模型传输。`trace.py` 用请求级 HTTP 钩子和 LangChain 本地回调观察请求、工具及答复，调用编号取摘要。新版轨迹另带 runtime，通过 Trace ID 关联已脱敏的运行步骤、预算和引用，冻结版不回填未观测的步骤。仅保留判定所需的字段，不存密钥、请求头、原始对话、模型原文或内部推理。无法从轨迹重建任意新评分所需的自由文本。
 - `records.py` 管理批次。`metrics/` 分维度判定，`scoring.py` 汇总逐轮结果，`report.py` 生成报告，`compare.py` 做同题对比。修改判定后运行 `uv run --locked pytest -q eval/tests/agent`。
-- `benchmark/` 保留 A、B、C 三组独立运行及复算说明。`comparison_check.py` 直接验证跨届图，绕过自然语言路由。重测时用新的输出目录，例如 `uv run --locked python -m eval.agent.comparison_check --output data/verification/agent-comparison-repeat`。
+- `benchmark/` 使用当前后端采集、复算，并支持独立的规划器消融。`comparison_check.py` 直接验证跨届图，绕过自然语言路由。重测时用新的输出目录，例如 `uv run --locked python -m eval.agent.comparison_check --output data/verification/agent-comparison-repeat`。
 
 - 回填大小诊断核对候选简写能否从局面无损还原，报告请求体字节数。用 `uv run --locked python -m eval.agent.payload_check --output data/verification/agent-payload` 生成独立报告，不增加任务数。

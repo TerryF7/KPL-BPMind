@@ -15,13 +15,9 @@ from .schemas import Case, Observation, RuntimeTrace
 from .trace import Budget, Capture, ObservedConnection
 
 
-def _exchange(turn, answer):
-    ctx = turn.context
-    side = "蓝方" if ctx.side == "blue" else "红方"
-    kind = "选人" if ctx.kind == "pick" else "禁用"
-    label = f"第 {ctx.game} 局 · 第 {ctx.turn} 手 · {side}{kind}"
+def exchange(ctx, question, answer):
     scope = answer.analyticsEvidence.scope if answer.analyticsEvidence else None
-    return (Message(role="user", content=f"{label}：{turn.question}"),
+    return (Message(role="user", content=question, position={"game": ctx.game, "turn": ctx.turn}),
             Message(role="assistant", content="赛事复盘" if scope or answer.comparison else answer.reply[:4000],
                     review=scope, comparison=answer.comparison))
 
@@ -62,7 +58,7 @@ async def run_case(case: Case, budget: Budget, connection: ModelConnection | Non
                 obs.status = "ok"
                 capture.answer(answer)
                 if obs.connected or answer.analyticsEvidence or answer.comparison:
-                    history.append(_exchange(turn, answer))
+                    history.append(exchange(turn.context, turn.question, answer))
             obs.ms = round(1000 * (perf_counter() - start))
             obs.runtime = RuntimeTrace.model_validate(trace.export())
         capture.tools(collector.traced_runs)

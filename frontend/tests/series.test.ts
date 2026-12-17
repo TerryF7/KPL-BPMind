@@ -320,11 +320,12 @@ test("ordinary double-pick blocks support atomic 1-or-2 hero commits and enforce
   assert.throws(() => recordHeroes(newPeakSeries(), [hero(100)]), /五人阵容锁定/);
 });
 
-test("legacy arrays migrate to a new BO3; damaged or impossible saves reset atomically", () => {
+test("array-only, damaged or impossible saves reset atomically", () => {
   assert.equal(newSeries().bestOf, 5);
   const single = recordHero(newSeries(3), hero(10));
   assert.equal(single.globalBP, true);
-  assert.deepEqual(restoreSeries(single.history), single);
+  assert.deepEqual(restoreSeries(single.history), newSeries());
+  assert.deepEqual(restoreSeries(single), single);
   assert.throws(() => newSeries(2 as BestOf), /配置无效/);
   assert.throws(() => finishGame(single, "A"), /先完成/);
   const afterOne = finishGame(fillGame(newSeries(3, true)), "A");

@@ -63,6 +63,7 @@ def test_comparison_and_follow_up_requery_without_a_model(client, question):
     first = client.post(PATH, json=question).json()
     assert "成都AG" in first["reply"] and "重庆狼队" in first["reply"] and "打野" in first["reply"]
     assert set(first["comparison"]["ids"]) == {"10027", "10001"}
+    question["messages"][0]["position"] = {"game": 1, "turn": 1}
     question["messages"].extend([{"role": "assistant", "comparison": first["comparison"], "content": "伪造统计"},
                                  {"role": "user", "content": "上一届呢？"}])
     second = client.post(PATH, json=question).json()
@@ -160,7 +161,7 @@ def test_wrong_actor_and_direction_are_corrected_together(client, question, monk
 
 def test_retry_only_sends_current_position(client, question, monkeypatch):
     question["messages"] = [
-        {"role": "user", "content": "2026年总盾山和钟馗交手如何？本手推荐谁？"},
+        {"role": "user", "content": "2026年总盾山和钟馗交手如何？本手推荐谁？", "position": {"game": 1, "turn": 1}},
         {"role": "assistant", "content": "历史复盘 7/11"},
         {"role": "user", "content": "重试本手建议"},
     ]

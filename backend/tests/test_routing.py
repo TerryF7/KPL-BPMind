@@ -96,7 +96,7 @@ def _chat(draft, text, *history):
 
 
 def _prior(hero="525"):
-    return [{"role": "user", "content": "2025年夏季赛鲁班大师一抢率是多少"},
+    return [{"role": "user", "content": "2025年夏季赛鲁班大师一抢率是多少", "position": {"game": 1, "turn": 1}},
             {"role": "assistant", "content": "旧数字 7/11",
              "review": {"topic": "hero", "leagueId": "20250002", "hero": hero}}]
 
@@ -170,8 +170,8 @@ def test_replay_excludes_prior_conversation_and_blocks_reports(draft, monkeypatc
         assert "受限回放" in answer.reply and not answer.analyticsEvidence
 
 
-@pytest.mark.parametrize("label", ["第 1 局 · 第 6–7 手", "第 2 局 · 第 6–7 手", "第 1 局 · 第 18-19 手"])
-def test_legacy_double_pick_cannot_keep_stale_preferences(draft, label):
+@pytest.mark.parametrize("label", ["第 1 局 · 第 1 手", "第 2 局 · 第 6–7 手", ""])
+def test_history_without_structured_position_is_ignored(draft, label):
     from bpmind.services.conversation import bounded_request, preference_note
 
     request = _chat(draft, "继续", {"role": "user", "content": f"{label} · 红方选人：我偏好开团"},
@@ -201,9 +201,10 @@ def test_only_prior_questions_can_specify_a_position(draft):
 
 def test_history_budget_and_confirmed_preferences(draft):
     from bpmind.services.conversation import bounded_request, preference_note
-    def pair(question, reply):
-        return [{"role": "user", "content": question}, {"role": "assistant", "content": reply}]
-    confirmed = pair("第 1 局 · 第 2 手 · 红方禁用：我偏好开团", "我偏好保护")
+    def pair(question, reply, game=1, turn=2):
+        return [{"role": "user", "content": question, "position": {"game": game, "turn": turn}},
+                {"role": "assistant", "content": reply}]
+    confirmed = pair("我偏好开团", "我偏好保护")
     prior = pair("历史上张飞在夏季赛的分路如何？", "旧英雄分路 7/11")
     request = bounded_request(_chat(draft, "本手怎么禁？", *confirmed, *prior))
     assert "7/11" not in str(request.messages) and "明确偏好：开团" in preference_note(request)
@@ -211,5 +212,5 @@ def test_history_budget_and_confirmed_preferences(draft):
     assert "无已确认" in preference_note(_chat(draft, "取消偏好", *confirmed))
     assert "无已确认" in preference_note(_chat(draft, "本手建议", *pair("谁适合", "我偏好保护")))
     assert len(bounded_request(_chat(draft, "继续", *confirmed * 5)).messages) == 7
-    for old in (pair("第 2 局 · 第 1 手", "跨局"), pair("第 1 局 · 第 3 手", "撤销"), pair("旧", "长"*3000)):
+    for old in (pair("上局", "跨局", game=2), pair("后续", "撤销", turn=3), pair("旧", "长"*3000)):
         assert len(bounded_request(_chat(draft, "继续", *old)).messages) == 1

@@ -6,9 +6,9 @@ from contextlib import closing
 
 import pytest
 
-from bpmind.draft.rules import TURNS, blocked_by_pick
 from bpmind.services.analysis import AnalysisRequest
 from kpl_core.dataset import connect
+from kpl_core.rules import TURNS, blocked_by_pick
 
 from eval.datasets.records import Draft
 from eval.recommendations.scenarios import occupied, scenarios, simulated, valid_list

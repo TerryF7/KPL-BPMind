@@ -14,10 +14,10 @@ from bpmind.__main__ import main
 from bpmind.api import app
 from bpmind.draft.checks import LaneCheck, local_report
 from bpmind.draft.lanes import double_pick, fitting_choices, side_gaps
-from bpmind.draft.rules import TURNS
 from bpmind.model import connection, store as model_store
-from bpmind.schemas import Context
+from bpmind.schemas import ChatRequest, Context
 from bpmind.services import analysis, coach
+from kpl_core.rules import TURNS
 
 
 def position(turn=18):
@@ -170,7 +170,7 @@ def test_cli_final_pick_uses_only_the_requested_snapshot(client, tmp_path, capsy
 def test_dataset_queries_outside_project_directory(tmp_path):
     # 从其他目录启动，确认只读查询使用项目内的数据库。
     script = """
-from bpmind.dataset import connect
+from kpl_core.dataset import connect
 from bpmind.schemas import BPReference
 from bpmind.tools.bp_relations import RelationLookup, hero_relations
 from bpmind.tools.hero_lane_stats import HeroLaneLookup, lane_stats
@@ -221,7 +221,7 @@ def test_local_check_can_finish_while_model_dependencies_load(monkeypatch, opera
 
         monkeypatch.setattr(connection, "import_module", pause_import)
         if operation == "chat":
-            request = coach.ChatRequest(context=ctx, messages=[{"role": "user", "content": "请给本手建议"}])
+            request = ChatRequest(context=ctx, messages=[{"role": "user", "content": "请给本手建议"}])
             call = coach.answer(request, config)
         elif operation == "analysis":
             request = analysis.AnalysisRequest(context=ctx, recommendations=True, winEstimate=False)

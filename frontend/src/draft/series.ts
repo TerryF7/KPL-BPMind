@@ -228,8 +228,6 @@ function replayHistory(series: Series, entries: unknown): Series {
 
 export function restoreSeries(value: unknown): Series {
   try {
-    // Previous versions stored just the active ordinary game's action array.
-    if (Array.isArray(value)) return replayHistory(newSeries(3), value);
     if (!isObject(value) || !isBestOf(value.bestOf) || typeof value.globalBP !== "boolean" ||
         !isTeam(value.blueTeam) || !Array.isArray(value.games) || value.games.length > value.bestOf) {
       return newSeries();

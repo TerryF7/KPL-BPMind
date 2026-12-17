@@ -47,8 +47,7 @@ def positions(game, best_of, team_a, ref, sample, catalog):
         if turn in PHASES and selected[0] not in state.blocked:
             legal = [hero for key, hero in catalog.items() if key not in state.blocked]
             extra = {}
-            if game.number > 1 and "shared_pick_ids" in Context.model_fields:
-                # 允许同一份题面复算旧服务，旧协议不接受双方可抢池。
+            if game.number > 1:
                 spent = game.teams[0].spent | game.teams[1].spent
                 extra["sharedPickIds"] = [h.id for h in legal if h.id not in spent]
             ctx = Context(

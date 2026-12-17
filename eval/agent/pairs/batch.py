@@ -6,7 +6,7 @@ from contextlib import closing
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field
 
 from bpmind.agent import review_choices
 from bpmind.draft.pair_review import prepare_review, review_route
@@ -15,7 +15,7 @@ from bpmind.schemas import PairOpinion, PairReviewResult, PairRole
 from kpl_core import dataset
 
 from .. import records
-from ..pair_review import BUDGETS, annual, audit, check_citations, needs_dual
+from ..pair_review import BUDGETS, annual, audit, check_citations
 from ..schemas import Record, TokenUsage
 from .stages import BAN_TURNS, CONTINUATIONS, STARTS, continuation
 
@@ -88,7 +88,7 @@ def sample(size: int, offset: int, *, all_turns=False):
         if i >= offset:
             if names != {h.id: h.name for h in request.roster}:
                 raise ValueError("抽样题的赛前图鉴不一致")
-            dual = review_route(turn, "adaptive", prepared).execution == "dual" if all_turns else needs_dual(prepared)
+            dual = review_route(turn, request.strategy, prepared).execution == "dual"
             questions.append(Question(number=i + 1, game=game + 1, turn=turn, prepared=prepared, dual=dual))
     return questions, names
 
@@ -153,23 +153,11 @@ class Batch(Record):
     dataset_key: str
     plan: str
     limits: dict[Arm, int]
-    effort: Literal["none", "low"] | None = None
-    menu: bool = False
+    effort: Literal["none", "low"] | None
+    menu: bool
     questions: list[Question]
     results: dict[str, dict[Arm, Result]] = {}
     budget: int | None
-
-    @model_validator(mode="before")
-    @classmethod
-    def upgrade_effort(cls, value):
-        # 旧批次仅有 Luna 的低推理对照，不能按当前端点配置反推。
-        if isinstance(value, dict) and "low_effort" in value:
-            value = value.copy()
-            low = value.pop("low_effort")
-            if type(low) is not bool or "effort" in value:
-                raise ValueError("批次推理配置不明确")
-            value["effort"] = "low" if low else None
-        return value
 
     @classmethod
     def create(cls, run, questions, arms, connection, budget, *, low_effort=False):

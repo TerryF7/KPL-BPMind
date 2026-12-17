@@ -14,9 +14,9 @@ from langchain_core.messages import AIMessage
 
 from analytics.decisions import replay
 from analytics.events import events
-from bpmind.draft.pair_review import prepare_review
+from bpmind.draft.pair_review import prepare_review, review_route
 from bpmind.history.advice import season
-from bpmind.schemas import Action, BPReference, Context, DraftReviewRequest, Hero, PairReviewRequest, RosterHero
+from bpmind.schemas import Action, BPReference, Context, DraftReviewRequest, Hero, RosterHero
 from bpmind.services import telemetry
 from kpl_core import dataset
 from kpl_core.competitions import EVALUATION_HOLDOUT
@@ -35,14 +35,11 @@ BUDGETS = {"B": (True, 2000), "C": (False, 2000), "C_equal": (False, 1000), "B_e
 MODES = tuple(BUDGETS)
 
 
-def _request(ctx, names, blue, red, roster=None):
+def _request(ctx, roster, blue, red):
     spent = {x for h in blue + red for x in blocked_by_pick(h)}
     ctx.shared_pick_ids = [h.id for h in ctx.legal_heroes if h.id not in spent]
-    if roster is not None:
-        return DraftReviewRequest(mode="draftReview", strategy="adaptive", context=ctx, blueSpent=blue,
-                                  redSpent=red, roster=roster)
-    return PairReviewRequest(mode="pairReview", context=ctx, blueSpent=blue, redSpent=red,
-                             roster=[{"id": h, "name": name} for h, name in sorted(names.items())])
+    return DraftReviewRequest(mode="draftReview", strategy="adaptive", context=ctx,
+                              blueSpent=blue, redSpent=red, roster=roster)
 
 
 def annual(db, *, all_turns=False):
@@ -56,7 +53,7 @@ def annual(db, *, all_turns=False):
     sample = current_lanes(cutoff)
     catalog = {h: Hero(id=h, name=name, roles=[], lanes=list(sample["counts"].get(h, {})))
                for h, name in sorted(names.items())}
-    roster = [RosterHero(id=h, name=v.name) for h, v in catalog.items()] if all_turns else None
+    roster = [RosterHero(id=h, name=v.name) for h, v in catalog.items()]
     spent = defaultdict(list)
     team_a = {}
     for game in finals.drafts:
@@ -76,7 +73,7 @@ def annual(db, *, all_turns=False):
                               blueTeamId=blue, redTeamId=red,
                               legalHeroes=[v for h, v in catalog.items() if h not in state.blocked])
                 ctx._lane_sample = sample
-                yield _request(ctx, names, spent[game.match, blue], spent[game.match, red], roster), None
+                yield _request(ctx, roster, spent[game.match, blue], spent[game.match, red]), None
             # 首次亮出的新英雄只在已确认历史中可见，不扩充冻结候选池。
             for hid in selected:
                 history.append(Action(side=side, kind=state.kind, heroId=hid, hero=finals.heroes[hid],
@@ -95,7 +92,7 @@ def simulation(db):
                       matchIds=sorted({g.match for g in batch.reference}))
     counts, _ = lane_reference(db, batch)
     names = hero_names(db, [g.id for g in batch.reference])
-    roster = {h: names[h] for h in counts}
+    roster = [RosterHero(id=h, name=names[h]) for h in sorted(counts)]
     spent = defaultdict(list)
     for game, played, _ in states(db, batch):
         blue = spent[game.match, game.blue]
@@ -286,13 +283,6 @@ async def exercise(prepared, mode, names):
     return answer.pairReview, trace.requests, ms
 
 
-def needs_dual(prepared):
-    """只用请求前可核验的候选差异决定是否独立评审。未知不参与比较。"""
-    contests = {len(o._contest_lanes) for o in prepared.options if o._contest_lanes is not None}
-    fits = {o._last_fits for o in prepared.options if o._last_fits is not None}
-    return len(contests) > 1 or len(fits) > 1
-
-
 async def compare(samples):
     counts = Counter()
     stats = {k: Counter() for k in ("A", *MODES, "adaptive")}
@@ -317,7 +307,7 @@ async def compare(samples):
 
         # A 直接显示本地首组。各评审组共享准备开销，交替调度，均须核对原排序和证据。
         stats["A"]["delivered"] += 1
-        adaptive = "C" if needs_dual(prepared) else "B"
+        adaptive = "C" if review_route(turn, request.strategy, prepared).execution == "dual" else "B"
         counts["dual_windows" if adaptive == "C" else "single_windows"] += 1
         offset = i % len(MODES)
         baseline = None

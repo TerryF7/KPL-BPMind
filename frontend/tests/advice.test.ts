@@ -90,7 +90,7 @@ test("shared picks exclude either team's spent forms, retain past bans and stay 
     new AbortController().signal, forecastMatchup(second, {}));
 });
 
-test("lookup evidence uses complete lane data for the requested position, while legacy replies stay plain", () => {
+test("lookup evidence uses complete lane data for the requested position, while plain replies need no evidence", () => {
   const snapshot = adviceContext(newSeries(), catalog)!;
   snapshot.legalHeroes[0].lanes = undefined;
   const heroes = snapshot.legalHeroes.slice(1).map(({ id, name, lanes }) => ({ id, name, lanes: lanes! }));

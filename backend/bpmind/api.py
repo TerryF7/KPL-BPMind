@@ -15,7 +15,7 @@ from kpl_core.lanes import current_lanes
 from .draft.checks import LaneCheck
 from .model import store as model_store
 from .model.connection import PROVIDER_URLS, CoachError, ModelConnection, normalize_base_url, probe_connection
-from .schemas import ChatAnswer, ChatRequest, DraftReviewRequest, PairReviewRequest, ReviewInputs
+from .schemas import ChatAnswer, ChatRequest, DraftReviewRequest
 from .services.analysis import AnalysisRequest, BPAnalysis, analyze
 from .services.coach import consult
 from .services.stream import chat_frames
@@ -45,12 +45,11 @@ async def coach_error(request: Request, error: CoachError) -> JSONResponse:
 def panel_connection(request: Request) -> ModelConnection:
     provider = request.headers.get("x-bpmind-provider")
     model = request.headers.get("x-bpmind-model")
-    raw_base_url = request.headers.get("x-bpmind-base-url")
     authorization = request.headers.get("authorization")
     if provider not in PROVIDER_URLS or not model or not re.fullmatch(r"[!-~]{1,160}", model):
         raise HTTPException(422, "请选择支持的服务商并填写有效模型 ID。")
     try:
-        base_url = normalize_base_url(raw_base_url) if raw_base_url is not None else PROVIDER_URLS[provider]
+        base_url = normalize_base_url(request.headers.get("x-bpmind-base-url", ""))
     except ValueError:
         raise HTTPException(422, "请填写有效的 API 地址（以 http:// 或 https:// 开头）。") from None
     key = re.fullmatch(r"Bearer ([!-~]{1,2048})", authorization or "")
@@ -127,7 +126,7 @@ async def bp_analysis(request: Request, payload: AnalysisRequest) -> BPAnalysis:
 @app.post("/api/ai/chat", response_model=ChatAnswer, response_model_exclude_unset=True,
           responses={200: {"content": {"application/x-ndjson": {"schema": {"type": "string"}}}}})
 async def chat(
-    request: Request, payload: ChatRequest | LaneCheck | PairReviewRequest | DraftReviewRequest,
+    request: Request, payload: ChatRequest | LaneCheck | DraftReviewRequest,
 ) -> ChatAnswer | StreamingResponse:
     reject_connection_overrides(request)
     expected = request.headers.get("x-bpmind-connection")
@@ -135,7 +134,7 @@ async def chat(
     def connect():
         if request.headers.get("x-bpmind-local-only") == "1":
             raise CoachError(503, "这个问题需要先在「AI 辅助」连接模型。")
-        if isinstance(payload, ReviewInputs) and not expected:
+        if isinstance(payload, DraftReviewRequest) and not expected:
             raise CoachError(503, "评审需要明确指定当前连接。")
         return model_store.current(expected).connection
 

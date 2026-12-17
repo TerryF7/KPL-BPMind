@@ -60,6 +60,8 @@ uv run --locked --group analytics uvicorn bpmind.api:app --host 127.0.0.1 --port
 
 模型连接默认使用 OpenAI 的 `gpt-6.2-sol`，也可选择 DeepSeek、千问或 OpenRouter。保存连接后开启「多 Agent 评审」，可在普通局每手手动发起分析。再打开「本手推荐」即可自动评审。模型请求会发送问题、局面与所需证据，可能产生费用。
 
+升级后，只有行动列表或单独巅峰对决记录的存档无法恢复。若保存的模型连接缺少 API 地址，请在「AI 辅助」中重新填写并保存。
+
 ## Agent 如何辅助 BP
 
 > 2025 年夏季赛鲁班大师的一抢率是多少，本手还能禁哪些游走？

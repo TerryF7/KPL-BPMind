@@ -116,9 +116,9 @@ async def run_bp_agent(request: ChatRequest, model: BaseChatModel, *, draft_only
                 and policy.candidates != "required")):
         return await _strategy(model, request, question)
     instructions, snapshot = await _snapshot(request, policy)
-    # 本手和时间受限的回放都排除整个复盘问答对。兼容旧客户端只做过滤，不解析标题。
+    # 本手和时间受限的回放都排除整个复盘问答对。
     omitted = {j for i, item in enumerate(request.messages)
-               if item.role == "assistant" and (item.review or item.comparison or item.content.startswith("【赛事复盘 · "))
+               if item.role == "assistant" and (item.review or item.comparison)
                for j in (i - 1, i)}
     messages = [snapshot,
                 *((item.role, item.prompt_content) for i, item in enumerate(request.messages) if i not in omitted)]

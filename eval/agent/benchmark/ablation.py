@@ -22,7 +22,7 @@ async def compare():
     async def execute(step, enabled):
         # 只修改本进程中的规划入口。独立命令串行运行，不在应用服务进程中使用。
         with nullcontext() if enabled else patch.object(coach, "plan_tasks", return_value=()):
-            return await ask("C", step, [], "")
+            return await ask(step, [], "")
 
     for enabled in samples:
         await execute(questions[0], enabled)

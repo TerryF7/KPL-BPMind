@@ -19,12 +19,12 @@ uv run --locked pytest -q analytics/tests eval/tests/winrate
 
 ## 对比加入 2019 年前后
 
-以下命令保留原批次，重算工作台按日截断的锁阵概率。每次使用新的输出目录。离线已知首发按周冻结，工作台隐藏首发并按比赛日更新。两批共用后者的原始实力和英雄项，仅切换开发期拟合的校准值。比较时核对目标标识、系列赛和胜者。2019、2020 只比较未校准的时间外概率，避免将开发集用作独立验证。
+以下命令保留原批次，重算工作台按日截断的锁阵概率。每次使用新的输出目录。离线已知首发按周冻结，工作台隐藏首发并按比赛日更新。两批共用后者的原始实力和英雄项，仅切换开发期拟合的校准值。`verify` 使用完整赛历复核当前批次，`compare` 校验两份清单并核对目标标识、系列赛和胜者。2019、2020 只比较未校准的时间外概率，避免将开发集用作独立验证。
 
 ```sh
 old=data/verification/winrate-v0.3.0-p7-12
 out=data/verification/winrate-v0.3.0-p7-12-2019/comparison
-uv run --locked --group analytics python -m eval.winrate.verify --batch "$old" --first-season 2020
+uv run --locked --group analytics python -m eval.winrate.verify
 mkdir -p "$out"
 uv run --locked --group analytics python -m eval.winrate.web_history --output "$out/web.csv"
 uv run --locked --group analytics python -m eval.winrate.compare --old "$old" --folder "$out"

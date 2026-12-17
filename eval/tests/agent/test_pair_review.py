@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from bpmind.draft.pair_review import prepare_review
-from bpmind.schemas import PairReviewRequest
+from bpmind.schemas import DraftReviewRequest
 from eval.agent.pair_review import audit, check_reviews, compare, exercise
 from kpl_core.rules import TURNS
 
@@ -18,7 +18,7 @@ def sample(turn=18):
     actions = [dict(side="blue" if camp == 1 else "red", kind=kind, heroId=str(i), hero=f"英雄{i}",
                     lanes=[lanes[i]] if i in lanes else None) for i, (camp, kind) in enumerate(TURNS[:turn - 1], 1)]
     roster = [dict(id=str(i), name=f"英雄{i}") for i in [*range(1, turn), *range(18, 22)]]
-    req = PairReviewRequest(mode="pairReview", roster=roster, blueSpent=[], redSpent=[], context=dict(
+    req = DraftReviewRequest(mode="draftReview", strategy="dual", roster=roster, blueSpent=[], redSpent=[], context=dict(
         game=1, bestOf=5, globalBP=True, gameVersion="合成", turn=turn, phase="双选", history=actions,
         team="A", side="blue" if TURNS[turn - 1][0] == 1 else "red", kind="pick", legalHeroes=[
             dict(**item, roles=[], lanes=[lanes[int(item["id"])]]) for item in roster[turn - 1:]]))
@@ -97,24 +97,25 @@ def test_missing_counts_are_audited_in_last_pick():
 
 
 def test_dual_only_for_known_differences_before_review():
-    from eval.agent.pair_review import needs_dual
+    from bpmind.draft.pair_review import review_route
 
     prepared = prepare_review(sample())
     assert len(prepared.options) >= 2
     for option in prepared.options:
         option._contest_lanes = None
         option._last_fits = None
+        option._last_legal = None
     first, second = prepared.options[:2]
     first._contest_lanes = frozenset()
     first._last_fits = 0
-    assert not needs_dual(prepared)
+    assert review_route(18, "adaptive", prepared).execution == "single"
     second._contest_lanes = frozenset({"打野"})
-    assert needs_dual(prepared)
+    assert review_route(18, "adaptive", prepared).execution == "dual"
     second._contest_lanes = frozenset()
     second._last_fits = 1
-    assert needs_dual(prepared)
+    assert review_route(18, "adaptive", prepared).execution == "dual"
     second._last_fits = 0
-    assert not needs_dual(prepared)
+    assert review_route(18, "adaptive", prepared).execution == "single"
 
 
 def test_reasoning_control_only_changes_effort():

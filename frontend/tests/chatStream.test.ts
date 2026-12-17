@@ -173,7 +173,7 @@ test("pair review distinguishes missing evidence, bad references, unsupported cl
   const events = receive();
   const steps = ["missing_reference", "invalid_reference", "unsupported_claim", "invalid_format", "refusal",
     "output_limit", "abstain"].map(reason => ({ ...step, kind: "plan", status: "partial", step: "opponent", reason }));
-  await streamReply(stream({ ...terminal, trace: { ...trace, route: "pair_review", steps } }), signal, events);
+  await streamReply(stream({ ...terminal, trace: { ...trace, route: "draft_review", steps } }), signal, events);
   assert.deepEqual(events.traces[0].steps.map(s => s.reason), [
     "缺少必引的补位、争抢或末选依据", "方案或引用编号不符", "战术推断含未核验的事实或英雄名",
     "模型返回格式错误", "模型拒答", "模型达到输出上限", "依据不足，暂不推荐",
@@ -184,7 +184,7 @@ test("pair diagnostics distinguish expression restrictions from draft conflicts"
   const events = receive();
   const steps = ["hero_mention", "numeric_claim", "contest_unknown", "pick_stage"].map(
     reason => ({ ...step, kind: "plan", status: "partial", step: "opponent", reason }));
-  await streamReply(stream({ ...terminal, trace: { ...trace, route: "pair_review", steps } }), signal, events);
+  await streamReply(stream({ ...terminal, trace: { ...trace, route: "draft_review", steps } }), signal, events);
   assert.deepEqual(events.traces[0].steps.map(s => s.reason), [
     "战术推断含英雄名", "战术推断含数字或胜率", "争抢情况未知，无法支持该判断", "战术推断混入禁选动作或越过当前手次",
   ]);

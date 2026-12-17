@@ -99,9 +99,9 @@ def check_board(game, records, pred):
     return candidates
 
 
-def verify(batch, baseline=None, *, first_season=None):
+def verify(batch, baseline=None):
     manifest = verify_manifest(batch)
-    windows = {w.key:w for w in schedule(first_season=first_season)}
+    windows = {w.key:w for w in schedule()}
     check(len(windows) == manifest["windows"], "窗口数")
     scores, evaluation, windows_seen = {}, set(), set()
     for stem in ("development", "evaluation"):
@@ -165,6 +165,5 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--batch", type=Path, default=DEFAULT)
     cli.add_argument("--baseline", type=Path, help="可选，Phase 6 的 scores.csv.gz")
-    cli.add_argument("--first-season", type=int, help="仅复核旧批次时显式限制最早赛季")
     opts = cli.parse_args()
-    print(json.dumps(verify(opts.batch, opts.baseline, first_season=opts.first_season), indent=2))
+    print(json.dumps(verify(opts.batch, opts.baseline), indent=2))
