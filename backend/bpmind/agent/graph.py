@@ -3,7 +3,7 @@
 from langchain.agents import AgentState, create_agent
 from langchain.agents.structured_output import StructuredOutputError
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
 from ..schemas import CandidateEvidence, ChatAnswer, Context
@@ -24,7 +24,8 @@ def _answer(turn: BPTurn, state: AgentState[Citation]) -> ChatAnswer:
         if not isinstance(evidence_message, ToolMessage):
             raise ValueError("缺少本次赛事查询。")
         turn.require_tool(evidence_message.name)
-        return review_answer(evidence_message, state.get("structured_response"))
+        question = next((m.text for m in reversed(state["messages"]) if isinstance(m, HumanMessage)), "")
+        return review_answer(evidence_message, state.get("structured_response"), question)
     if isinstance(evidence_message, ToolMessage) and evidence_message.name == CANDIDATES.tool.name:
         evidence = evidence_message.artifact
         citation = state.get("structured_response")

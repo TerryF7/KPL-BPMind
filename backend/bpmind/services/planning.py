@@ -8,13 +8,14 @@ from time import perf_counter
 from typing import Literal, get_args
 from uuid import uuid4
 
+from ..draft.decision import decision
 from ..draft.checks import LaneCheck, local_report
 from ..history.tournament import LookupProblem, query
 from ..model.connection import CoachError
 from ..schemas import ChatAnswer, ChatRequest, HeroReview, Lane, Message
 from ..tools.legal_heroes import Citation, Lookup, lookup, verified_answer
 from .routing import _EVENT, _PREVIOUS, local_query, plan_turn, report_draws, review_league
-from .telemetry import elapsed, record, route
+from .telemetry import current, elapsed, record, route
 
 _RATE = re.compile(r"(?:蓝方)?(?:可)?(?:一抢|首抢|首选)(?:率|比例|频率|概率)|可一抢时.*选用")
 _BREAK = re.compile(r"[，,。；;！？!?\n]+")
@@ -217,15 +218,7 @@ async def execute(request, tasks, ask):
             answer.reply += "\n\n【本手核对】\n" + await asyncio.to_thread(local_report, check)
             record("local_check", "ok", ms=elapsed(start))
         elif second.kind == "draft":
-            # 使用新消息列表，不转交赛事问题、旧数字或本次查询结果。
-            isolated = ChatRequest(context=request.context, messages=[Message(role="user", content=second.hint)])
-            try:
-                draft = await ask(isolated, draft_only=True)
-            except CoachError as exc:
-                record("mixed", "partial", kind="answer", reason="unavailable")
-                answer.reply += "\n\n【本手建议未完成】\n" + str(exc)
-            else:
-                answer.reply += "\n\n【本手建议】\n" + draft.reply
+            await append_draft(answer, request, second.hint, ask)
         else:
             pool = candidate_answer(request, second)
             answer.evidence = pool.evidence
@@ -233,3 +226,21 @@ async def execute(request, tasks, ask):
         if not answer.analyticsEvidence and primary.kind != "review":
             record("mixed", "partial", kind="answer", reason="missing")
     return answer
+
+
+async def append_draft(answer, request, hint, ask):
+    """本手建议独立于赛事复盘。上游失败仍可交付已核对的统计和本地候选。"""
+    isolated = ChatRequest(context=request.context, messages=[Message(role="user", content=hint)])
+    try:
+        trace = current()
+        deadline = trace.deadline.when() if trace and trace.deadline else None
+        # 给已经成功的复盘保留组装结果的时间，客户端取消仍向外传播。
+        async with asyncio.timeout_at(deadline - 0.5 if deadline else None):
+            draft = await ask(isolated, draft_only=True)
+    except (CoachError, TimeoutError):
+        record("mixed", "partial", kind="answer", reason="unavailable")
+        local = await asyncio.to_thread(decision, request.context)
+        answer.reply += "\n\n【本手建议未完成，以下为本地方案】\n" + local.render()
+        answer.reply += "\n可发送「重试本手建议」按当前局面重新分析。"
+    else:
+        answer.reply += "\n\n【本手建议】\n" + draft.reply

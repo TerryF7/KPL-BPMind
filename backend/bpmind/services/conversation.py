@@ -29,12 +29,12 @@ def bounded_request(request: ChatRequest) -> ChatRequest:
         question, answer = prior[i-1:i+1]
         if (question.role, answer.role) != ("user", "assistant") or not _in_scope(question, request.context):
             break
-        if answer.review:
+        if answer.review or answer.comparison:
             answer = answer.model_copy(update={"content": "赛事复盘"})
         # 旧协议的历史分路和近期关系只有文本，不带可验证的复盘 scope。
-        if not answer.review and (
+        if not (answer.review or answer.comparison) and (
             re.search(r"历史|历年|赛季|赛事|职业|KPL|总决赛|杯赛|20\d{2}", question.content, re.I)
-            or re.search(r"分路来自赛事标注|比赛服版本未知|在这项赛事走|【赛事复盘", answer.content)
+            or re.search(r"分路来自赛事标注|比赛服版本未知|在这项赛事走|【赛事对比|【正式服公告|【赛事复盘", answer.content)
         ):
             continue
         size += len(question.prompt_content.encode()) + len(answer.content.encode())
@@ -59,7 +59,7 @@ def preference_note(request: ChatRequest) -> str:
     for index, message in enumerate(request.messages):
         if message.role != "user":
             continue
-        if index + 1 < len(request.messages) and request.messages[index + 1].review:
+        if index + 1 < len(request.messages) and (request.messages[index + 1].review or request.messages[index + 1].comparison):
             continue
         for match in _PREFERENCE.finditer(message.content):
             value = match[1]

@@ -38,7 +38,7 @@ def verified_query(turn, obs):
                 or executions[0].name != original.name or executions[0].status != "success"):
             return obs
         executions = executions[1:]
-    elif repair.reason != "invalid_arguments" or len(executions) != 1:
+    elif repair.reason not in ("invalid_arguments", "intent_mismatch") or len(executions) != 1:
         return obs
     return obs.model_copy(update={
         "calls": [first.model_copy(update={"attempts": [fixed]}), final], "executions": executions,

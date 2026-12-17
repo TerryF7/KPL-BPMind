@@ -220,6 +220,25 @@ class PlayerReview(ReviewBase):
 ReviewScope = Annotated[EventReview | HeroReview | PairReview | TeamReview | PlayerReview, Field(discriminator="topic")]
 
 
+Lane = Literal["对抗路", "中路", "打野", "发育路", "游走"]
+Metric = Literal["普通局胜率", "普通局 BP 率", "蓝方可一抢时选用", "选用 / 禁用", "巅峰对决胜率"]
+
+
+class ComparisonMemory(StrictModel):
+    leagueId: MatchId
+    ids: list[HeroId] = Field(min_length=1, max_length=3)
+    pool: bool
+    previous: bool
+    metrics: list[Metric] = Field(max_length=5)
+    lane: Lane | None = None
+
+    @model_validator(mode="after")
+    def check_subjects(self) -> Self:
+        if len(set(self.ids)) != len(self.ids) or self.pool == bool(self.metrics) or (not self.pool and self.lane):
+            raise ValueError("对比条件不一致。")
+        return self
+
+
 class MessagePosition(WireModel):
     """历史提问时的普通局位置。连选取提问时的起始手。"""
 
@@ -231,6 +250,7 @@ class Message(WireModel):
     role: Literal["user", "assistant"]
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
     review: ReviewScope | None = None
+    comparison: ComparisonMemory | None = None
     position: MessagePosition | None = None
 
     @property
@@ -241,6 +261,8 @@ class Message(WireModel):
 
     @model_validator(mode="after")
     def check_metadata(self) -> Self:
+        if self.comparison and (self.role != "assistant" or self.review):
+            raise ValueError("对比范围仅由独立的助手消息传递。")
         if self.role != "assistant" and self.review is not None:
             raise ValueError("只有助手的历史复盘消息可以携带查询范围。")
         if self.role != "user" and self.position is not None:
@@ -259,9 +281,6 @@ class ChatRequest(WireModel):
         if self.messages[-1].position is not None:
             raise ValueError("本次提问的局面以 context 为准。")
         return self
-
-
-Lane = Literal["对抗路", "中路", "打野", "发育路", "游走"]
 
 
 class RosterHero(WireModel):
@@ -410,6 +429,7 @@ class AnalyticsEvidence(StrictModel):
 
 class ChatAnswer(StrictModel):
     reply: str
+    comparison: ComparisonMemory | None = None
     evidence: CandidateEvidence | None = None
     analyticsEvidence: AnalyticsEvidence | None = None
     pairReview: PairReviewResult | None = None

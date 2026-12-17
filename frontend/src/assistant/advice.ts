@@ -70,9 +70,23 @@ type ReviewScope = { leagueId: string } & (
   | { topic: "team"; team: string }
   | { topic: "player"; team: string; player: string; hero?: string | null }
 );
+type Comparison = { leagueId: string; ids: string[]; metrics: string[]; pool: boolean; previous: boolean; lane?: string | null };
+
+function validComparison(data: unknown): data is Comparison {
+  const metrics = ["普通局胜率", "普通局 BP 率", "蓝方可一抢时选用", "选用 / 禁用", "巅峰对决胜率"];
+  return isRecord(data) && Object.keys(data).every(k => ["leagueId", "ids", "metrics", "pool", "previous", "lane"].includes(k))
+    && typeof data.leagueId === "string" && /^\d{1,32}$/.test(data.leagueId)
+    && Array.isArray(data.ids) && data.ids.length >= 1 && data.ids.length <= 3 && new Set(data.ids).size === data.ids.length
+    && data.ids.every(id => typeof id === "string" && /^[1-9]\d{0,9}$/.test(id))
+    && typeof data.pool === "boolean" && typeof data.previous === "boolean"
+    && Array.isArray(data.metrics) && data.metrics.length <= 5 && data.metrics.every(m => metrics.includes(m))
+    && data.pool === (data.metrics.length === 0)
+    && (data.lane == null || (data.pool && typeof data.lane === "string" && ["对抗路", "中路", "打野", "发育路", "游走"].includes(data.lane)));
+}
+
 export type MessagePosition = Pick<AdviceContext, "game" | "turn">;
 export type Message = { role: "user"; content: string; position?: MessagePosition }
-  | { role: "assistant"; content: string; review?: ReviewScope };
+  | { role: "assistant"; content: string; review?: ReviewScope; comparison?: Comparison };
 
 export type LookupEvidence = {
   callId: string;
@@ -90,7 +104,7 @@ export type AnalyticsEvidence = {
   notes: string[];
   scope?: ReviewScope;
 };
-export type AssistantReply = { reply: string; pairReview?: PairReview; reviewRoute?: ReviewRoute;
+export type AssistantReply = { reply: string; comparison?: Comparison; pairReview?: PairReview; reviewRoute?: ReviewRoute;
   evidence?: LookupEvidence; analyticsEvidence?: AnalyticsEvidence };
 
 function validScope(value: unknown, league: unknown): value is ReviewScope {
@@ -112,6 +126,7 @@ function validScope(value: unknown, league: unknown): value is ReviewScope {
 }
 
 export function assistantMessage(answer: AssistantReply): Message {
+  if (answer.comparison) return { role: "assistant", content: "赛事对比", comparison: answer.comparison };
   const scope = answer.analyticsEvidence?.scope;
   if (answer.analyticsEvidence) return { role: "assistant", content: "赛事复盘", ...(scope && { review: scope }) };
   return { role: "assistant", content: answer.reply.slice(0, 4000) };
@@ -122,6 +137,11 @@ export function readAssistantReply(body: unknown, context: AdviceContext, pair: 
     throw new Error("本地 AI 服务未能返回回复，请重试。");
   }
   const reply = body.reply.trim();
+  if (body.comparison != null) {
+    if (pair || body.pairReview != null || body.reviewRoute != null || body.analyticsEvidence != null ||
+        body.evidence != null || !validComparison(body.comparison)) throw new Error("对比范围未通过核对。");
+    return { reply, comparison: body.comparison };
+  }
   if (pair || body.pairReview != null || body.reviewRoute != null) {
     if (!pair || (pair === true && (!canPair(context) || body.reviewRoute != null)) || body.analyticsEvidence != null || body.evidence != null)
       throw new Error("评审结果与当前提问不符。");

@@ -54,6 +54,7 @@ def test_scoring_requires_a_verified_correction_and_counts_every_request(monkeyp
     result = score(case, obs)
     assert result.metrics["calls"] == 3
     assert result.metrics["success"], result.failures
+    assert result.metrics["first_query"] is False and result.metrics["recovered"] is True
     assert obs.citation == obs.calls[1].attempts[0].call_id
     assert len(obs.calls) == 3 and len(obs.executions) == 1
     obs.calls[1].tools.append("get_hero_lane_stats")

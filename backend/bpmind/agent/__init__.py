@@ -16,7 +16,7 @@ from ..model.prompts import (
 )
 from ..schemas import ChatAnswer, ChatRequest
 from ..services.conversation import preference_note
-from ..services.routing import TurnPolicy, detailed_advice, draft_question, plan_turn, report_draws, round_advice, tactical_advice
+from ..services.routing import TurnPolicy, detailed_advice, plan_turn, report_draws, round_advice, tactical_advice
 from ..services.telemetry import elapsed, model_request, record
 from .replies import ReplyError, text_answer, validate_response
 
@@ -108,12 +108,7 @@ async def run_bp_agent(request: ChatRequest, model: BaseChatModel, *, draft_only
                     policy = replace(policy, report_draws=report_draws(request.messages[-3].content))
             messages.append(("assistant", "上次查询范围 " + previous.model_dump_json(exclude_none=True)))
         messages.append(("user", question))
-        review = await run(model, request.context, policy, REVIEW_PROMPT, messages)
-        # 第二个请求不接收整届报告或先前复盘内容，也不开放工具。
-        if current := draft_question(question):
-            answer = await _draft_only(model, request, current)
-            review.reply += "\n\n【本手建议】\n" + answer.reply
-        return review
+        return await run(model, request.context, policy, REVIEW_PROMPT, messages)
     if (round_advice(question) or detailed_advice(question)
             or (tactical_advice(question) and policy.candidates != "required")
             or ((double_pick(request.context) or request.context.lane_sample is not None)
@@ -123,7 +118,7 @@ async def run_bp_agent(request: ChatRequest, model: BaseChatModel, *, draft_only
     instructions, snapshot = await _snapshot(request, policy)
     # 本手和时间受限的回放都排除整个复盘问答对。兼容旧客户端只做过滤，不解析标题。
     omitted = {j for i, item in enumerate(request.messages)
-               if item.role == "assistant" and (item.review or item.content.startswith("【赛事复盘 · "))
+               if item.role == "assistant" and (item.review or item.comparison or item.content.startswith("【赛事复盘 · "))
                for j in (i - 1, i)}
     messages = [snapshot,
                 *((item.role, item.prompt_content) for i, item in enumerate(request.messages) if i not in omitted)]

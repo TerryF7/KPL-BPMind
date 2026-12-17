@@ -222,7 +222,7 @@ async def collect(arm):
     for task in plan:
         history = []
         cases.append([await ask(arm, step, history, task.fault) for step in task.steps])
-    return {"arm": arm, "protocol": digest([Path(__file__).read_text(), Path(__file__).with_name("tasks.py").read_text()]),
+    return {"arm": arm, "localPools": arm == "C", "protocol": digest([Path(__file__).read_text(), Path(__file__).with_name("tasks.py").read_text()]),
             "prompts": digest([(folder / file).read_text() for file in ("model/prompts.py", "agent/review.py")]), "plan": fingerprint(plan, expected), "model": "fixed-mock", "timeout": 45,
             "code": digest({str(p.relative_to(folder)): p.read_text() for p in folder.rglob("*.py")}),
             "rows": cases}
@@ -231,4 +231,9 @@ async def collect(arm):
 def fingerprint(plan, expected):
     from dataclasses import asdict
     from kpl_core import dataset
-    return digest([dataset.SHA256, [asdict(t) for t in plan], position().model_dump(), expected])
+    # 冻结版本没有这三个可选字段。只有未设置时才与旧题面等价，有值仍须参与摘要。
+    context = position().model_dump()
+    for key in ("blue_team_id", "red_team_id", "shared_pick_ids"):
+        if context.get(key) is None:
+            context.pop(key, None)
+    return digest([dataset.SHA256, [asdict(t) for t in plan], context, expected])

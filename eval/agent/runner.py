@@ -22,7 +22,8 @@ def _exchange(turn, answer):
     label = f"第 {ctx.game} 局 · 第 {ctx.turn} 手 · {side}{kind}"
     scope = answer.analyticsEvidence.scope if answer.analyticsEvidence else None
     return (Message(role="user", content=f"{label}：{turn.question}"),
-            Message(role="assistant", content="赛事复盘" if scope else answer.reply[:4000], review=scope))
+            Message(role="assistant", content="赛事复盘" if scope or answer.comparison else answer.reply[:4000],
+                    review=scope, comparison=answer.comparison))
 
 
 async def run_case(case: Case, budget: Budget, connection: ModelConnection | None = None) -> list[Observation]:
@@ -33,11 +34,14 @@ async def run_case(case: Case, budget: Budget, connection: ModelConnection | Non
         obs = Observation(case_id=case.id, turn=number, status="interrupted")
         capture = Capture(turn, request, obs, budget)
 
+        # 复盘与本手建议可以使用隔离的客户端，但同轮模拟响应次序必须连续。
+        simulator = Simulator(turn) if connection is None else None
+
         def connect():
             obs.connected = True
             if connection is None:
                 source = ModelConnection("openai", "offline-script", "offline-only")
-                return ObservedConnection(source, capture, httpx.MockTransport(Simulator(turn)))
+                return ObservedConnection(source, capture, httpx.MockTransport(simulator))
             return ObservedConnection(connection, capture)
 
         with tracing_context(enabled=False), collect_runs() as collector:
@@ -57,7 +61,7 @@ async def run_case(case: Case, budget: Budget, connection: ModelConnection | Non
             else:
                 obs.status = "ok"
                 capture.answer(answer)
-                if obs.connected or answer.analyticsEvidence:
+                if obs.connected or answer.analyticsEvidence or answer.comparison:
                     history.append(_exchange(turn, answer))
             obs.ms = round(1000 * (perf_counter() - start))
             obs.runtime = RuntimeTrace.model_validate(trace.export())

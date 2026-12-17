@@ -93,5 +93,10 @@ def write(directory: Path, manifest: Manifest, rows: list[Score]) -> None:
                   "| 指标 | 有效轮数 | 结果 |", "|---|---:|---:|"]
         for key, item in group.items():
             lines.append(f"| {LABELS[key]} | {item['n']} | {display(key, item['value'])} |")
+        invoked = [r for r in subset if r.metrics.get("calls")]
+        delivered = sum(r.metrics["success"] for r in invoked)
+        if delivered and all(r.metrics.get("tokens") is not None for r in invoked):
+            cost = sum(r.metrics["tokens"] for r in invoked) / delivered
+            lines.extend(["", f"含失败开销，每个通过的模型问答轮次平均使用 {cost:,.1f} Token。"])
         lines.append("")
     _publish(directory, "\n".join(lines), metrics, _details(rows), _failures(manifest, rows))

@@ -1,5 +1,6 @@
 """同一查询最多纠错一次。拿到有效证据后撤下所有工具。"""
 
+import asyncio
 import sqlite3
 from time import perf_counter
 
@@ -12,6 +13,7 @@ from ..history.tournament import LookupProblem
 from ..model.connection import CoachError
 from ..services.telemetry import current, elapsed, model_request, record
 from .bindings import BPTurn
+from .intent import intent_repair
 from .recovery import NoMatchAfterRepair, Repair, invalid_arguments, missing_entity, no_records
 from .replies import ReplyError, validate_response
 
@@ -132,16 +134,21 @@ async def trace_tool(request, handler):
         record("validate", "blocked", kind="plan", reason="scope")
         raise
     else:
-        result = await _read(request, handler)
-        if result.status != "success":
-            return result
-        if retried and no_records(spec, result):
-            record("repair", "clarify", kind="answer", call_id=call["id"], reason="exhausted")
-            raise NoMatchAfterRepair
-        if not can_repair:
-            return result
-        repair = missing_entity(spec, call["args"], result, _question(messages))
+        repair = await asyncio.to_thread(intent_repair, turn, spec, call["args"], _question(messages))
+        if repair and not can_repair:
+            record("validate", "blocked", kind="plan", reason=repair.reason)
+            raise CoachError(502, "查询对象或范围与问题不符，请核对后重试。")
         if not repair:
-            return result
+            result = await _read(request, handler)
+            if result.status != "success":
+                return result
+            if retried and no_records(spec, result):
+                record("repair", "clarify", kind="answer", call_id=call["id"], reason="exhausted")
+                raise NoMatchAfterRepair
+            if not can_repair:
+                return result
+            repair = missing_entity(spec, call["args"], result, _question(messages))
+            if not repair:
+                return result
     record("repair", "retry", kind="plan", call_id=call["id"], reason=repair.reason, retry=1)
     return repair.feedback(call)

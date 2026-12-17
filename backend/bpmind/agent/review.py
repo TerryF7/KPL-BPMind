@@ -11,6 +11,7 @@ from ..history import reports
 from ..history.tournament import LookupProblem, query
 from ..model.prompts import REVIEW_PROMPT, SELECT_PROMPT
 from ..schemas import AnalyticsEvidence, ChatAnswer, Name, StrictModel
+from ..services.research import requested_metrics
 from ..services.telemetry import elapsed, record, report_wait
 
 Round = Annotated[int, Field(ge=1, le=17)]
@@ -142,7 +143,7 @@ REVIEW_TOOLS = {
 }
 
 
-def review_answer(message, selection):
+def review_answer(message, selection, question=""):
     evidence = message.artifact
     if message.status != "success":
         raise ValueError("查询失败。")
@@ -154,6 +155,20 @@ def review_answer(message, selection):
             or any(not 0 <= i < len(evidence.facts) for i in selection.indices)):
         raise ValueError("赛事依据与本次查询不符。")
     indices = set(selection.indices)
+    # 单名英雄的明确问题仅展示请求的指标。模型漏选或选错行时从本次证据中补齐。
+    missing = []
+    if evidence.scope and evidence.scope.topic == "hero" and evidence.scope.hero:
+        metrics = requested_metrics(question)
+        if metrics and not any(word in question for word in ("校正", "赛段", "区间", "轮次", "分路", "出场率", "禁用率")):
+            indices.clear()
+            for metric in metrics:
+                matches = [i for i, fact in enumerate(evidence.facts) if metric in fact.label]
+                if len(matches) == 1:
+                    indices.update(matches)
+                else:
+                    missing.append(metric)
+            if indices != set(selection.indices):
+                record("verify_facts", "ok", kind="answer", call_id=selection.callId, refs=sorted(indices))
     # 条件选择与对照成对展示，避免模型只挑选较高的那一侧。
     for i, fact in enumerate(evidence.facts[:-1]):
         if fact.label.startswith(("己方已选", "对方已选")) and indices.intersection((i, i + 1)):
@@ -163,7 +178,10 @@ def review_answer(message, selection):
            refs=sorted(indices), reason=None if rows else "missing_data")
     lines = [f"【赛事复盘 · {evidence.league}】"]
     lines.extend(f"{f.label}  {f.value}" for f in rows)
-    if not rows:
+    if missing:
+        record("verify_facts", "partial", kind="answer", reason="missing_data")
+        lines.append("缺少可核对的指标：" + "、".join(missing) + "。")
+    elif not rows:
         lines.append("本次查询没有可直接回答该问题的证据。")
     lines.extend(evidence.notes[1:])
     return ChatAnswer(reply="\n".join(lines), analyticsEvidence=evidence)

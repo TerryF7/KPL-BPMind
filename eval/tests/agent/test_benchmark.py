@@ -80,3 +80,12 @@ def test_ablation_ignores_route_only(expected):
     assert not check(step, row, expected, check_route=False)
     for key in ("facts", "heroes"):
         assert check(step, row | {key: []}, expected, check_route=False)
+
+
+def test_current_candidate_route_requires_local_evidence_without_requests(expected):
+    step, = next(t.steps for t in tasks() if t.name == "pool-0")
+    row = asyncio.run(ask("C", step, [], ""))
+    assert not check(step, row, expected, local_pools=True)
+    assert check(step, row, expected)  # 冻结的模型查询协议不变。
+    for mutation in ({"requests": 1}, {"poolId": False}, {"heroes": []}, {"lane": "打野"}):
+        assert check(step, row | mutation, expected, local_pools=True)

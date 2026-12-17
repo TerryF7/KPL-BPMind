@@ -36,11 +36,18 @@ def comparison(row, expected, missing):
     return True
 
 
-def check(step, row, expected, fault="", *, check_route=True):
+def _route_matches(step, row, local_pools):
+    if local_pools and step.intent == "agent" and step.lane and not step.hero:
+        return (row["trace"]["route"] == "local" and row["requests"] == 0 and not row["executed"]
+                and any(s["step"] == "candidates" and s["status"] == "ok" for s in row["trace"]["steps"]))
+    return row["trace"]["route"] == step.intent
+
+
+def check(step, row, expected, fault="", *, check_route=True, local_pools=False):
     failures = []
     if row["failure"]:
         failures.append("咨询中止")
-    if check_route and row["trace"]["route"] != step.intent:
+    if check_route and not _route_matches(step, row, local_pools):
         failures.append("意图不完整")
     if step.lane:
         ids = [h.id for h in position().legal_heroes if step.lane in h.lanes]
@@ -68,9 +75,11 @@ def evaluate(data, plan, expected):
     if data["plan"] != fingerprint(plan, expected):
         raise ValueError("题面或数据变化")
     output = []
+    local_pools = data.get("arm") == "C" and data.get("localPools") is True
     for task, turns in zip(plan, data["rows"], strict=True):
-        failures = [check(step, row, expected, task.fault) for step, row in zip(task.steps, turns, strict=True)]
-        route_hits = sum(step.intent == row["trace"]["route"] for step, row in zip(task.steps, turns))
+        failures = [check(step, row, expected, task.fault, local_pools=local_pools)
+                    for step, row in zip(task.steps, turns, strict=True)]
+        route_hits = sum(_route_matches(step, row, local_pools) for step, row in zip(task.steps, turns))
         steps = [step for row in turns for step in row["trace"]["steps"]]
         bad = next((s["step"] for s in steps if s["status"] in ("timeout", "failed", "retry", "blocked")), None)
         output.append(dict(ok=not any(failures), error=bad, routes=route_hits, turns=len(turns),

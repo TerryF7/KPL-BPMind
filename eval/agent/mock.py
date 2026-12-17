@@ -70,7 +70,7 @@ class Simulator:
             return [_message(turn.reply)]
         results = [part for part in payload["input"] if part.get("type") == "function_call_output"]
         if self.number == 2 and payload.get("tools") and results:
-            if _result(results[0]).get("error") in ("invalid_arguments", "no_match"):
+            if _result(results[0]).get("error") in ("invalid_arguments", "no_match", "intent_mismatch"):
                 return [_call(turn.tool, turn.args, 2)]
         if self.number not in (2, 3) or len(results) != self.number - 1:
             raise AssertionError("模拟模型收到未预期的额外请求")

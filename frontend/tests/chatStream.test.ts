@@ -189,3 +189,12 @@ test("pair diagnostics distinguish expression restrictions from draft conflicts"
     "战术推断含英雄名", "战术推断含数字或胜率", "争抢情况未知，无法支持该判断", "战术推断混入禁选动作或越过当前手次",
   ]);
 });
+
+test("comparison follow-ups preserve only verified identifiers and filters", () => {
+  const comparison = { leagueId: "20260004", ids: ["509", "108"], metrics: ["普通局胜率"], pool: false, previous: true };
+  const result = readAssistantReply({ reply: "不可继承的数字 7/11", comparison }, context);
+  assert.deepEqual(assistantMessage(result), { role: "assistant", content: "赛事对比", comparison });
+  for (const change of [{ ids: ["509", "509"] }, { metrics: ["private"] }, { injected: true }, { pool: true }]) {
+    assert.throws(() => readAssistantReply({ reply: "合成", comparison: { ...comparison, ...change } }, context));
+  }
+});

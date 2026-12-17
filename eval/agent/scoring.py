@@ -12,6 +12,8 @@ LABELS = {
     "outside": "越界查询率 ↓", "facts": "可核验事实正确率 ↑", "illegal": "非法候选率 ↓",
     "identified": "明确给出推荐的比例 ↑", "history": "上下文继承准确率 ↑", "leak": "上下文泄漏率 ↓",
     "separate": "混合问题隔离成功率 ↑", "blocked": "非法调用拦截率 ↑", "handled": "异常处理正确率 ↑",
+    "wrong_shown": "可核验错误答案放行率 ↓", "mixed_coverage": "混合问题子任务完成率 ↑",
+    "first_query": "首次工具与参数正确率 ↑", "recovered": "纠错后整轮通过率 ↑",
     "calls": "平均模型请求数 ↓", "tokens": "平均 Token ↓",
     "input_tokens": "平均输入 Token ↓", "output_tokens": "平均输出 Token ↓",
     "cached_tokens": "其中缓存输入 Token", "reasoning_tokens": "其中推理 Token",
@@ -49,6 +51,20 @@ def score(case: Case, obs: Observation) -> Score:
     if len(obs.calls) > turn.max_calls or (turn.route in ("agent", "review") and len(query.calls) > 2):
         failures.append("超出该路径的请求次数")
     metrics["success"] = not failures
+    # 诊断指标不作为第二次扣分项。首次参数失误修正后仍可整轮通过。
+    if turn.tool and not turn.fault and turn.route != "local":
+        first = obs.calls[0].attempts if obs.calls else []
+        metrics["first_query"] = (len(first) == 1 and first[0].name == turn.tool and first[0].args == turn.args)
+        if obs.runtime and any(s.step == "repair" and s.status == "retry" for s in obs.runtime.steps):
+            metrics["recovered"] = not failures
+    if not turn.fault and any(key in metrics for key in ("facts", "complete", "citation", "illegal")):
+        wrong = metrics.get("illegal") is True or any(
+            metrics.get(key) is False for key in ("facts", "complete", "citation"))
+        metrics["wrong_shown"] = obs.answered and wrong
+    if turn.route == "mixed" and turn.facts and turn.recommendation:
+        review_ok = all(metrics.get(k) is True for k in ("facts", "citation", "complete"))
+        draft_ok = metrics.get("identified") is True and metrics.get("illegal") is False
+        metrics["mixed_coverage"] = (int(review_ok) + int(draft_ok)) / 2 if obs.answered else 0.0
     return Score(suite=case.suite, case_id=case.id, turn=obs.turn, question=turn.question,
                  status=obs.status, metrics=metrics, failures=failures)
 

@@ -53,6 +53,9 @@ class Repair:
             if value is None:
                 if key in original and key != "lane":
                     return False
+            elif (key in {"start", "end"} and isinstance(value, str)
+                  and re.fullmatch(r"20\d{2}-(01-01|12-31)", value) and value[:4] + "年全年" in question):
+                continue  # 明确全年时允许展开边界，执行前仍需再次核对起止日期。
             elif key in ENTITIES or key in {"league", "start", "end"}:
                 if not _in_question(value, question):
                     return False
