@@ -18,6 +18,14 @@ class LookupProblem(ValueError):
     """可直接给教练展示的范围、实体或数据问题。"""
 
 
+class EntityNotFound(LookupProblem):
+    """没有匹配项。多义名称仍须用户澄清。"""
+
+    def __init__(self, message: str, name: str):
+        super().__init__(message)
+        self.name = name
+
+
 def _snapshots():
     from analytics import catalog, web
 
@@ -128,7 +136,10 @@ class Report:
         if not matches and kind == "战队" and len(key) >= 2:
             matches = [r for r in rows if key in r["name"].casefold()]
         if len(matches) != 1:
-            raise LookupProblem(f"请核对{self.result.league}的{kind}全名或 ID，当前无法唯一匹配。")
+            message = f"请核对{self.result.league}的{kind}全名或 ID，当前无法唯一匹配。"
+            if not matches:
+                raise EntityNotFound(message, text)
+            raise LookupProblem(message)
         return matches[0]["id"], matches[0]["name"]
 
     def overview(self):
@@ -239,7 +250,10 @@ class Report:
                          WHERE league=? AND p.player=? COLLATE NOCASE AND (? IS NULL OR team=?)""",
                            player, tid, tid)
         if len(people) != 1:
-            raise LookupProblem(f"请核对{self.result.league}的选手名并指定所属战队，当前无法唯一匹配。")
+            message = f"请核对{self.result.league}的选手名并指定所属战队，当前无法唯一匹配。"
+            if not people:
+                raise EntityNotFound(message, player)
+            raise LookupProblem(message)
         p, = people
         self.fact(p["name"] + " · " + p["player"], p["main_lane"])
         self.rate("出场小局胜率（含巅峰）", p["wins"], p["games"])

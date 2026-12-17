@@ -401,13 +401,16 @@ def test_chat_passes_historical_lane_query_to_the_model(client, question, monkey
 
 
 def test_historical_lane_query_does_not_run_with_reversed_dates(client, question, monkeypatch):
+    monkeypatch.setattr("bpmind.tools.hero_lane_stats.query_hero_lanes",
+                        lambda **kw: pytest.fail("错误日期不得执行查询"))
     question["messages"][0]["content"] = "查墨子在历史赛事的分路统计。"
     arguments = {"hero": "墨子", "league": None, "start": "2026-09-30", "end": "2026-06-01"}
     captured = sdk_scenario(monkeypatch, lambda *_: [
         function_item(name="get_hero_lane_stats", arguments=json.dumps(arguments)),
     ])
     assert client.post("/api/ai/chat", json=question).status_code == 502
-    assert len(captured) == 1
+    assert len(captured) == 2
+    assert "起止日期颠倒" in str(captured[-1]["input"])
 
 
 def test_replay_relation_tool_cannot_query_outside_reference_series(client, question, monkeypatch):
@@ -684,7 +687,7 @@ def test_legacy_saved_connection_without_base_url_defaults_to_provider_url(clien
 
 
 @pytest.mark.parametrize(("scenario", "rounds", "queries"), [
-    ("outside_scope", 1, 0), ("invalid_turn", 1, 0), ("repeat", 2, 1),
+    ("outside_scope", 1, 0), ("invalid_turn", 2, 0), ("repeat", 2, 1),
 ])
 def test_history_query_boundaries(client, question, monkeypatch, scenario, rounds, queries):
     from bpmind.tools import bp_relations, hero_lane_stats
@@ -703,7 +706,7 @@ def test_history_query_boundaries(client, question, monkeypatch, scenario, round
     monkeypatch.setattr(hero_lane_stats, "query_hero_lanes", lambda **kw: pytest.fail("回放不得查询全库"))
 
     def responder(number, payload):
-        if number == 1:
+        if number == 1 or scenario == "invalid_turn":
             assert [tool["name"] for tool in payload["tools"]] == ["get_bp_relations"]
         else:
             assert not payload.get("tools")

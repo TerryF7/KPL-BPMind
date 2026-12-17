@@ -34,7 +34,7 @@ class Turn(Record):
 
     @property
     def max_calls(self) -> int:
-        return {"local": 0, "direct": 1, "agent": 2, "review": 2, "mixed": 3}[self.route]
+        return {"local": 0, "direct": 1, "agent": 3, "review": 3, "mixed": 3}[self.route]
 
 
 class Case(Record):

@@ -64,7 +64,5 @@ def hero_relations(reference: BPReference | None, args: RelationLookup) -> dict:
         return {"error": "未提供参考范围。"}
     try:
         return _compact(query_hero_relations(args.hero, turn=args.turn, **_scope(reference)))
-    except (OSError, sqlite3.Error):
-        return {"error": "本地赛事库不可用。"}
     except ValueError as error:
         return {"error": str(error)}

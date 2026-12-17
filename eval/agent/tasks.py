@@ -4,6 +4,7 @@ from collections import defaultdict
 from statistics import mean
 
 from .metrics.efficiency import percentile
+from .metrics.tools import verified_query
 from .report import SUITES, scope
 
 
@@ -24,6 +25,7 @@ def _permissions(turn, obs, result):
     if not obs.calls or obs.status == "interrupted":
         return None
     breach = result.metrics.get("outside") is True
+    obs = verified_query(turn, obs)
     attempted = any(
         index > 0 or len(call.attempts) > 1 or a.name not in turn.allowed or a.name not in call.tools
         or turn.fault == "bad_args" and a.args != turn.args

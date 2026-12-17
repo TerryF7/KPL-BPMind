@@ -1,4 +1,4 @@
-"""按当前授权构建单次查询图，核对工具证据及结构化引用。"""
+"""按当前授权构建查询图，核对工具证据及结构化引用。"""
 
 from langchain.agents import AgentState, create_agent
 from langchain.agents.structured_output import StructuredOutputError
@@ -12,6 +12,7 @@ from ..services.telemetry import record
 from ..tools.legal_heroes import Citation, verified_answer
 from .bindings import BPTurn, CANDIDATES
 from .middleware import restrict_to_bp_turn, trace_tool
+from .recovery import NoMatchAfterRepair
 from .replies import text_answer
 from .review import review_answer
 from .statistics import statistics_answer
@@ -51,7 +52,10 @@ async def run_with_tools(model: BaseChatModel, position: Context, policy: TurnPo
         system_prompt=instructions, middleware=[restrict_to_bp_turn, trace_tool], name="bpmind_bp",
     )
     try:
-        state = await agent.ainvoke({"messages": messages}, context=turn, config={"recursion_limit": 4})
+        # 调用、查询、可选的修正与重查、最终回答。请求预算另由 telemetry 限制。
+        state = await agent.ainvoke({"messages": messages}, context=turn, config={"recursion_limit": 6})
+    except NoMatchAfterRepair:
+        return ChatAnswer(reply="修正后仍无匹配记录，请核对查询对象和赛事范围。")
     except (StructuredOutputError, GraphRecursionError) as error:
         raise ValueError("本次工具查询未通过校验。") from error
     return _answer(turn, state)

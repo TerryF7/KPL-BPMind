@@ -35,6 +35,16 @@ function receive() {
 }
 const signal = new AbortController().signal;
 
+test("tool corrections show a safe progress label and reason", async () => {
+  const events = receive();
+  const correction = { ...step, step: "repair", kind: "plan", status: "retry", retry: 1, reason: "no_match" };
+  await streamReply(stream({ ...progress, ...correction }, { ...terminal, trace: { ...trace, steps: [correction] } }),
+    signal, events);
+  assert.deepEqual(events.updates, ["修正工具参数 · 重试"]);
+  assert.equal(events.traces[0].steps[0].reason, "查询对象未匹配");
+  assert.ok(!JSON.stringify(events).includes("secret"));
+});
+
 test("first tournament lookup shows initialization progress", async () => {
   const events = receive();
   await streamReply(stream({ ...progress, step: "analytics_init", kind: "context" }, terminal), signal, events);

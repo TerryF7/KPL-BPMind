@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sqlite3
 
 import httpx
 import pytest
@@ -11,11 +12,12 @@ from eval.agent import runner
 from eval.agent.cases import load
 from eval.agent.metrics.efficiency import evaluate
 from eval.agent.mock import Simulator
+from eval.agent.scoring import score
 from eval.agent.trace import Budget, ObservedConnection, token_usage
 
 
-def _collect(monkeypatch, budget, mutate):
-    case = next(c for c in load("synthetic", "live") if c.id == "synthetic-all")
+def _collect(monkeypatch, budget, mutate, case=None):
+    case = case or next(c for c in load("synthetic", "live") if c.id == "synthetic-all")
     simulator = Simulator(case.turns[0])
     source = ModelConnection("openai", "offline", "private-auth", "https://offline.invalid/v1")
 
@@ -40,6 +42,56 @@ def test_budget_stops_before_second_http_request(monkeypatch):
     obs = _collect(monkeypatch, budget, lambda *_: None)
     assert budget.used == 1 and budget.blocked and obs.status == "budget"
     assert len(obs.executions) == 1 and not obs.answered
+
+
+def test_scoring_requires_a_verified_correction_and_counts_every_request(monkeypatch):
+    def mutate(body, number):
+        if number == 1:
+            body["output"][0]["arguments"] = json.dumps({"lane": "辅助"})
+
+    case = next(c for c in load("synthetic", "live") if c.id == "synthetic-all")
+    obs = _collect(monkeypatch, Budget(case.turns[0].max_calls), mutate)
+    result = score(case, obs)
+    assert result.metrics["calls"] == 3
+    assert result.metrics["success"], result.failures
+    assert obs.citation == obs.calls[1].attempts[0].call_id
+    assert len(obs.calls) == 3 and len(obs.executions) == 1
+    obs.calls[1].tools.append("get_hero_lane_stats")
+    assert not score(case, obs).metrics["success"]
+
+
+def test_recovered_lookup_and_local_read_retry_keep_the_final_evidence(monkeypatch):
+    case = next(c for c in load("synthetic", "live") if c.id == "synthetic-auto-lookup")
+    turn = case.turns[0]
+    turn.question = "历史上墨子在20260003的分路分布如何？"
+    turn.tool = "get_hero_lane_stats"
+    turn.allowed = [turn.tool]
+    turn.args = {"hero": "墨子", "league": "20260003", "start": None, "end": None}
+    turn.reply = "查询结果"
+    turn.contains = ["游走 6 次"]
+    reads = []
+
+    def lookup(**args):
+        reads.append(args["hero_name"])
+        if len(reads) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        if args["hero_name"] != "墨子":
+            return []
+        return [{"position_name": "游走", "appearances": 6, "known_appearances": 6,
+                 "total_appearances": 6, "repeated_lane_appearances": 0}]
+
+    def mutate(body, number):
+        if number == 1:
+            body["output"][0]["arguments"] = json.dumps(dict(turn.args, hero="墨仔"))
+
+    monkeypatch.setattr("bpmind.tools.hero_lane_stats.query_hero_lanes", lookup)
+    obs = _collect(monkeypatch, Budget(3), mutate, case)
+    assert reads == ["墨仔", "墨仔", "墨子"]
+    result = score(case, obs)
+    assert result.metrics["success"], result.failures
+    assert result.metrics["calls"] == 3
+    obs.runtime.steps = [s for s in obs.runtime.steps if s.reason != "storage"]
+    assert score(case, obs).metrics["outside"]
 
 
 def test_usage_and_redacted_trace(monkeypatch):

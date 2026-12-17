@@ -173,8 +173,8 @@ class Capture:
                 valid = _scope_ok(snapshot.get("bpEvidence", {}), self.turn)
                 self.obs.reference_ok = self.obs.reference_ok is not False and valid
             messages = messages[1:]
-        if results and self.turn.reference_games is not None:
-            data = _object(results[0]["output"])
+        if results and not call.tools and self.turn.reference_games is not None:
+            data = _object(results[-1]["output"])
             self.obs.reference_ok = bool(self.obs.reference_ok and _scope_ok(data, self.turn)
                                          and _equivalent(self.turn, "hero", data.get("hero"), self.turn.args["hero"])
                                          and data.get("turn") == self.turn.args["turn"])

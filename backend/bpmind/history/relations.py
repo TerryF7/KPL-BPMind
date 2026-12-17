@@ -149,8 +149,10 @@ def query_hero_relations(
         raise ValueError("手次须为 1 到 20。")
     history = _recent(start, before, league_id, match_ids, database)
     rows = []
+    matched = None
     if history:
         focus = {i for i, name in history.names.items() if hero.strip() in (i, name)}
+        matched = bool(focus)
         if len(focus) > 1:
             raise ValueError("英雄名称对应多个 ID，请改用 ID 查询。")
         if focus:
@@ -160,7 +162,7 @@ def query_hero_relations(
             for window in WINDOWS:
                 if window[0] > 5 and (turn is None or turn in window):
                     rows.extend(_responses(history, window, focus, focus, candidates, set()))
-    return {"hero": hero.strip(), "turn": turn, "limitedSeries": match_ids is not None,
+    return {"hero": hero.strip(), "matchedHero": matched, "turn": turn, "limitedSeries": match_ids is not None,
             **_report(history, start, before, rows)}
 
 

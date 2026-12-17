@@ -47,8 +47,11 @@ flowchart TB
     policy -->|无工具| direct["模型直答"]
     policy -->|有工具| model["LangChain · 模型选择查询"]
     model --> gate["校验工具名、参数和次数"]
-    gate --> tool["执行一次只读查询"]
-    tool --> cite["撤下工具 · 回填结果与引用约束"]
+    gate -->|通过| tool["执行只读查询"]
+    gate -->|参数可修正| repair["同一工具修正一次"]
+    tool -->|对象未匹配且偏离原问题| repair
+    repair --> gate
+    tool -->|取得结果| cite["撤下工具 · 回填结果与引用约束"]
     cite --> verify["按调用编号核对引用和事实行"]
     lanes & mixed & compare & ask & direct & verify --> reply["回答、证据与请求级轨迹"]
     pair["本手评审"] --> options["本地核对候选与双方可选池"]
@@ -95,7 +98,7 @@ flowchart TB
 | [DeepSeek](https://api-docs.deepseek.com/zh-cn/guides/responses_api/) | `https://api.deepseek.com` | `deepseek-flash`、`deepseek-v4-pro` |
 | [千问](https://platform.qianwenai.com/docs/api-reference/chat/openai-responses) | `https://maas.qianwenaiapi.com/compatible-mode/v1` | `qwen4-max`、`deepseek-v4.1-flash-1214` |
 
-两种连接均用 `GET /models` 验证密钥，通过 `POST /responses` 咨询。DeepSeek 端点可能返回并行工具调用，服务端仍只允许每轮一次获授权的查询。切换服务商或更改地址时，页面不会把原地址的密钥发给新地址。千问已实测，DeepSeek 直连仅验证了模拟传输。详见[评测报告](agent-models.md)。
+两种连接均用 `GET /models` 验证密钥，通过 `POST /responses` 咨询。DeepSeek 端点可能返回并行工具调用，服务端会拒绝并行调用。切换服务商或更改地址时，页面不会把原地址的密钥发给新地址。千问已实测，DeepSeek 直连仅验证了模拟传输。详见[评测报告](agent-models.md)。
 
 通过千问调用 `qwen4-max` 时，单、双 Agent 都从[本手可选项](../backend/bpmind/agent/review_choices.py)中选择候选、分路、事实编号和战术短语。程序将必引事实与候选绑定，风险与应对成对列出。模型可弃权，选项越界时拒收，不猜测缺失字段。解码后仍核对交手对象和引用归属。预设措辞减少了格式错误，也限制了战术细节，界面会标明短语来源。
 
@@ -135,7 +138,16 @@ flowchart LR
 
 [回复校验](../backend/bpmind/agent/replies.py)先核对拒答标记、完成状态和工具权限。拒答与正文同时出现时整条拒收。服务商返回的结构残缺、SDK 无法解析时，自动推荐接口返回 HTTP 502，不重试。
 
-推荐问答遇到输出达到上限、未说明原因的中断或正文为空时，分别记录 `output_limit`、`incomplete_reply`、`empty_reply`，展示注明来源的本地方案，轨迹标为 `partial`。拒答、内容过滤和错误工具调用会中止该次问答。逐手评审保留另一方通过核验的意见。
+推荐问答遇到输出达到上限、未说明原因的中断或正文为空时，分别记录 `output_limit`、`incomplete_reply`、`empty_reply`，展示注明来源的本地方案，轨迹标为 `partial`。拒答、内容过滤和越权调用会中止该次问答。逐手评审保留另一方通过核验的意见。
+
+### 工具调用失败后如何处理
+
+普通工具问答通常请求模型两次，分别用于发起查询和引用结果。[纠错规则](../backend/bpmind/agent/recovery.py)复用 LangChain 的 `ToolMessage` 关联原调用编号。模型只收到错误码、字段名和修正提示。服务端保留校验规则和异常详情，不把原始报错写入对话。
+
+- 参数格式或取值无效时，可多请求模型一次，只开放原工具。新调用须更换编号，只改错误字段，并重新通过权限和参数校验。起止日期颠倒时只允许交换两端。引用必须来自最后一次成功查询。
+- 查无记录且模型填入的名称或 ID 未出现在本轮问题中时，可改用问题中明确出现的对象。用户指定的对象确无数据、名称有歧义或关系样本不足时，不自动换人。修正后仍无匹配则直接提示核对。
+- 未授权工具、并行调用、额外参数和超出范围的查询直接拦截。沿用原对象的复盘追问和复盘加本手建议的混合问答不触发模型纠错。每轮仍最多请求模型三次。
+- 数据库短暂锁定等临时读取故障由程序用原参数重读一次。读取权限不足或重读仍失败时停止。前端轨迹区分本地重读和“修正工具参数”。
 
 ### 一次候选查询如何得到证据
 

@@ -21,6 +21,7 @@ const routes = new Map(Object.entries({
   local: "本地核对", agent: "工具查询", direct: "直接回答",
 }));
 const steps = new Map(Object.entries({
+  repair: "修正工具参数",
   model_combined: "合并分析阵容与对手",
   pair_evidence: "核对候选方案与双方可选池", lineup: "阵容分析", opponent: "对手分析",
   model_lineup: "请求阵容分析", model_opponent: "请求对手分析", pair_merge: "核验并汇总评审",
@@ -34,6 +35,7 @@ const steps = new Map(Object.entries({
   get_event_stats: "赛事概况", get_player_stats: "选手统计", get_hero_lane_stats: "历史分路", get_bp_relations: "近期搭配",
 }));
 const reasons = new Map(Object.entries({
+  invalid_arguments: "工具参数格式或取值有误", no_match: "查询对象未匹配", exhausted: "已用完本轮纠错机会",
   disagree: "两方意见不同", local_only: "仅本地核对",
   invalid_reference: "方案或引用编号不符", missing_reference: "缺少必引的补位、争抢或末选依据",
   multiline: "战术字段含换行", hero_mention: "战术推断含英雄名", numeric_claim: "战术推断含数字或胜率",

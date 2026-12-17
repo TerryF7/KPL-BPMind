@@ -54,7 +54,8 @@ def validate_response(message: BaseMessage, turn: BPTurn | None = None, *, follo
     call = calls[0]
     if not (call["id"] or "").strip():
         raise ReplyError("invalid_call")
-    turn.validate_query(call["name"], call["args"])
+    # 先拦截未授权调用。参数由工具中间件在执行前核对，允许一次有界修正。
+    turn.require_tool(call["name"])
     return message
 
 

@@ -68,12 +68,16 @@ class Simulator:
 
         if self.number == 3 and turn.route == "mixed":
             return [_message(turn.reply)]
-        if self.number != 2:
+        results = [part for part in payload["input"] if part.get("type") == "function_call_output"]
+        if self.number == 2 and payload.get("tools") and results:
+            if _result(results[0]).get("error") in ("invalid_arguments", "no_match"):
+                return [_call(turn.tool, turn.args, 2)]
+        if self.number not in (2, 3) or len(results) != self.number - 1:
             raise AssertionError("模拟模型收到未预期的额外请求")
         if turn.fault == "repeat":
             return [_call(turn.tool, turn.args, 2)]
 
-        item, = (part for part in payload["input"] if part.get("type") == "function_call_output")
+        item = results[-1]
         result = _result(item)
         call_id = "wrong_call_id" if turn.fault == "bad_citation" else item["call_id"]
         if turn.tool == "list_legal_heroes":

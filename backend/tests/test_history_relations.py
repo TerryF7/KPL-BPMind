@@ -36,6 +36,13 @@ def history(monkeypatch):
     monkeypatch.setattr(relations, "load_history", lambda **kwargs: data)
 
 
+def test_missing_hero_is_distinct_from_insufficient_samples(history):
+    known = relations.query_hero_relations("合成英雄901", turn=1, **DATES)
+    missing = relations.query_hero_relations("合成英雄999", turn=1, **DATES)
+    assert known["rows"] == missing["rows"] == []
+    assert known["matchedHero"] is True and missing["matchedHero"] is False
+
+
 def test_double_pick_excludes_unavailable_choices_in_both_groups(history):
     rows = relations.query_hero_relations("合成英雄901", turn=6, **DATES)["rows"]
     pair, = [r for r in rows if r["heroIds"] == ["903", "904"]]

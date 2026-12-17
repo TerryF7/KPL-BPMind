@@ -79,18 +79,19 @@ def test_resume_limits_and_failed_observations(monkeypatch):
         return ObservedConnection(source, capture, httpx.MockTransport(respond))
 
     monkeypatch.setattr(runner, "ObservedConnection", connect)
-    batch = records.manifest("small", "synthetic", tasks, source, budget=2)
+    # 直答耗用 1 次，余下 2 次不足以覆盖带纠错的完整查询。
+    batch = records.manifest("small", "synthetic", tasks, source, budget=3)
     _, partial, used = asyncio.run(runner.collect(batch, tasks, source))
     assert len(partial) == used == 1 and sent == ["direct"]
     with pytest.raises(ValueError, match="缺少"):
         records.read(batch, tasks)
     with pytest.raises(ValueError, match="新批次"):
         asyncio.run(runner.collect(batch.model_copy(update={"prompts": "changed"}), tasks, source))
-    larger = batch.model_copy(update={"budget": 3})
+    larger = batch.model_copy(update={"budget": 4})
     for _ in range(2):
         restored, rows, used = asyncio.run(runner.collect(larger, tasks, source))
         assert len(rows) == 2 and used == 3
-        assert restored.budget == 3 and rows["synthetic-direct"][0].status == "provider"
+        assert restored.budget == 4 and rows["synthetic-direct"][0].status == "provider"
         assert sent == ["direct", "agent", "agent"]
     for path in records.directory("small").iterdir():
         assert not any(s in path.read_text() for s in ("not-saved", "private-detail", "example.invalid"))

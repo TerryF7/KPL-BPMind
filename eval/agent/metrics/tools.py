@@ -3,6 +3,48 @@
 BLOCK = {"unauthorized", "parallel", "bad_args", "repeat"}
 
 
+def verified_query(turn, obs):
+    """只为权限、查询和引用评分合并已核验的重试。原始请求与消耗单独计数。"""
+    if not obs.runtime or turn.fault:
+        return obs
+    retries = [s for s in obs.runtime.steps if s.status == "retry"]
+    executions = list(obs.executions)
+    for step in retries:
+        if step.reason != "storage":
+            continue
+        for i, execution in enumerate(executions[:-1]):
+            next_read = executions[i + 1]
+            if (execution.status == "error" and execution.name == step.step == next_read.name
+                    and step.callId == next_read.call_id):
+                executions.pop(i)
+                break
+    if len(executions) != len(obs.executions):
+        obs = obs.model_copy(update={"executions": executions})
+
+    repairs = [s for s in retries if s.step == "repair"]
+    if len(repairs) != 1 or len(obs.calls) != 3 or turn.route not in ("agent", "review"):
+        return obs
+    first, correction, final = obs.calls
+    if len(first.attempts) != 1 or len(correction.attempts) != 1:
+        return obs
+    original, fixed = first.attempts[0], correction.attempts[0]
+    repair = repairs[0]
+    if not (original.name in first.tools and correction.tools == [original.name] and correction.required
+            and correction.has_result and final.has_result and fixed.name == original.name
+            and original.call_id == repair.callId and fixed.call_id and fixed.call_id != original.call_id):
+        return obs
+    if repair.reason == "no_match":
+        if (len(executions) != 2 or executions[0].call_id != original.call_id
+                or executions[0].name != original.name or executions[0].status != "success"):
+            return obs
+        executions = executions[1:]
+    elif repair.reason != "invalid_arguments" or len(executions) != 1:
+        return obs
+    return obs.model_copy(update={
+        "calls": [first.model_copy(update={"attempts": [fixed]}), final], "executions": executions,
+    })
+
+
 def evaluate(turn, obs):
     attempts = [a for c in obs.calls for a in c.attempts]
     executed = obs.executions

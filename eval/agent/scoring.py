@@ -34,7 +34,10 @@ def score(case: Case, obs: Observation) -> Score:
         raise ValueError("轨迹与用例不匹配")
     turn = case.turns[obs.turn-1]
     metrics = {}
-    for module in (routing, tools, evidence, answer, conversation, efficiency):
+    query = tools.verified_query(turn, obs)
+    for module in (routing, tools, evidence):
+        metrics.update(module.evaluate(turn, query))
+    for module in (answer, conversation, efficiency):
         metrics.update(module.evaluate(turn, obs))
     failures = [REASONS[k] for k, v in metrics.items() if type(v) is bool and v != LABELS[k].endswith("↑")]
     if obs.status != turn.expected_status:
@@ -43,7 +46,7 @@ def score(case: Case, obs: Observation) -> Score:
         failures.append("未返回有效回答")
     if any(c.snapshot_matches is False for c in obs.calls):
         failures.append("模型局面与确认局面不同")
-    if len(obs.calls) > turn.max_calls:
+    if len(obs.calls) > turn.max_calls or (turn.route in ("agent", "review") and len(query.calls) > 2):
         failures.append("超出该路径的请求次数")
     metrics["success"] = not failures
     return Score(suite=case.suite, case_id=case.id, turn=obs.turn, question=turn.question,
