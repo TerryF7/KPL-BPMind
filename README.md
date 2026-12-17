@@ -57,7 +57,7 @@ uv run --locked --group analytics uvicorn bpmind.api:app --host 127.0.0.1 --port
 
 切换应用内页面会保留本局对话和输入草稿，刷新网页后清空。战队或年度分路加载失败时仍可手动 BP，在原处重试会保留预选。
 
-直连 DeepSeek 时可用 `deepseek-flash`。通过千问调用本次实测的 DeepSeek 时，选择「千问」并填入 `deepseek-v4.1-flash-1214`。自由问答和模型评审会向所选服务发送问题、局面和证据，可能产生费用。
+直连 DeepSeek 时可用 `deepseek-flash`。自由问答和模型评审会向所选服务发送问题、局面和证据，可能产生费用。
 
 ## Agent 如何辅助 BP
 
