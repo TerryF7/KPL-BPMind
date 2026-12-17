@@ -1,93 +1,69 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="548" viewBox="0 0 1080 548" role="img" aria-labelledby="title desc">
-<title id="title">BP 助手  /  五模型实测</title><desc id="desc">比较 44 项模型问答通过数、80 局双 Agent 完整交付数、双 Agent 每题响应时间中位数和第 95 百分位数。</desc>
-<g font-family="Inter, Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Arial Unicode MS, sans-serif" style="font-variant-numeric:tabular-nums">
-<rect x="1" y="1" width="1078" height="546" rx="20" fill="#FFFFFF" stroke="#E3DEEB"/>
-<rect x="32" y="29" width="6" height="26" rx="3" fill="#7346AF" stroke="none"/>
-<text x="52" y="50" font-size="26" font-weight="700" fill="#231F2A" text-anchor="start">BP 助手  /  五模型实测</text>
-<text x="1048" y="49" font-size="17" font-weight="600" fill="#585565" text-anchor="end">KPL-BPMind    ·    2026.12.16</text>
-<line x1="32" y1="78" x2="1048" y2="78" stroke="#E8E5EF" stroke-width="1" stroke-linecap="round"/>
-<text x="32" y="116" font-size="18" font-weight="600" fill="#231F2A" text-anchor="start">模型</text>
-<text x="259" y="116" font-size="18" font-weight="600" fill="#231F2A" text-anchor="start">问答通过</text>
-<text x="478" y="116" font-size="18" font-weight="600" fill="#231F2A" text-anchor="start">双 Agent 完整交付</text>
-<text x="710" y="116" font-size="18" font-weight="600" fill="#231F2A" text-anchor="start">双 Agent 耗时</text>
-<text x="32" y="144" font-size="16" font-weight="400" fill="#6B6678" text-anchor="start">同题对照</text>
-<text x="259" y="144" font-size="16" font-weight="400" fill="#6B6678" text-anchor="start">44 项任务</text>
-<text x="478" y="144" font-size="16" font-weight="400" fill="#6B6678" text-anchor="start">80 局逐手评审</text>
-<circle cx="717" cy="138" r="5" fill="#7346AF" stroke="none" stroke-width="2"/>
-<text x="730" y="144" font-size="16" font-weight="500" fill="#585565" text-anchor="start">P50</text>
-<circle cx="789" cy="138" r="5" fill="white" stroke="#7346AF" stroke-width="2.4"/>
-<text x="802" y="144" font-size="16" font-weight="500" fill="#585565" text-anchor="start">P95</text>
-<text x="1047" y="144" font-size="16" font-weight="400" fill="#6B6678" text-anchor="end">单位  秒</text>
-<rect x="18" y="161" width="1044" height="56" rx="9" fill="#F7F6FB" stroke="none"/>
-<text x="32" y="195" font-size="19" font-weight="600" fill="#231F2A" text-anchor="start">GPT-6.2 Sol</text>
-<rect x="259" y="184" width="119" height="10" rx="5" fill="#E7E4EF" stroke="none"/>
-<rect x="259" y="184" width="116.295" height="10" rx="5" fill="#1068BC" stroke="none"/>
-<text x="452" y="195" font-size="19" font-weight="600" fill="#231F2A" text-anchor="end">43 / 44</text>
-<rect x="478" y="184" width="119" height="10" rx="5" fill="#E7E4EF" stroke="none"/>
-<rect x="478" y="184" width="117.513" height="10" rx="5" fill="#7346AF" stroke="none"/>
-<text x="671" y="195" font-size="19" font-weight="600" fill="#231F2A" text-anchor="end">79 / 80</text>
-<line x1="715" y1="189" x2="914" y2="189" stroke="#DDD9E7" stroke-width="2" stroke-linecap="round"/>
-<line x1="770.083" y1="189" x2="800.451" y2="189" stroke="#A789CE" stroke-width="4" stroke-linecap="round"/>
-<circle cx="800.451" cy="189" r="4.7" fill="white" stroke="#7346AF" stroke-width="2.3"/>
-<circle cx="770.083" cy="189" r="5" fill="#7346AF" stroke="none" stroke-width="2"/>
-<text x="1046" y="195" font-size="18" font-weight="600" fill="#231F2A" text-anchor="end">4.15 / 6.44</text>
-<text x="32" y="254" font-size="19" font-weight="600" fill="#231F2A" text-anchor="start">GPT-6 Luna</text>
-<rect x="259" y="243" width="119" height="10" rx="5" fill="#E7E4EF" stroke="none"/>
-<rect x="259" y="243" width="116.295" height="10" rx="5" fill="#1068BC" stroke="none"/>
-<text x="452" y="254" font-size="19" font-weight="600" fill="#231F2A" text-anchor="end">43 / 44</text>
-<rect x="478" y="243" width="119" height="10" rx="5" fill="#E7E4EF" stroke="none"/>
-<rect x="478" y="243" width="117.513" height="10" rx="5" fill="#7346AF" stroke="none"/>
-<text x="671" y="254" font-size="19" font-weight="600" fill="#231F2A" text-anchor="end">79 / 80</text>
-<line x1="715" y1="248" x2="914" y2="248" stroke="#DDD9E7" stroke-width="2" stroke-linecap="round"/>
-<line x1="825.458" y1="248" x2="902.286" y2="248" stroke="#A789CE" stroke-width="4" stroke-linecap="round"/>
-<circle cx="902.286" cy="248" r="4.7" fill="white" stroke="#7346AF" stroke-width="2.3"/>
-<circle cx="825.458" cy="248" r="5" fill="#7346AF" stroke="none" stroke-width="2"/>
-<text x="1046" y="254" font-size="18" font-weight="600" fill="#231F2A" text-anchor="end">8.33 / 14.12</text>
-<rect x="18" y="279" width="1044" height="56" rx="9" fill="#F7F6FB" stroke="none"/>
-<text x="32" y="313" font-size="19" font-weight="600" fill="#231F2A" text-anchor="start">GPT-5.4 Mini</text>
-<rect x="259" y="302" width="119" height="10" rx="5" fill="#E7E4EF" stroke="none"/>
-<rect x="259" y="302" width="110.886" height="10" rx="5" fill="#1068BC" stroke="none"/>
-<text x="452" y="313" font-size="19" font-weight="600" fill="#231F2A" text-anchor="end">41 / 44</text>
-<rect x="478" y="302" width="119" height="10" rx="5" fill="#E7E4EF" stroke="none"/>
-<rect x="478" y="302" width="113.05" height="10" rx="5" fill="#7346AF" stroke="none"/>
-<text x="671" y="313" font-size="19" font-weight="600" fill="#231F2A" text-anchor="end">76 / 80</text>
-<line x1="715" y1="307" x2="914" y2="307" stroke="#DDD9E7" stroke-width="2" stroke-linecap="round"/>
-<line x1="745.991" y1="307" x2="762.415" y2="307" stroke="#A789CE" stroke-width="4" stroke-linecap="round"/>
-<circle cx="762.415" cy="307" r="4.7" fill="white" stroke="#7346AF" stroke-width="2.3"/>
-<circle cx="745.991" cy="307" r="5" fill="#7346AF" stroke="none" stroke-width="2"/>
-<text x="1046" y="313" font-size="18" font-weight="600" fill="#231F2A" text-anchor="end">2.34 / 3.57</text>
-<text x="32" y="372" font-size="19" font-weight="600" fill="#231F2A" text-anchor="start">Qwen4 Max</text>
-<rect x="155" y="352" width="80" height="26" rx="6" fill="#F1EAFB" stroke="none"/>
-<text x="195" y="371" font-size="15" font-weight="600" fill="#633698" text-anchor="middle">预设短语</text>
-<rect x="259" y="361" width="119" height="10" rx="5" fill="#E7E4EF" stroke="none"/>
-<rect x="259" y="361" width="116.295" height="10" rx="5" fill="#1068BC" stroke="none"/>
-<text x="452" y="372" font-size="19" font-weight="600" fill="#231F2A" text-anchor="end">43 / 44</text>
-<rect x="478" y="361" width="119" height="10" rx="5" fill="#E7E4EF" stroke="none"/>
-<rect x="478" y="361" width="117.513" height="10" rx="5" fill="#7346AF" stroke="none"/>
-<text x="671" y="372" font-size="19" font-weight="600" fill="#231F2A" text-anchor="end">79 / 80</text>
-<line x1="715" y1="366" x2="914" y2="366" stroke="#DDD9E7" stroke-width="2" stroke-linecap="round"/>
-<line x1="740.618" y1="366" x2="756.618" y2="366" stroke="#A789CE" stroke-width="4" stroke-linecap="round"/>
-<circle cx="756.618" cy="366" r="4.7" fill="white" stroke="#7346AF" stroke-width="2.3"/>
-<circle cx="740.618" cy="366" r="5" fill="#7346AF" stroke="none" stroke-width="2"/>
-<text x="1046" y="372" font-size="18" font-weight="600" fill="#231F2A" text-anchor="end">1.93 / 3.14</text>
-<rect x="18" y="397" width="1044" height="56" rx="9" fill="#F7F6FB" stroke="none"/>
-<text x="32" y="431" font-size="19" font-weight="600" fill="#231F2A" text-anchor="start">DeepSeek V4.1 Flash</text>
-<rect x="259" y="420" width="119" height="10" rx="5" fill="#E7E4EF" stroke="none"/>
-<rect x="259" y="420" width="110.886" height="10" rx="5" fill="#1068BC" stroke="none"/>
-<text x="452" y="431" font-size="19" font-weight="600" fill="#231F2A" text-anchor="end">41 / 44</text>
-<rect x="478" y="420" width="119" height="10" rx="5" fill="#E7E4EF" stroke="none"/>
-<rect x="478" y="420" width="75.8625" height="10" rx="5" fill="#7346AF" stroke="none"/>
-<text x="671" y="431" font-size="19" font-weight="600" fill="#231F2A" text-anchor="end">51 / 80</text>
-<line x1="715" y1="425" x2="914" y2="425" stroke="#DDD9E7" stroke-width="2" stroke-linecap="round"/>
-<line x1="733.388" y1="425" x2="738.111" y2="425" stroke="#A789CE" stroke-width="4" stroke-linecap="round"/>
-<circle cx="738.111" cy="425" r="4.7" fill="white" stroke="#7346AF" stroke-width="2.3"/>
-<circle cx="733.388" cy="425" r="5" fill="#7346AF" stroke="none" stroke-width="2"/>
-<text x="1046" y="431" font-size="18" font-weight="600" fill="#231F2A" text-anchor="end">1.39 / 1.74</text>
-<text x="715" y="476" font-size="15" font-weight="400" fill="#6B6678" text-anchor="middle">0</text>
-<text x="781.333" y="476" font-size="15" font-weight="400" fill="#6B6678" text-anchor="middle">5</text>
-<text x="847.667" y="476" font-size="15" font-weight="400" fill="#6B6678" text-anchor="middle">10</text>
-<text x="914" y="476" font-size="15" font-weight="400" fill="#6B6678" text-anchor="middle">15</text>
-<line x1="32" y1="493" x2="1048" y2="493" stroke="#E8E5EF" stroke-width="1" stroke-linecap="round"/>
-<text x="32" y="526" font-size="16" font-weight="400" fill="#585565" text-anchor="start">问答剔除 71 项本地任务。双 Agent 耗时含失败。Qwen4 Max 仅在评审时使用预设短语，完整交付不代表战术优劣。</text>
-</g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="500" viewBox="0 0 1080 500" role="img" aria-labelledby="title desc">
+<title id="title">五款模型，谁能更快给出两份有效意见？</title><desc id="desc">问答按整题验收。双路评审要求阵容与对手的意见都通过核验，耗时包含失败样本。</desc>
+<g font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif" style="font-variant-numeric:tabular-nums">
+<rect x="0" y="0" width="1080.00" height="500" rx="22" fill="#f6f6fc"/>
+<rect x="30" y="29" width="7.00" height="32" rx="3" fill="#7043bc"/>
+<text x="52" y="55" font-size="31" fill="#1c203a" font-weight="730" text-anchor="start">五款模型，谁能更快给出两份有效意见？</text>
+<text x="1043" y="52" font-size="17" fill="#565f7a" font-weight="600" text-anchor="end">KPL-BPMind   /   2026.12.17</text>
+<text x="32" y="91" font-size="18" fill="#565f7a" font-weight="500" text-anchor="start">问答按整题验收。双路评审要求阵容与对手的意见都通过核验，耗时包含失败样本。</text>
+<text x="37" y="134" font-size="18" fill="#565f7a" font-weight="640" text-anchor="start">模型</text>
+<text x="260" y="134" font-size="18" fill="#565f7a" font-weight="640" text-anchor="start">模型问答通过 ↑</text>
+<text x="520" y="134" font-size="18" fill="#565f7a" font-weight="640" text-anchor="start">双路完整交付 ↑</text>
+<text x="785" y="134" font-size="18" fill="#565f7a" font-weight="640" text-anchor="start">双路 P50 秒 ↓</text>
+<rect x="20" y="150" width="1040.00" height="58" rx="10" fill="#fff"/>
+<text x="37" y="186" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">GPT-6.2 Sol</text>
+<rect x="260" y="174" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="260" y="174" width="136.82" height="11" rx="6" fill="#2366c4"/>
+<text x="412" y="187" font-size="20" fill="#2366c4" font-weight="680" text-anchor="start">43/44</text>
+<rect x="520" y="174" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="520" y="174" width="138.25" height="11" rx="6" fill="#7043bc"/>
+<text x="672" y="187" font-size="20" fill="#7043bc" font-weight="680" text-anchor="start">79/80</text>
+<rect x="785" y="174" width="176.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="785" y="174" width="84.46" height="11" rx="6" fill="#08796e"/>
+<text x="973" y="187" font-size="20" fill="#08796e" font-weight="680" text-anchor="start">3.84</text>
+<rect x="20" y="211" width="1040.00" height="58" rx="10" fill="#eeeff9"/>
+<text x="37" y="247" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">GPT-6 Luna</text>
+<rect x="260" y="235" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="260" y="235" width="136.82" height="11" rx="6" fill="#2366c4"/>
+<text x="412" y="248" font-size="20" fill="#2366c4" font-weight="680" text-anchor="start">43/44</text>
+<rect x="520" y="235" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="520" y="235" width="140.00" height="11" rx="6" fill="#7043bc"/>
+<text x="672" y="248" font-size="20" fill="#7043bc" font-weight="680" text-anchor="start">80/80</text>
+<rect x="785" y="235" width="176.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="785" y="235" width="172.70" height="11" rx="6" fill="#08796e"/>
+<text x="973" y="248" font-size="20" fill="#08796e" font-weight="680" text-anchor="start">7.85</text>
+<rect x="20" y="272" width="1040.00" height="58" rx="10" fill="#fff"/>
+<text x="37" y="308" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">GPT-5.4 Mini</text>
+<rect x="260" y="296" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="260" y="296" width="136.82" height="11" rx="6" fill="#2366c4"/>
+<text x="412" y="309" font-size="20" fill="#2366c4" font-weight="680" text-anchor="start">43/44</text>
+<rect x="520" y="296" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="520" y="296" width="127.75" height="11" rx="6" fill="#7043bc"/>
+<text x="672" y="309" font-size="20" fill="#7043bc" font-weight="680" text-anchor="start">73/80</text>
+<rect x="785" y="296" width="176.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="785" y="296" width="46.09" height="11" rx="6" fill="#08796e"/>
+<text x="973" y="309" font-size="20" fill="#08796e" font-weight="680" text-anchor="start">2.10</text>
+<rect x="20" y="333" width="1040.00" height="58" rx="10" fill="#eeeff9"/>
+<text x="37" y="369" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">Qwen4 Max</text>
+<rect x="260" y="357" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="260" y="357" width="136.82" height="11" rx="6" fill="#2366c4"/>
+<text x="412" y="370" font-size="20" fill="#2366c4" font-weight="680" text-anchor="start">43/44</text>
+<rect x="520" y="357" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="520" y="357" width="136.50" height="11" rx="6" fill="#7043bc"/>
+<text x="672" y="370" font-size="20" fill="#7043bc" font-weight="680" text-anchor="start">78/80</text>
+<rect x="785" y="357" width="176.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="785" y="357" width="39.73" height="11" rx="6" fill="#08796e"/>
+<text x="973" y="370" font-size="20" fill="#08796e" font-weight="680" text-anchor="start">1.81</text>
+<rect x="20" y="394" width="1040.00" height="58" rx="10" fill="#fff"/>
+<text x="37" y="430" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">DeepSeek Flash</text>
+<rect x="260" y="418" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="260" y="418" width="130.45" height="11" rx="6" fill="#2366c4"/>
+<text x="412" y="431" font-size="20" fill="#2366c4" font-weight="680" text-anchor="start">41/44</text>
+<rect x="520" y="418" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="520" y="418" width="91.00" height="11" rx="6" fill="#7043bc"/>
+<text x="672" y="431" font-size="20" fill="#7043bc" font-weight="680" text-anchor="start">52/80</text>
+<rect x="785" y="418" width="176.00" height="11" rx="6" fill="#dfe2ef"/>
+<rect x="785" y="418" width="27.83" height="11" rx="6" fill="#08796e"/>
+<text x="973" y="431" font-size="20" fill="#08796e" font-weight="680" text-anchor="start">1.27</text>
+<text x="35" y="480" font-size="17" fill="#565f7a" font-weight="500" text-anchor="start">Qwen4 Max 使用预设战术短语。其余模型生成自由短评。完整交付率不衡量战术优劣。</text>
+</g></svg>

@@ -14,6 +14,8 @@
 
 `uv run --locked python -m eval.agent.pairs.replay 批次名` 读取同一批次中已完成的单路和双路答卷，对比原自适应策略与当前分流的完整交付数、请求数和总 Token。重放不调用模型，不推算并发延迟或战术优劣。
 
+**受限纠错验证**　运行 `uv run --locked pytest -q eval/tests/agent/test_challenges.py -k test_intent`。2026-12-17 测试十名英雄，每名各替换一次英雄名、英雄 ID、赛事 ID、起始日和截止日。50/50 个错误调用均在目标查询前被拦截，随后每题只执行一次正确查询。修正参数由测试脚本提供，不能据此推算真实模型恢复率。
+
 ### 主套件
 
 在项目根目录用 Python 3.12 和 uv 运行。评估代码、题库和测试随仓库提供，答卷、脱敏轨迹和生成的报告保留在本地。使用现有 LangChain、Pydantic、httpx 和 pytest，无需另建评估服务。
@@ -66,7 +68,7 @@ uv run --locked python -m eval.agent.pairs --compare turns-a bans-b --ban-only -
 uv run --locked python -m eval.agent.pairs --run turns-a --with-bans bans-b
 ```
 
-真实采集须经授权，将 `--mock` 换成 `--live --max-calls N` 并用新批次名。单、双 Agent 总输出上限均为 4,000 Token，按一题三次请求计算，80 题最多 240 次，40 道禁用题最多 120 次。自适应在调用前冻结选择，复用同题对应结果，不额外请求。分流与应用一致，比较已知争抢人数、双方分路出场最高项和红方末选空间。即使模型交付失败也不切组。
+真实采集须经授权，将 `--mock` 换成 `--live --max-calls N` 并用新批次名。单、双 Agent 总输出上限均为 4,000 Token，按一题三次请求计算，80 题最多 240 次，40 道禁用题最多 120 次。基础自适应在调用前冻结选择，复用同题对应结果，不额外请求。基础分流比较已知争抢人数、双方分路出场最高项和红方末选空间。即使模型交付失败也不切组。应用中的特定模型分流另用上方的分流重放命令核对。
 
 报告分列真实窗口、模拟补位和各手次。耗时从建立会话计至核验完成，不含构造候选。`--with-bans` 核对题面、模型、端点摘要、预算、分流和数据版本后，将禁用复测与原选人结果合并到独立报告。保留两份原始答卷。完整交付、分歧和引用匹配都不能衡量战术优劣。
 
@@ -101,7 +103,7 @@ uv run --locked python -m eval.agent.pairs --compare pairs-b pairs-c --arm dual
 
 - 固定种子 20261216 打乱年总普通局，逐题轮换第 6、8、18 手，每局只取一个有候选的窗口。`--offset 30` 从第 31 题开始，不复用前 30 个入选小局。全量空窗率仍看上面的 714 窗口评估。
 - 采集可用 `--arm single` 或 `--arm dual` 只跑一组。gpt-6-luna 的 `--live --low-effort` 只在对照批次切换推理强度。切换设置须新建批次。每批同题先后顺序交替，最多并行三题。整题预留，余额不足时停在题间。中断保留已完成的结果，已认领而未完成的组按上限占用，不重试。模型接口异常会停止认领新题。用相同批次与配置续跑。
-- 本地 `data/assessment/agent/<run>/pairs.json` 仅含批次信息、公开候选、事实、通过校验的展示意见和诊断，未通过的草稿不落盘。复算从快照读取，不重新生成题面或调用模型。报告位于 `data/verification/agent/<run>/`。
+- 本地 `data/assessment/agent/{run}/pairs.json` 仅含批次信息、公开候选、事实、通过校验的展示意见和诊断，未通过的草稿不落盘。复算从快照读取，不重新生成题面或调用模型。报告位于 `data/verification/agent/{run}/`。
 - 同题比较核对题面、数据版本、预算与调用模式。另报双方均完整交付的交集和逐题结果。用量缺报时，`paired-usage.md` 单列双方都报告用量的题，包括已计量的失败。比较争抢对象和末选原文，未知单列。多出的分歧不等于更好的战术判断。
 - `alignment` 独立读取存档中的展示文字，核对两名搭档、预判对象和反制分路。依次报告可查交手的意见数（`available`）、直接引用数（`direct`）、对阵双方吻合数（`aligned`）、仅作背景数（`background`）。`--check` 遇到错配、无法识别的旧格式或某角色完全缺席时失败。单题漏交由上面的评审完整性检查负责。核对不能判定技能和打法是否有效。
 
@@ -145,8 +147,8 @@ uv run --locked python -m eval.agent.pairs.blind --run pairs-b --model-ratings
 
 | 目录 | 文件 | 用途 |
 |---|---|---|
-| `data/assessment/agent/<run>/` | `manifest.json`、`traces.jsonl` | 版本、范围、预算与逐轮脱敏轨迹 |
-| `data/verification/agent/<run>/` | `report.md`、`metrics.json` | 各题组逐轮指标和有效分母 |
+| `data/assessment/agent/{run}/` | `manifest.json`、`traces.jsonl` | 版本、范围、预算与逐轮脱敏轨迹 |
+| `data/verification/agent/{run}/` | `report.md`、`metrics.json` | 各题组逐轮指标和有效分母 |
 | 同上 | `tasks.md` | 区分常规任务与故障注入，按整段对话统计完成情况 |
 | 同上 | `cases.csv`、`failures.md` | 逐轮检查结果、失败状态及原因，用题号和轮次定位轨迹 |
 
