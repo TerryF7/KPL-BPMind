@@ -13,7 +13,6 @@ from ..draft.decision import decision
 from ..draft.lanes import double_pick
 from ..draft.pair_review import prepare_review, review_route
 from ..history.lanes import with_match_lanes
-from ..history.patches import retrieve
 from ..history.tournament import LookupProblem
 from ..model.connection import (
     PROVIDER_URLS, CoachError, ModelConnection, model_session, normalize_base_url, prepare_model, probe_connection,
@@ -66,8 +65,6 @@ async def _consult(request, connect):
         async def ask(subtask, **kw):
             return await answer(subtask, connect(), **kw)
 
-        if evidence := retrieve(position, question):
-            return await _knowledge(question, evidence, connect)
         if question.strip("。！？ ") == "重试本手建议":
             telemetry.route("direct")
             return await ask(request, draft_only=True)
@@ -107,25 +104,6 @@ async def _consult(request, connect):
     reply = await asyncio.to_thread(local_report, request)
     telemetry.record("local_check", "ok", ms=telemetry.elapsed(start))
     return ChatAnswer(reply=reply)
-
-
-async def _knowledge(question, evidence, connect):
-    telemetry.route("knowledge", max_requests=1)
-    matched = evidence.startswith("【正式服公告")
-    telemetry.record("knowledge", "ok" if matched else "clarify", reason=None if matched else "missing_data")
-    if not matched or not re.search(r"怎么用|如何使用|怎么应对|如何应对|战术建议", question):
-        return ChatAnswer(reply=evidence)
-    await prepare_model()
-    from openai import APIError
-    from ..agent.knowledge import application
-
-    try:
-        async with model_session(connect(), max_tokens=512) as model:
-            suggestion = await application(model, question, evidence)
-    except (ValueError, CoachError, APIError):
-        telemetry.record("knowledge", "partial", kind="answer", reason="unavailable")
-        return ChatAnswer(reply=evidence + "\n战术建议暂不可用。")
-    return ChatAnswer(reply=evidence + "\n\n【战术推断】" + suggestion)
 
 
 async def _research(request, question, connect, ask):

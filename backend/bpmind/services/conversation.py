@@ -34,7 +34,7 @@ def bounded_request(request: ChatRequest) -> ChatRequest:
         # 旧协议的历史分路和近期关系只有文本，不带可验证的复盘 scope。
         if not (answer.review or answer.comparison) and (
             re.search(r"历史|历年|赛季|赛事|职业|KPL|总决赛|杯赛|20\d{2}", question.content, re.I)
-            or re.search(r"分路来自赛事标注|比赛服版本未知|在这项赛事走|【赛事对比|【正式服公告|【赛事复盘", answer.content)
+            or re.search(r"分路来自赛事标注|比赛服版本未知|在这项赛事走|【赛事对比|【赛事复盘", answer.content)
         ):
             continue
         size += len(question.prompt_content.encode()) + len(answer.content.encode())

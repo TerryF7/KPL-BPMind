@@ -9,6 +9,7 @@ from bpmind.draft.pair_review import prepare_review, review_route
 from eval.agent import records
 from eval.agent.pair_review import audit
 from eval.agent.pairs import alignment, batch, report, runner, stages
+from eval.agent.pairs.replay import replay
 
 
 @pytest.mark.parametrize("turn", [6, 8, 18])
@@ -45,12 +46,10 @@ def test_turn_harness_replays_routes_and_isolates_simulated_prefixes(monkeypatch
     current = batch.Batch.create("turns", questions, ["single", "dual"], None, None)
     asyncio.run(runner.collect(current, {h.id: h.name for h in request.roster}))
     stored = batch.read("turns")
-    from eval.agent.pairs.replay import replay
-    replayed = replay(stored, stored)
-    assert replayed["异构双路"][:2] == (20, 40)
+    replayed = replay(stored)
+    assert set(replayed) == {"原自适应", "当前自适应"}
+    assert replayed["原自适应"][:2] == (20, 20 + sum(q.dual for q in stored.questions))
     assert replayed["当前自适应"] == replayed["原自适应"]
-    with pytest.raises(ValueError, match="题面"):
-        replay(stored, stored.model_copy(update={"plan": "different"}))
     assert all(not group["problems"] for group in alignment.audit(stored).values())
     text, stats = report.render(report.groups(stored))
     assert "模拟连选补位" in text and stored.used == 60

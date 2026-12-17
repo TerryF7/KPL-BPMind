@@ -122,31 +122,6 @@ def test_mismatched_metric_uses_verified_row(client, question, monkeypatch):
     assert "盾山 普通局胜率" in result["reply"] and "BP 率" not in result["reply"]
 
 
-@pytest.mark.parametrize("text,expected", [
-    ("S41盾山二技能怎么改的？", "托举期间"),
-    ("S43元歌被动有什么调整？", "随英雄等级成长"),
-    ("S41元歌被动有什么调整？", "定时"),
-    ("S42盾山技能", "没有可核对"),
-    ("S43廉颇被动", "未收录"),
-    ("盾山大招", "请指定"),
-])
-def test_versioned_local_knowledge(client, question, text, expected):
-    question["messages"][0]["content"] = text
-    result = client.post(PATH, json=question).json()
-    assert expected in result["reply"]
-
-
-def test_patch_cutoff_and_inference_separation(client, question, monkeypatch):
-    question["messages"][0]["content"] = "S41盾山二技能怎么用"
-    requests = sdk_scenario(monkeypatch, lambda *_: [assistant_message("托举队友时优先调整站位。")])
-    question["context"]["bpReference"] = {"decisionDate": "2025-09-25"}
-    assert "没有可核对" in client.post(PATH, json=question).json()["reply"] and not requests
-    del question["context"]["bpReference"]
-    answer = client.post(PATH, json=question).json()["reply"]
-    assert "taptap.cn" in answer and "【战术推断】" in answer
-    assert len(requests) == 1 and "托举期间" in str(requests[0]) and "legalHeroes" not in str(requests[0])
-
-
 def test_model_profile_only_changes_the_verified_adaptive_route():
     from bpmind.model.connection import ModelConnection
     from bpmind.schemas import ReviewRoute

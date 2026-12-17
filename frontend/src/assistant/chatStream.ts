@@ -16,13 +16,13 @@ const statuses = new Map(Object.entries({
   cached: "复用结果", retry: "重试", cancelled: "已取消", timeout: "超时",
 }));
 const routes = new Map(Object.entries({
-  knowledge: "版本公告", draft_review: "本手评审",
+  draft_review: "本手评审",
   pair_review: "双选评审", clarify: "补充信息", mixed: "复盘与本手", review: "赛事复盘", comparison: "跨届比较",
   local: "本地核对", agent: "工具查询", direct: "直接回答",
 }));
 const steps = new Map(Object.entries({
   repair: "修正工具参数", metric_plan: "选择对比指标", research_plan: "核对对比范围",
-  verify_facts: "核对所问指标", research_read: "查询对比数据", memory: "核对追问范围", knowledge: "检索版本公告",
+  verify_facts: "核对所问指标", research_read: "查询对比数据", memory: "核对追问范围",
   model_combined: "合并分析阵容与对手",
   pair_evidence: "核对候选方案与双方可选池", lineup: "阵容分析", opponent: "对手分析",
   model_lineup: "请求阵容分析", model_opponent: "请求对手分析", pair_merge: "核验并汇总评审",
