@@ -4,13 +4,14 @@ from collections import Counter
 from collections.abc import Iterator
 from heapq import nsmallest
 from itertools import combinations, product
+from math import prod, sqrt
 from typing import NamedTuple
 
 from kpl_core.rules import TURNS, WINDOWS
 
 from ..history.advice import Season
 from ..schemas import Context, Side
-from .lanes import Gaps, contested, fitted_options
+from .lanes import Gaps, contested, double_pick, fitted_options
 
 
 class Candidate(NamedTuple):
@@ -64,21 +65,35 @@ def _lift(data, key):
     return (data.allies[key] - expected) / (data.allies[key] + expected + 8)
 
 
+def _context_factor(data: Season, hero: str, allies, enemies):
+    """对已确认阵容分别计算平滑共现比，避免选人越多乘数越大。"""
+    def ratio(other, friendly):
+        # 同队约占一半，异队且后选约占四分之一。只作频次基准，不表示因果克制。
+        expected = data.picks[hero] * data.picks[other] / ((2 if friendly else 4) * data.mass)
+        observed = data.allies[tuple(sorted((hero, other)))] if friendly else data.versus[hero, other]
+        return (observed + 4) / (expected + 4)
+
+    own = prod(ratio(a, True) for a in allies) ** (1 / len(allies)) if allies else 1
+    opposing = prod(ratio(e, False) for e in enemies) ** (1 / len(enemies)) if enemies else 1
+    return own * opposing
+
+
 def _pick_scorer(data, heroes, friendly, enemy):
     # 同一局面中，候选与已选英雄的关系只算一次。双选另计两名候选间的共现。
     def edge(key):
         return (2 * data.wins[key] - data.versus[key]) / (data.versus[key] + 12)
 
-    allies = {h: tuple(_lift(data, tuple(sorted((h, p)))) for p in friendly) for h in heroes}
-    foes = {h: tuple(edge((h, p)) for p in enemy) for h in heroes}
+    allies = {h: sum(_lift(data, tuple(sorted((h, p)))) for p in friendly) for h in heroes}
+    foes = {h: sum(edge((h, p)) for p in enemy) for h in heroes}
 
     def score(ids):
-        synergy, counter = allies[ids[0]], foes[ids[0]]
         if len(ids) == 2:
-            synergy += allies[ids[1]] + (_lift(data, tuple(sorted(ids))),)
-            counter += foes[ids[1]]
-        ally = sum(synergy) / len(synergy) if synergy else 0
-        vs = sum(counter) / len(counter) if counter else 0
+            a, b = ids
+            ally = (allies[a] + allies[b] + _lift(data, ids)) / (2 * len(friendly) + 1)
+            vs = (foes[a] + foes[b]) / (2 * len(enemy)) if enemy else 0
+        else:
+            ally = allies[ids[0]] / len(friendly) if friendly else 0
+            vs = foes[ids[0]] / len(enemy) if enemy else 0
         return .08 * ally + .06 * vs
 
     return score
@@ -107,6 +122,11 @@ class Ranking:
         self.rows = {row["heroId"]: row for row in choices["rows"]} if choices else {}
         default = .00001 if choices else 1
         self.strengths = {h.id: self._strength(h.id, default) for h in position.legal_heroes if h.lanes}
+        self.double_round = None
+        if choices and data and data.mass and double_pick(position) and data.windows[choices["round"]]:
+            self.double_round = choices["round"]
+            for hero in self.strengths.keys() & self.rows.keys():
+                self.strengths[hero] *= _context_factor(data, hero, self.allies, self.enemies)
 
     def _strength(self, hero: str, default: float) -> float:
         row = self.rows.get(hero, {})
@@ -129,22 +149,27 @@ class Ranking:
         pick_score = (_pick_scorer(data, self.strengths, self.allies, self.enemies)
                       if self.picking and data and data.mass else None)
         familiarity = {key: value / (value + 6) for key, value in self.mastery.items()}
+        factors = data.double_factors(self.double_round) if self.double_round is not None else {}
         for assignment, fit in fitted_options(self.position, gaps):
-            ids = tuple(h.id for h, _ in assignment)
-            lanes = tuple(lane for _, lane in assignment)
+            a, first = assignment[0]
+            ids, lanes = (a.id,), (first,)
+            key = ids
+            strength = self.strengths[a.id]
+            known = familiarity.get((a.id, first), 0)
+            if len(assignment) == 2:
+                b, second = assignment[1]
+                ids, lanes = (a.id, b.id), (first, second)
+                key = ids if a.id < b.id else (b.id, a.id)
+                joint = factors.get(key, 1) if a.id in self.rows and b.id in self.rows else 1
+                strength = sqrt(strength * self.strengths[b.id] * joint)
+                known = (known + familiarity.get((b.id, second), 0)) / 2
             partner = protected = None
             relations = 0
             if pick_score:
-                relations = pick_score(ids)
+                relations = pick_score(key)
             elif self.targeted_ban and data and data.mass:
                 relations, partner, protected = _ban_signals(data, ids[0], lanes[0], self.allies, self.enemies)
-            # 英雄偏好取几何平均，队伍熟悉度取算术平均。
-            strength, known = 1.0, 0.0
-            for hero, lane in assignment:
-                strength *= self.strengths[hero.id]
-                known += familiarity.get((hero.id, lane), 0)
-            base = strength ** (1 / len(ids))
-            score = base * fit * (1 + relations + .05 * (known / len(ids)))
+            score = strength * fit * (1 + relations + .05 * known)
             yield Candidate(score, ids, lanes, partner, protected)
 
     def best(self, gaps: Gaps, limit: int) -> list[Candidate]:

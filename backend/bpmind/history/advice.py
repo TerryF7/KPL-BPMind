@@ -45,6 +45,9 @@ class Season:
     windows: Counter = field(default_factory=Counter)
     blocked: Counter = field(default_factory=Counter)
     chosen: Counter = field(default_factory=Counter)
+    # 同轮一次选定两人，键为 (轮次, 无序英雄对)。与最终同队分开统计。
+    double_picks: Counter = field(default_factory=Counter)
+    double_games: Counter = field(default_factory=Counter)
     picks: Counter = field(default_factory=Counter)
     bans: Counter = field(default_factory=Counter)
     allies: Counter = field(default_factory=Counter)
@@ -61,6 +64,21 @@ class Season:
     victories: Counter = field(default_factory=Counter)
 
     _window_rows: dict[int, list[dict]] = field(default_factory=dict, init=False, repr=False, compare=False)
+    _double_factors: dict[int, dict[tuple[str, str], float]] = field(
+        default_factory=dict, init=False, repr=False, compare=False)
+
+    def double_factors(self, number: int) -> dict[tuple[str, str], float]:
+        """同一冻结窗口共用平滑共现比。只缓存历史出现过的英雄，不按请求扩表。"""
+        if number not in self._double_factors:
+            slots = 2 * self.windows[number]
+            chosen = {h: self.chosen[number, h] for h in sorted(self.names) if self.chosen[number, h]}
+            factors = {}
+            # 独立抽取两个席位，不区分选取顺序，因此分母是两倍窗口数。
+            for a, b in combinations(chosen, 2):
+                expected = chosen[a] * chosen[b] / slots
+                factors[a, b] = (self.double_picks[number, (a, b)] + 2) / (expected + 2)
+            self._double_factors[number] = factors
+        return self._double_factors[number]
 
     @cached_property
     def team_appearances(self) -> Counter:
@@ -143,6 +161,10 @@ def season(before: date, half_life: int | None = HALF_LIFE) -> Season:
                     for h in selected:
                         if h not in pos.blocked:
                             result.chosen[pos.number, h] += w
+                    if len(selected) == 2 and pos.kind == "pick" and not pos.blocked.intersection(selected):
+                        key = pos.number, tuple(sorted(selected))
+                        result.double_picks[key] += w
+                        result.double_games[key] += 1
     return result
 
 

@@ -1,0 +1,67 @@
+"""双选候选的分母、配对与固定样本边界。"""
+
+import json
+from collections import Counter
+from contextlib import closing
+from datetime import date
+
+import pytest
+
+from backend.tests.test_pair_evidence import request_at
+from bpmind.history.advice import season, weight
+from eval.agent.pairs import ranking
+from kpl_core import dataset
+
+
+def test_counts_use_only_prior_games_in_the_same_double_pick_window():
+    cutoff = date(2026, 1, 14)
+    with closing(dataset.connect()) as db:
+        rows = db.execute("""
+            SELECT turn_number, min(hero_id), max(hero_id), date(start_time)
+            FROM matches JOIN games USING(match_key) JOIN bp_actions USING(game_key)
+            WHERE start_time >= '2026-01-01' AND end_time < ? AND end_time > start_time
+              AND order_status='turn_ranges' AND action='pick' AND order_min < order_max
+            GROUP BY game_key, turn_number HAVING count(*)=2
+        """, (cutoff.isoformat(),)).fetchall()
+    raw, weighted = Counter(), Counter()
+    for n, a, b, day in rows:
+        raw[n, (a, b)] += 1
+        weighted[n, (a, b)] += weight(date.fromisoformat(day), cutoff)
+    snapshot = season(cutoff)
+    assert len(rows) == 15
+    assert snapshot.double_games == raw
+    assert dict(snapshot.double_picks) == pytest.approx(dict(weighted))
+
+
+def test_original_sample_is_frozen_by_game_and_turn(tmp_path, monkeypatch):
+    groups = dict(ranking.samples())
+    assert len(groups["20260004"]) == 30 and sum(map(len, groups.values())) == 90
+    data = json.loads(ranking.SAMPLES.read_text())
+    data["20260004"]["8"][0] = data["20260004"]["6"][0]
+    bad = tmp_path / "invalid.json"
+    bad.write_text(json.dumps(data))
+    monkeypatch.setattr(ranking, "SAMPLES", bad)
+    with pytest.raises(ValueError, match="小局重复"):
+        list(ranking.samples())
+
+
+def test_reachable_checks_pool_and_lanes_without_changing_request():
+    ctx = request_at(18).context
+    assert ranking.reachable(ctx, ["101", "102"])
+    assert not ranking.reachable(ctx, ["101", "103"])
+    assert not ranking.reachable(ctx, ["101", "999"])
+    assert len(ctx.legal_heroes) == 4
+
+
+def test_only_whole_pair_counts_and_empty_windows_remain_in_denominator():
+    rows = [dict(target=["101", "102"], pairs=pairs, ns=1000000, reachable=bool(pairs)) for pairs in (
+        [], [["101", "103"], ["102", "104"]], [["101", "103"], ["101", "102"]])]
+    assert ranking.summary(rows) == [3, 2, 2, 0, 1, "33.33%", "4/6", "1.00", "1.00"]
+
+
+@pytest.mark.parametrize("field", ["context", "match", "game", "target", "turn", "fixed"])
+def test_pairing_rejects_mismatched_inputs(field):
+    row = dict(league="20260004", match="1", game="2", turn=6, fixed=True,
+               context="original", target=["101", "102"])
+    with pytest.raises(ValueError, match="不能配对"):
+        ranking.report([row], [{**row, field: "changed"}])

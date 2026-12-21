@@ -1,6 +1,6 @@
 """逐手评审的本地依据。规则和历史查询均在模型请求前完成。"""
 
-from kpl_core.rules import blocked_by_pick
+from kpl_core.rules import WINDOWS, blocked_by_pick
 
 from ..history.advice import season_for
 from ..model.connection import CoachError
@@ -164,8 +164,16 @@ def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
         matchup_actors, team_games = None, {}
         if data and data.games and all(data.names.get(h) == names[h] for h in ids):
             if pair:
-                games = data.together[tuple(sorted(ids))]
-                add("duo", "lineup", f"两名候选在当年 {data.games} 局普通局中同队 {games} 局。", f"全赛事同队{games}/{data.games}局")
+                pair_ids = tuple(sorted(ids))
+                games = data.together[pair_ids]
+                detail = f"两名候选在当年 {data.games} 局普通局中同队 {games} 局。"
+                brief = f"全赛事同队{games}/{data.games}局"
+                window = WINDOWS.index((ctx.turn, ctx.turn + 1)) + 1
+                if data.windows[window]:
+                    joint = data.double_games[window, pair_ids]
+                    detail += f"在第 {ctx.turn}–{ctx.turn + 1} 手一起选出 {joint} 局。"
+                    brief += f" 同轮双选{joint}局"
+                add("duo", "lineup", detail, brief)
             elif ctx.turn in (7, 9, 19) and data.names.get(ctx.history[-1].hero_id) == ctx.history[-1].hero:
                 prior = ctx.history[-1]
                 games = data.together[tuple(sorted([ids[0], prior.hero_id]))]

@@ -118,14 +118,26 @@ def fitted_options(position: Context, gaps: Gaps, *, anchor: Hero | None = None,
         return
 
     if anchor is None:
+        if primary_only:
+            # 年度双选同分时按英雄 ID 排序，避免前端图鉴顺序影响首组和展示。
+            candidates.sort(key=lambda item: item[0].id)
         groups = combinations(candidates, 2)
         blocked = {hero.id: blocked_by_pick(hero.id) for hero, _ in candidates}
     else:
         first = (anchor, supports(anchor))
+        if not first[1]:
+            return
         groups = ((first, item) for item in candidates)
         blocked = {anchor.id: blocked_by_pick(anchor.id)}
     for (a, left), (b, right) in groups:
         if b.id in blocked[a.id]:
+            continue
+        if primary_only:
+            # 年度推荐每人只有一个主分路，直接查两路能否同时补位。
+            (la, wa), (lb, wb) = left[0], right[0]
+            support = allowed.get((la, lb))
+            if support is not None:
+                yield ((a, la), (b, lb)), support * (wa * wb)
             continue
         best = None
         # 支持度相同时优先按搭档的分路顺序，与首人锁定后的单选保持一致。
