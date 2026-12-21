@@ -141,6 +141,43 @@ function historyDatabase() {
   return db;
 }
 
+test("on-demand files match the full export for inconsistent sides, unregistered teams and hero aliases", () => {
+  const db = historyDatabase();
+  try {
+    db.exec(`
+      INSERT INTO matches VALUES
+        ('1','10','常规赛','2026-06-01',3,2,0),
+        ('report:2','11',NULL,'2026-08-01',3,2,0);
+      INSERT INTO games VALUES
+        ('a','1',1,'1','样例','2','样例',1,NULL,'count_complete','turn_ranges',10,10),
+        ('b','1',2,'3','丙','1','样例',2,NULL,'count_complete','turn_ranges',10,10),
+        ('report:2:1','report:2',1,'1','样例',NULL,'乙',1,NULL,'count_complete','turn_ranges',10,10),
+        ('report:2:2','report:2',2,NULL,'乙','1','样例',2,NULL,'count_complete','turn_ranges',10,10);
+      INSERT INTO lineups VALUES
+        ('b',1,'101','旧名','选手甲','打野'), ('a',1,'101','新名','选手乙','中路'),
+        ('a',1,'202','选用时名称',NULL,'中路'), ('report:2:1',2,'103','示例英雄',NULL,NULL);
+      INSERT INTO bp_actions VALUES
+        ('b',1,'202','禁用时名称','ban',2), ('a',2,'202','旧名','ban',1),
+        ('report:2:1',2,'202',NULL,'ban',2), ('b',1,NULL,NULL,'ban',1),
+        ('report:2:2',1,'203','仅禁用','ban',2);
+    `);
+    const files = readTeamFiles(db);
+    const index: TeamIndex = JSON.parse(files.get("index")!);
+    assert.deepEqual(index.heroes, { "101": "新名", "103": "示例英雄", "202": "禁用时名称", "203": "仅禁用" });
+    assert.ok(files.has("series-report-2"));
+    const [flagged]: HistoryMatch[] = JSON.parse(files.get("2")!);
+    assert.ok(flagged.flagged);
+    assert.equal(flagged.games.length, 2);
+    for (const [key, json] of files) {
+      assert.deepEqual([...readTeamFiles(db, key)], [[key, json]]);
+    }
+    assert.equal(readTeamFiles(db, "999").size, 0);
+    assert.equal(readTeamFiles(db, "series-report-1").size, 0);
+  } finally {
+    db.close();
+  }
+});
+
 test("static export disambiguates namesakes and does not promote seasonal participants into the picker roster", () => {
   const db = historyDatabase();
   try {

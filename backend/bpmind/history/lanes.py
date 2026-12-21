@@ -28,9 +28,9 @@ def query_hero_lanes(
         "start": start.isoformat() if start else None,
         "end": end.isoformat() if end else None,
     }
-    # 有赛事限制时用 SQLite 的 CROSS JOIN 固定从赛事到出场的索引查找顺序。
-    # 跨赛事查询仍允许优化器先按英雄筛选出场。所有用户输入都只通过参数绑定。
-    scoped = league_id is not None or params["league_name"] is not None
+    # 单届或一年内的查询先筛系列赛，避免扫描全库出场记录。跨度更大时允许先按英雄过滤。
+    short_range = start is not None and end is not None and (end - start).days <= 365
+    scoped = league_id is not None or params["league_name"] is not None or short_range
     sql = QUERY.read_text(encoding="utf-8").format(join="CROSS JOIN" if scoped else "JOIN")
     with closing(connect(database)) as db:
         return [dict(row) for row in db.execute(sql, params)]

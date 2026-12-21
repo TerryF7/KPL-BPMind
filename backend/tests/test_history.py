@@ -71,6 +71,14 @@ def test_lane_filters_match_normalized_league_names_and_require_both_criteria():
     assert query_hero_lanes(league_name="' OR 1=1 --") == []
 
 
+def test_lane_date_range_matches_full_event_without_a_league_filter():
+    # 此区间仅有年总，日期过滤和按届过滤应返回相同的英雄、分路及顺序。
+    dates = dict(start=date(2026, 10, 2), end=date(2026, 11, 30))
+    rows = query_hero_lanes(**dates)
+    assert rows == query_hero_lanes(league_id="20260004")
+    assert query_hero_lanes(hero_name="盾山", **dates) == [r for r in rows if r["hero_id"] == "509"]
+
+
 def test_lanes_exclude_unknown_from_share_but_count_duplicate_labels(tmp_path):
     database = tmp_path / "lanes.sqlite3"
     db = sqlite3.connect(database)

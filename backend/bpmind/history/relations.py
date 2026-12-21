@@ -1,16 +1,18 @@
 """从近期 KPL 禁选提取搭配和后续选择，频率差只描述职业队的决策。"""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date
+from functools import lru_cache
 from itertools import combinations
 from pathlib import Path
 
 from kpl_core.competitions import MAX_DAYS
+from kpl_core.dataset import resolve_database
 from kpl_core.rules import TURNS, WINDOWS, blocked_by_pick
 
 from .drafts import Draft, History, load_history
-from .temporal import support
+from .temporal import DRAFT_WINDOWS, support
 
 
 # 观察门槛用于抑制单场偶然选择，不代表通过统计显著性检验。
@@ -67,30 +69,34 @@ def _evidence(kind, anchors, choices, hits, total, base_hits, base_total, window
 
 def _partners(history: History, anchors: set[str], candidates: set[str]):
     # 同队共现按单方阵容统计，不假定 B 是在 A 之后选的，也不称为可选率。
-    lineups = []
+    if not anchors or not candidates:
+        return
+    appearances = Counter()
+    together = defaultdict(list)
     for game in history.drafts:
         for side, team in enumerate(game.teams, 1):
             picked = frozenset(hero for hero, turn in zip(game.heroes, TURNS, strict=True)
                                if turn == (side, "pick"))
-            lineups.append(_Opportunity(game, team, frozenset(), frozenset(), frozenset(), picked))
-    for anchor in sorted(anchors):
-        group = [o for o in lineups if anchor in o.selected]
-        together = defaultdict(list)
-        for o in group:
-            for hero in (o.selected & candidates) - {anchor}:
-                together[hero].append(o)
-        for hero, hits in together.items():
-            if len(hits) >= MIN_HITS:
-                row = _evidence("partner", {anchor}, {hero}, hits, len(group),
-                                sum(hero in o.selected for o in lineups), len(lineups))
-                if row:
-                    yield row
+            # 基线包含双方所有阵容，样例只需保留出现目标英雄的阵容。
+            appearances.update(picked)
+            for anchor in anchors & picked:
+                lineup = _Opportunity(game, team, frozenset(), frozenset(), frozenset(), picked)
+                for hero in (picked & candidates) - {anchor}:
+                    together[anchor, hero].append(lineup)
+    for (anchor, hero), hits in together.items():
+        if len(hits) >= MIN_HITS:
+            row = _evidence("partner", {anchor}, {hero}, hits, appearances[anchor],
+                            appearances[hero], 2 * len(history.drafts))
+            if row:
+                yield row
 
 
 def _responses(history, window, own, enemy, candidates, locked):
     """只比较相同阵营和手次，分母排除当时已不可操作的目标。"""
-    observations = [_opportunity(game, window) for game in history.drafts]
     pick = TURNS[window[0] - 1][1] == "pick"
+    if not enemy and (pick or not own):
+        return
+    observations = [_opportunity(game, window) for game in history.drafts]
     groups = [("response" if pick else "breakup", enemy, "enemy")]
     if not pick:
         groups.append(("protect", own, "own"))
@@ -138,9 +144,18 @@ def _report(history: History | None, start: date, before: date, rows: list[dict]
     }
 
 
+@lru_cache(maxsize=len(DRAFT_WINDOWS))
+def _rolling_history(database: Path, start: date, before: date) -> History | None:
+    """只复用已校验发布库的普通局。每次查询独立计算候选、分母和时效。"""
+    return load_history(start=start, before=before, database=database, across_leagues=True)
+
+
 def _recent(start, before, league_id, match_ids, database, decision, across_leagues):
     if not start < before <= decision or (decision - start).days > MAX_DAYS:
         raise ValueError(f"参考范围须为 1 至 {MAX_DAYS} 天。")
+    if (across_leagues and database is None and league_id is None and match_ids is None
+            and before == decision and (before - start).days in DRAFT_WINDOWS):
+        return _rolling_history(resolve_database(), start, before)
     return load_history(start=start, before=before, league_id=league_id,
                         match_ids=match_ids, database=database, across_leagues=across_leagues)
 

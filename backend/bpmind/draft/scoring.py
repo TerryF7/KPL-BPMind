@@ -1,8 +1,7 @@
 """候选计分。只返回方案、分数和关联英雄，展示文字由 decision 生成。"""
 
+from bisect import insort
 from collections import Counter
-from collections.abc import Iterator
-from heapq import nsmallest
 from itertools import combinations, product
 from math import prod, sqrt
 from typing import NamedTuple
@@ -14,6 +13,12 @@ from ..schemas import Context, Side
 from .double import DoublePreference, alternatives
 from .lanes import Gaps, contested, double_pick, fitted_options
 
+ALLY_WEIGHT = .08
+OPPONENT_WEIGHT = .06
+MASTERY_WEIGHT = .05
+# 同队共现、后选交手的平滑比值均不超过 1，分路熟悉度也不超过 1。
+MAX_PICK_MULTIPLIER = 1 + (ALLY_WEIGHT + OPPONENT_WEIGHT) + MASTERY_WEIGHT
+
 
 class Candidate(NamedTuple):
     score: float
@@ -22,6 +27,9 @@ class Candidate(NamedTuple):
     # 二轮禁用可能拆散对方搭档，或保护己方已选英雄。
     partner: str | None
     protected: str | None
+
+    def sort_key(self):
+        return -self.score, self.ids
 
 
 def next_pick_side(position: Context) -> Side | None:
@@ -94,7 +102,7 @@ def _pick_scorer(data, heroes, friendly, enemy):
         else:
             ally = allies[ids[0]] / len(friendly) if friendly else 0
             vs = foes[ids[0]] / len(enemy) if enemy else 0
-        return .08 * ally + .06 * vs
+        return ALLY_WEIGHT * ally + OPPONENT_WEIGHT * vs
 
     return score
 
@@ -159,40 +167,61 @@ class Ranking:
             multiplier *= 1 + .1 * heat
         return prior * multiplier
 
-    def _candidates(self, gaps: Gaps) -> Iterator[Candidate]:
+    def _top(self, gaps: Gaps, count: int) -> list[Candidate]:
+        """保留按分数降序、同分按 ID 升序排列的短名单。末位分数是后续候选的入围下限。"""
+        if count <= 0:
+            return []
         data = self.data
         pick_score = (_pick_scorer(data, self.strengths, self.allies, self.enemies)
                       if self.picking and data and data.mass else None)
         familiarity = {key: value / (value + 6) for key, value in self.mastery.items()}
+        ranked: list[Candidate] = []
+        cutoff = 0.0
         for assignment, fit in fitted_options(self.position, gaps):
-            a, first = assignment[0]
-            ids, lanes = (a.id,), (first,)
-            key = ids
-            strength = self.strengths[a.id]
-            known = familiarity.get((a.id, first), 0)
+            hero, first = assignment[0]
+            a = hero.id
             if len(assignment) == 2:
-                b, second = assignment[1]
-                ids, lanes = (a.id, b.id), (first, second)
-                key = ids if a.id < b.id else (b.id, a.id)
-                joint = self.double.pair_factor(key) if self.double and a.id in self.rows and b.id in self.rows else 1
-                other = self.strengths[b.id]
+                other, second = assignment[1]
+                b = other.id
+                ids = a, b
+                key = ids if a < b else (b, a)
+                joint = self.double.pair_factor(key) if self.double and a in self.rows and b in self.rows else 1
                 if self.lane_strengths:
-                    strength, other = self.strength(a.id, first), self.strength(b.id, second)
-                strength = sqrt(strength * other * joint)
-                known = (known + familiarity.get((b.id, second), 0)) / 2
+                    strength = self.strength(a, first) * self.strength(b, second)
+                else:
+                    strength = self.strengths[a] * self.strengths[b]
+                base = sqrt(strength * joint) * fit
+                # 组合与分路系数已计入。即使剩余加成取满也无法入围时才跳过，平分仍比较 ID。
+                if base * MAX_PICK_MULTIPLIER < cutoff:
+                    continue
+                lanes = first, second
+                known = (familiarity.get((a, first), 0) + familiarity.get((b, second), 0)) / 2
+            else:
+                ids = key = (a,)
+                lanes = (first,)
+                base = self.strengths[a] * fit
+                known = familiarity.get((a, first), 0)
             partner = protected = None
             relations = 0
             if pick_score:
                 relations = pick_score(key)
             elif self.targeted_ban and data and data.mass:
                 relations, partner, protected = _ban_signals(data, ids[0], lanes[0], self.allies, self.enemies)
-            score = strength * fit * (1 + relations + .05 * known)
-            yield Candidate(score, ids, lanes, partner, protected)
+            score = base * (1 + relations + MASTERY_WEIGHT * known)
+            if len(ranked) == count and (score < cutoff or (score == cutoff and ids >= ranked[-1].ids)):
+                continue
+            candidate = Candidate(score, ids, lanes, partner, protected)
+            insort(ranked, candidate, key=Candidate.sort_key)
+            if len(ranked) > count:
+                ranked.pop()
+            if len(ranked) == count:
+                cutoff = ranked[-1].score
+        return ranked
 
     def best(self, gaps: Gaps, limit: int) -> list[Candidate]:
         # 仅在滚动窗口双选中扩大备选范围，最终仍只交付 limit 组。
         count = max(12, limit) if self.double else limit
-        ranked = nsmallest(count, self._candidates(gaps), key=lambda c: (-c.score, c.ids))
+        ranked = self._top(gaps, count)
         if not self.double:
             return ranked
         selected = alternatives(ranked, limit, late=self.double.late)

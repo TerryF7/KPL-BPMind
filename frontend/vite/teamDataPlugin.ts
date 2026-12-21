@@ -32,13 +32,40 @@ type PickRow = ActionRow & {
   hero_id: string; hero_name: string; player_name: string | null; position_name: string | null;
 };
 
-// Read only the published tables. Local archives stay out of the site.
-export function readTeamFiles(db: DatabaseSync) {
+function readHeroes(db: DatabaseSync) {
+  // The release normally has one name per ID. Only aliases need the full export's
+  // tie-break: the last named ban, falling back to the last lineup entry.
+  const rows = db.prepare(`
+    SELECT DISTINCT hero_id, hero_name FROM lineups
+    UNION ALL
+    SELECT DISTINCT hero_id, hero_name FROM bp_actions NOT INDEXED WHERE action = 'ban'
+  `);
+  const alias = db.prepare(`
+    SELECT coalesce(
+      (SELECT hero_name FROM bp_actions WHERE hero_id = ? AND action = 'ban' AND hero_name <> ''
+       ORDER BY game_key DESC, order_min DESC LIMIT 1),
+      (SELECT hero_name FROM lineups WHERE hero_id = ? ORDER BY rowid DESC LIMIT 1)
+    ) AS name
+  `);
+  const heroes: Record<string, string> = {};
+  for (const { hero_id, hero_name } of rows.iterate() as Iterable<Pick<ActionRow, "hero_id" | "hero_name">>) {
+    if (!hero_id || !hero_name) continue;
+    heroes[hero_id] = heroes[hero_id] && heroes[hero_id] !== hero_name
+      ? alias.get(hero_id, hero_id)!.name as string : hero_name;
+  }
+  return heroes;
+}
+
+// Select whole series, including any inconsistent games that need to be flagged.
+function readMatches(db: DatabaseSync, team?: string) {
   const games = new Map<string, HistoryGame>();
   const matches = new Map<string, HistoryMatch>();
   const leagues = new Map<string, string>();
   const names = new Map<string, string>();
-  const heroes: Record<string, string> = {};
+  const series = team?.startsWith("series-") ? team.slice("series-".length).replace("-", ":") : undefined;
+  const filter = series ? "WHERE m.match_key = ?" : team
+    ? "WHERE m.match_key IN (SELECT match_key FROM games WHERE blue_team_id = ? OR red_team_id = ?)" : "";
+  const params = series ? [series] : team ? [team, team] : [];
   // match_data_issues describes the original feed. Check the reviewed scores and official game numbers.
   const rows = db.prepare(`
     SELECT g.game_key, g.game_id, g.source_url, m.match_key, m.match_id,
@@ -53,10 +80,11 @@ export function readTeamFiles(db: DatabaseSync) {
             OR NOT ((g.blue_team_id IS m.team1_id AND g.red_team_id IS m.team2_id)
                  OR (g.blue_team_id IS m.team2_id AND g.red_team_id IS m.team1_id))) AS incomplete
     FROM games g JOIN matches m USING (match_key) JOIN leagues l USING (league_id)
+    ${filter}
     WINDOW series AS (PARTITION BY m.match_key)
     ORDER BY m.start_time DESC, m.match_key DESC, g.game_number IS NULL, g.game_number, g.game_key
   `);
-  for (const row of rows.iterate() as Iterable<GameRow>) {
+  for (const row of rows.iterate(...params) as Iterable<GameRow>) {
     if (!leagues.has(row.league_id)) leagues.set(row.league_id, row.league_name);
     for (const [id, name] of [[row.blue_team_id, row.blue_team_name], [row.red_team_id, row.red_team_name]]) {
       if (id && name && !names.has(id)) names.set(id, name);
@@ -84,17 +112,31 @@ export function readTeamFiles(db: DatabaseSync) {
     games.set(row.game_key, game);
     match.games.push(game);
   }
+  return { games, matches, leagues, names };
+}
 
+function readLineups(db: DatabaseSync, games: Map<string, HistoryGame>, scoped: boolean) {
+  const heroes: Record<string, string> = {};
+  const filter = "game_key IN (SELECT value FROM json_each(?))";
+  const params = scoped ? [JSON.stringify([...games.keys()])] : [];
   function side(id: string, camp: number) {
     const game = games.get(id)!;
     return camp === 1 ? game.blue : game.red;
   }
-  for (const row of db.prepare("SELECT game_key, camp, hero_id, hero_name, player_name, position_name FROM lineups").iterate() as Iterable<PickRow>) {
+  const picks = db.prepare(`
+    SELECT game_key, camp, hero_id, hero_name, player_name, position_name FROM lineups
+    ${scoped ? "WHERE " + filter : ""} ORDER BY rowid
+  `);
+  for (const row of picks.iterate(...params) as Iterable<PickRow>) {
     heroes[row.hero_id] = row.hero_name;
     side(row.game_key, row.camp).picks.push([row.hero_id, row.player_name, row.position_name]);
   }
   // Ban ranges are singletons. Use hero IDs for stable display when no order is available.
-  for (const row of db.prepare("SELECT game_key, camp, hero_id, hero_name FROM bp_actions WHERE action = 'ban' ORDER BY game_key, order_min, hero_id").iterate() as Iterable<ActionRow>) {
+  const bans = db.prepare(`
+    SELECT game_key, camp, hero_id, hero_name FROM bp_actions WHERE action = 'ban'
+    ${scoped ? "AND " + filter : ""} ORDER BY game_key, order_min, hero_id
+  `);
+  for (const row of bans.iterate(...params) as Iterable<ActionRow>) {
     if (row.hero_id && row.hero_name) heroes[row.hero_id] = row.hero_name;
     side(row.game_key, row.camp).bans.push(row.hero_id);
   }
@@ -103,7 +145,14 @@ export function readTeamFiles(db: DatabaseSync) {
       team.picks.sort((a, b) => laneRank(a[2]) - laneRank(b[2]));
     }
   }
+  return heroes;
+}
 
+// Pages exports the entire release. Vite needs only the requested JSON file.
+export function readTeamFiles(db: DatabaseSync, key?: string) {
+  const team = key === "index" ? undefined : key;
+  const { games, matches, leagues, names } = readMatches(db, team);
+  const heroes = key === "index" ? readHeroes(db) : readLineups(db, games, team !== undefined);
   const byTeam = new Map<string, HistoryMatch[]>();
   const dates = [];
   for (const match of matches.values()) {
@@ -118,6 +167,11 @@ export function readTeamFiles(db: DatabaseSync) {
     }
   }
   const files = new Map<string, string>();
+  if (team) {
+    const history = byTeam.get(team);
+    if (history) files.set(team, JSON.stringify(history));
+    return files;
+  }
   const duplicates = new Set<string>();
   const seen = new Set<string>();
   for (const name of names.values()) {
@@ -125,7 +179,7 @@ export function readTeamFiles(db: DatabaseSync) {
     seen.add(name);
   }
   const teams = Array.from(byTeam, ([id, history]) => {
-    files.set(id, JSON.stringify(history));
+    if (!key) files.set(id, JSON.stringify(history));
     const name = names.get(id) ?? `战队 ${id}`;
     const profile = profiles.get(id);
     const identity = profile?.name === name ? profile : undefined;
@@ -145,9 +199,9 @@ export function readTeamFiles(db: DatabaseSync) {
   return files;
 }
 
-function releaseFiles(database: string) {
+function releaseFiles(database: string, key?: string) {
   const db = new DatabaseSync(database, { readOnly: true });
-  try { return readTeamFiles(db); }
+  try { return readTeamFiles(db, key); }
   finally { db.close(); }
 }
 
@@ -157,18 +211,18 @@ export function teamDataPlugin(prepareDatabase: () => string): Plugin {
     configureServer(server) {
       let database = prepareDatabase();
       let modified = statSync(database).ctimeMs;
-      let files: Map<string, string> | undefined;
+      const files = new Map<string, string>();
       server.middlewares.use(server.config.base + "team-data", (req, res, next) => {
         const key = /^\/(index|\d+|series-(?:api|report)-\d+)\.json(?:\?.*)?$/.exec(req.url ?? "")?.[1];
         if (!key) return next();
         if (statSync(database, { throwIfNoEntry: false })?.ctimeMs !== modified) {
           database = prepareDatabase();
           modified = statSync(database).ctimeMs;
-          files = undefined;
+          files.clear();
         }
-        files ??= releaseFiles(database);
-        const json = files.get(key);
+        const json = files.get(key) ?? releaseFiles(database, key).get(key);
         if (!json) return next();
+        files.set(key, json);
         res.setHeader("Content-Type", "application/json; charset=utf-8");
         res.setHeader("Cache-Control", "no-cache");
         res.end(json);

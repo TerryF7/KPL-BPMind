@@ -8,10 +8,10 @@ from bpmind.draft.double import DoublePreference, alternatives
 from bpmind.draft.lanes import fitted_options, recommendation_gaps
 from bpmind.draft.late import fill_history, prior_for, supported
 from bpmind.draft.pair_review import prepare_review
-from bpmind.draft.scoring import Candidate, _context_factor
+from bpmind.draft.scoring import Candidate, Ranking, _context_factor
 from bpmind.history.advice import Season
 from bpmind.model.round import tactical_reason
-from bpmind.schemas import BPReference
+from bpmind.schemas import BPReference, Hero
 from kpl_core.rules import WINDOWS
 
 
@@ -80,6 +80,33 @@ def test_primary_only_generation_matches_exhaustive_assignment_when_lanes_are_un
     assert options(True) == options(False) == [([("102", "游走"), ("581", "中路")], 1.0)]
     missing = next(h for h in ctx.legal_heroes if not h.lanes)
     assert not list(fitted_options(ctx, gaps, anchor=missing))
+
+
+def test_pair_cutoff_preserves_late_challengers_and_ties():
+    # 前十二组同分。后来的组合中，一组远低于门槛，另一组靠搭档加成反超。
+    ctx = request_at(6).context
+    lanes = {"100": "游走", **{str(i): "中路" for i in range(101, 115)}}
+    ctx.legal_heroes = [Hero(id=h, name=h, roles=[], lanes=[lane]) for h, lane in lanes.items()]
+    ctx.lane_sample["counts"].update({h: {lane: 20} for h, lane in lanes.items()})
+    data = Season(mass=100)
+    data.windows[6] = 100
+    data.picks.update(dict.fromkeys(lanes, 20))
+    data.allies["100", "114"] = 15
+    prior = {"113": .001, "114": .09}
+    choices = dict(round=6, rows=[dict(heroId=h, turn=prior.get(h, .1)) for h in lanes])
+    ranking = Ranking(ctx, ctx.side, data, choices)
+    gaps = recommendation_gaps(ctx, ctx.side)
+    exhaustive = ranking._top(gaps, 14)
+    assert len(exhaustive) == 14
+    assert exhaustive[0].ids == ("100", "114")
+    assert exhaustive[-1].ids == ("100", "113")
+    assert ranking._top(gaps, 12) == exhaustive[:12]
+
+    # 无年度样本时沿用题面顺序枚举，后出现的同分小 ID 仍能入围。
+    ctx._lane_sample = None
+    ctx.legal_heroes[1:] = reversed(ctx.legal_heroes[1:])
+    plain = Ranking(ctx, ctx.side, None, None)
+    assert [c.ids for c in plain.best(gaps, 3)] == [("100", "101"), ("100", "102"), ("100", "103")]
 
 
 def test_team_pair_share_accounts_for_games_and_ignores_unseen_teams():

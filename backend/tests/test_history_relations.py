@@ -1,6 +1,7 @@
 """合成 17 局 BP，6 局出现目标英雄，另 11 局用于比较。"""
 
-from datetime import date
+from datetime import date, timedelta
+from unittest.mock import Mock
 
 import pytest
 
@@ -9,6 +10,7 @@ from bpmind.history.drafts import Draft, History
 
 
 DATES = {"start": date(2026, 8, 1), "before": date(2026, 9, 1)}
+ROLLING = dict(start=DATES["before"] - timedelta(days=90), before=DATES["before"], across_leagues=True)
 
 
 @pytest.fixture
@@ -34,6 +36,54 @@ def history(monkeypatch):
     names = {hero: f"合成英雄{hero}" for game in drafts for hero in game.heroes}
     data = History("20260003", "合成赛事", tuple(drafts), names, 0)
     monkeypatch.setattr(relations, "load_history", lambda **kwargs: data)
+    return data
+
+
+@pytest.fixture
+def rolling_history(history, monkeypatch, tmp_path):
+    load = Mock(return_value=history)
+    resolve = Mock(return_value=tmp_path / "release")
+    monkeypatch.setattr(relations, "load_history", load)
+    monkeypatch.setattr(relations, "resolve_database", resolve)
+    yield load, resolve
+    relations._rolling_history.cache_clear()
+
+
+def test_rolling_history_reused_across_queries_but_evidence_is_independent(rolling_history, tmp_path):
+    load, resolve = rolling_history
+    first = relations.query_hero_relations("901", turn=6, **ROLLING)
+    first["heroes"].clear()
+    first["rows"].clear()
+    result = relations.query_turn_relations(
+        turn=7, own={"903": "合成英雄903"}, enemy={"901": "合成英雄901"},
+        legal={"904": "合成英雄904"}, locked="903", **ROLLING,
+    )
+    assert result["heroes"]["904"] == "合成英雄904"
+    assert any(row["heroIds"] == ["903", "904"] for row in result["rows"])
+    load.assert_called_once_with(database=resolve.return_value, **ROLLING)
+    assert resolve.call_count == 2
+
+    resolve.return_value = tmp_path / "fallback"
+    relations.query_hero_relations("901", turn=6, **ROLLING)
+    relations.query_hero_relations("901", turn=6, **dict(ROLLING, start=DATES["before"] - timedelta(days=180)))
+    tomorrow = dict(ROLLING, start=ROLLING["start"] + timedelta(days=1), before=ROLLING["before"] + timedelta(days=1))
+    relations.query_hero_relations("901", turn=6, **tomorrow)
+    assert load.call_count == 4
+
+
+def test_explicit_scopes_bypass_rolling_history_and_failed_reads_are_retried(rolling_history):
+    load, resolve = rolling_history
+    load.side_effect = OSError("暂不可用")
+    with pytest.raises(OSError):
+        relations.query_hero_relations("901", **ROLLING)
+    load.side_effect = None
+    assert relations.query_hero_relations("901", **ROLLING)["rows"]
+    for options in (dict(database=resolve.return_value), dict(league_id="20260003"),
+                    dict(match_ids=()), dict(across_leagues=False), DATES):
+        load.reset_mock()
+        for _ in range(2):
+            relations.query_hero_relations("901", turn=6, **(ROLLING | options))
+        assert load.call_count == 2
 
 
 def test_missing_hero_is_distinct_from_insufficient_samples(history):
