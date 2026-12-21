@@ -1,7 +1,5 @@
 """第 18 手跨赛事回放。仅使用本地排序，不增加线上评审或调参赛事。"""
 
-from eval.shared.estimates import delta, interval
-
 from ..pair_review import replay_windows
 from ..records import digest
 from . import ranking
@@ -34,25 +32,18 @@ def compare(current, baseline):
     if (current["excluded"] != baseline["excluded"]
             or ranking.identity(current["rows"]) != ranking.identity(baseline["rows"])):
         raise ValueError("题面、历史目标或排除范围不同，不能配对")
-    hits, common = [], []
     recovered = lost = newly_hit = 0
     for new, old in zip(current["rows"], baseline["rows"], strict=True):
-        a, b = new["pairs"], old["pairs"]
         if new["reachable"] and not old["reachable"]:
             recovered += 1
-            newly_hit += int(new["target"] in a)
+            newly_hit += int(new["target"] in new["pairs"])
         if old["reachable"] and not new["reachable"]:
             lost += 1
-        key = new["league"], new["match"]
-        hits.append((key, int(new["target"] in a) - int(old["target"] in b)))
-        if len(a) == len(b) == 3:
-            common.append((key, int(ranking.shared(a)) - int(ranking.shared(b))))
-    gains = sum(x > 0 for _, x in hits)
-    losses = sum(x < 0 for _, x in hits)
-    return (f"真实组合新增可入选 {recovered} 题，失去 {lost} 题。前三新增命中 {gains} 题、失去 {losses} 题。"
-            f"其中 {newly_hit} 题来自新增可入选范围。共用率差值只计两版都有三组的 {len(common)} 题。"
-            f"按系列赛配对重抽 2,000 次，变化及 95% 区间以百分点计。"
-            f"共用率 {delta(interval(common), points=True)}，Recall@3 {delta(interval(hits), points=True)}。")
+    return (f"真实组合新增可入选 {recovered} 题，其中 {newly_hit} 题进入前三，失去可入选资格 {lost} 题。"
+            "按系列赛配对重抽 2,000 次，变化及 95% 区间以百分点计。\n\n"
+            f"- {ranking.late_overlap_change(current['rows'], baseline['rows'])}。\n"
+            f"- {ranking.recall_change(current['rows'], baseline['rows'], 1)}。\n"
+            f"- {ranking.recall_change(current['rows'], baseline['rows'], 3)}。")
 
 
 def report(current, baseline=None):

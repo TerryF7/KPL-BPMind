@@ -193,7 +193,10 @@ class Ranking:
         # 仅在滚动窗口双选中扩大备选范围，最终仍只交付 limit 组。
         count = max(12, limit) if self.double else limit
         ranked = nsmallest(count, self._candidates(gaps), key=lambda c: (-c.score, c.ids))
-        return alternatives(ranked, limit, late=self.double.late) if self.double else ranked
+        if not self.double:
+            return ranked
+        selected = alternatives(ranked, limit, late=self.double.late)
+        return self.double.prioritize(selected)
 
     def pick_links(self, ids):
         """按评分使用的共现强度和交手样本选出展示对象，只为入选方案计算。"""

@@ -128,7 +128,11 @@ def test_transfer_separates_newly_reachable_targets_from_reranking():
                target=["a", "d"], reachable=True, pairs=[["a", "b"], ["a", "c"], ["a", "d"]])
     baseline = dict(rows=[row], excluded={})
     current = dict(rows=[dict(row, pairs=[*row["pairs"][:2], ["b", "e"]])], excluded={})
-    assert "失去 1 题" in late.compare(current, baseline)
+    comparison = late.compare(current, baseline)
+    assert "Recall@3 新增命中 0 题、失去 1 题" in comparison
+    assert "两版都有三组的 1 题，变化 -100.00" in comparison
+    early = dict(row, turn=8)
+    assert "两版都有三组的 0 题" in ranking.late_overlap_change([early], [early])
     with pytest.raises(ValueError, match="排除范围"):
         late.compare(dict(current, excluded={"extra": []}), baseline)
     empty = dict(rows=[dict(row, pairs=[], reachable=False)], excluded={})
@@ -152,6 +156,16 @@ def test_only_whole_pair_counts_and_empty_windows_remain_in_denominator():
     rows = [dict(target=["101", "102"], pairs=pairs, ns=1000000, reachable=bool(pairs)) for pairs in (
         [], [["101", "103"], ["102", "104"]], [["101", "103"], ["101", "102"]])]
     assert ranking.summary(rows) == [3, 2, 2, 0, 1, "33.33%", "4/6", "1.00", "1.00"]
+
+
+def test_recall_change_separates_reordering_from_new_hits_and_keeps_empty_windows():
+    target, other = ["a", "b"], ["a", "c"]
+    row = dict(league="20250001", match="1", target=target, pairs=[other, target])
+    empty = dict(row, league="20260002", pairs=[])
+    before = [row, empty]
+    after = [dict(row, pairs=[target, other]), empty]
+    assert ranking.recall_change(after, before, 1) == "Recall@1 新增命中 1 题、失去 0 题，变化 +50.00 [0.00, +100.00]"
+    assert ranking.recall_change(after, before, 3) == "Recall@3 新增命中 0 题、失去 0 题，变化 0.00 [0.00, 0.00]"
 
 
 @pytest.mark.parametrize("field", ["context", "match", "game", "target", "turn", "fixed"])

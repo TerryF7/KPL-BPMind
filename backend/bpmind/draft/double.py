@@ -11,6 +11,8 @@ from ..history.advice import Season
 LATE_WINDOWS = tuple(n for n, turns in enumerate(WINDOWS, 1) if turns[0] >= 17)
 ALTERNATIVE_FLOOR = .92
 LATE_BACKUP_FLOOR = .80
+INDEPENDENT_BACKUP_FLOOR = .70
+LEADER_FLOOR = .80
 
 
 class DoublePreference:
@@ -62,6 +64,23 @@ class DoublePreference:
         factor = joint if self.late else joint * joint
         return factor * sqrt(self.team_pairs.get(pair, 1))
 
+    def prioritize(self, selected):
+        """首轮只在入围且分数接近的组合里选首组。其余备选保持原顺序。"""
+        if self.late or len(selected) < 2:
+            return selected
+        close = [c for c in selected if c.score >= selected[0].score * LEADER_FLOOR]
+        if len(close) < 2 or any(not self.data.picks[h] for c in close for h in c.ids):
+            return selected
+
+        def priority(candidate):
+            a, b = candidate.ids
+            # 首轮热度已参与入围。按出场量收缩，低样本加 24，限制冷门组合的优势。
+            picks = self.data.picks
+            return candidate.score / ((picks[a] + 24) * (picks[b] + 24)) ** .25
+
+        leader = max(close, key=priority)
+        return [leader, *(c for c in selected if c is not leader)]
+
 
 def _least_overlap(ranked, used):
     """按分数降序传入，重复人数相同时保留原顺序。"""
@@ -81,7 +100,13 @@ def _late_alternatives(ranked):
         shared = bool(set(first.ids).intersection(second.ids, third.ids))
         return second.score + third.score + reference * (.08 * distinct - .20 * shared)
 
-    return [first, *max(combinations(pool, 2), key=utility)]
+    second, third = max(combinations(pool, 2), key=utility)
+    shared = set(first.ids).intersection(second.ids, third.ids)
+    if shared:
+        # 三组都离不开同一人时，仅为第三组放宽门槛，优先保留得分最高的替代方案。
+        floor = reference * INDEPENDENT_BACKUP_FLOOR
+        third = next((c for c in ranked if c.score >= floor and shared.isdisjoint(c.ids)), third)
+    return [first, second, third]
 
 
 def alternatives(ranked, limit, *, late=False):

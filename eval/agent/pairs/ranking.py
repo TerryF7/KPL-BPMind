@@ -142,6 +142,28 @@ def identity(rows):
             for r in rows]
 
 
+def recall_change(current, baseline, k):
+    """题面已配对。空方案按未命中，跨赛事的同名系列赛分开重抽。"""
+    changes = []
+    for new, old in zip(current, baseline, strict=True):
+        target = new["target"]
+        change = int(target in new["pairs"][:k]) - int(target in old["pairs"][:k])
+        changes.append(((new["league"], new["match"]), change))
+    gains = sum(x > 0 for _, x in changes)
+    losses = sum(x < 0 for _, x in changes)
+    return f"Recall@{k} 新增命中 {gains} 题、失去 {losses} 题，变化 {delta(interval(changes), points=True)}"
+
+
+def late_overlap_change(current, baseline):
+    changes = []
+    for new, old in zip(current, baseline, strict=True):
+        a, b = new["pairs"], old["pairs"]
+        if new["turn"] == 18 and len(a) == len(b) == 3:
+            changes.append(((new["league"], new["match"]), int(shared(a)) - int(shared(b))))
+    return (f"第 18 手共用率差值只计两版都有三组的 {len(changes)} 题，"
+            f"变化 {delta(interval(changes), points=True)}")
+
+
 def report(current, baseline=None):
     if baseline is not None and identity(current) != identity(baseline):
         raise ValueError("前后局面、分路样本或历史动作不同，不能配对")
@@ -158,14 +180,13 @@ def report(current, baseline=None):
                 lines.append("| " + " | ".join(map(str, [label, version, *summary(group)])) + " |")
                 spread.append("| " + " | ".join(map(str, [label, version, *diversity(group)])) + " |")
     if baseline is not None:
-        changes = [(r["match"], int(r["target"] in r["pairs"]) - int(b["target"] in b["pairs"]))
-                   for r, b in zip(current, baseline, strict=True) if r["league"] == EVALUATION_HOLDOUT]
-        stats = interval(changes)
-        gains = sum(x > 0 for _, x in changes)
-        losses = sum(x < 0 for _, x in changes)
-        lines += ["", f"年总全部窗口新增命中 {gains} 题、失去命中 {losses} 题。"
-                  f"按 {stats['series']} 场系列赛配对重抽 2,000 次，Recall@3 变化及 95% 区间为 "
-                  f"{delta(stats, points=True)} 个百分点。"]
+        finals = [r for r in current if r["league"] == EVALUATION_HOLDOUT]
+        original = [r for r in baseline if r["league"] == EVALUATION_HOLDOUT]
+        series = len({r["match"] for r in finals})
+        lines += ["", f"年总全部窗口按 {series} 场系列赛配对重抽 2,000 次，变化及 95% 区间以百分点计。", ""]
+        for k in (1, 3):
+            lines.append(f"- {recall_change(finals, original, k)}。")
+        lines.append(f"- {late_overlap_change(finals, original)}。")
     return "\n".join([*lines, "", "整组不计顺序。可入选指通过图鉴、消耗、分路和形态限制，未要求进入前三。"
                       "英雄召回统计前三组并集覆盖的历史英雄数，每题分母为二。"
                       "仅计本地决策，不含载入赛季、构建评审证据和模型请求。", "",

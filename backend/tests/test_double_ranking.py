@@ -160,18 +160,47 @@ def test_late_ranking_balances_total_score_coverage_and_shared_heroes():
     assert alternatives(ranked, 3) == trio
     assert alternatives(ranked, 3, late=True) == [*trio[:2], fresh]
     assert alternatives(ranked, 2, late=True) == trio[:2]
-    # 分数达不到原第三组的 80% 时不强行替换。
-    assert alternatives([*trio, repeated, pair(79, "gh")], 3, late=True) == trio
+    # 仅在三组共用一人时允许第三组下探至 70%，优先最高分的独立备选。
+    backup = pair(70, "gb")
+    assert alternatives([*trio, repeated, backup, pair(69, "hi")], 3, late=True) == [*trio[:2], backup]
+    assert alternatives([*trio, repeated, pair(69, "gh")], 3, late=True) == trio
     # 多覆盖一人不能抵消 10 分的差距。
     stronger = pair(90, "fb")
     assert alternatives([*trio, stronger, fresh], 3, late=True) == [*trio[:2], stronger]
     diverse = [*trio[:2], pair(100, "fb")]
     assert alternatives([*diverse, fresh], 3, late=True) == diverse
+    assert alternatives([*diverse, pair(79, "gh")], 3, late=True) == diverse
     assert alternatives(trio[:2], 3, late=True) == trio[:2]
     # 第二组也可以替换，前提是两组备选合计更好。
     third = pair(108, "ad")
     alternative = pair(107, "fc")
     assert alternatives([*trio[:2], third, alternative], 3, late=True) == [trio[0], third, alternative]
+
+
+def test_priority_only_promotes_close_pairs_and_preserves_backup_order():
+    data = Season(mass=100)
+    data.picks.update(a=20, b=80, c=20, d=5)
+    early = DoublePreference(data, 6, None, [])
+    late = DoublePreference(data, 16, None, [])
+    first, second, third = [
+        Candidate(score, ("a", h), ("中路", "游走"), None, None)
+        for h, score in zip("bcd", (100, 95, 80))
+    ]
+    selected = [first, second, third]
+    assert early.prioritize(selected) == [second, first, third]
+    assert late.prioritize(selected) == selected
+    data.picks["b"] = 200
+    at_floor = [first, third]
+    assert early.prioritize(at_floor) == [third, first]
+    below = [first, third._replace(score=79)]
+    assert early.prioritize(below) == below
+    assert early.prioritize([]) == []
+    # 缺样本不能当作冷门加分，同分也不改变原顺序。
+    data.picks["c"] = 0
+    assert early.prioritize(selected) == selected
+    data.picks["c"] = data.picks["b"]
+    tied = [first, second._replace(score=100)]
+    assert early.prioritize(tied) == tied
 
 
 def test_late_candidate_uses_supported_secondary_role_with_correct_fact(monkeypatch):
