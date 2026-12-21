@@ -13,6 +13,7 @@ from ..history.advice import Season
 from ..schemas import Context, Side
 from .double import DoublePreference, alternatives
 from .lanes import Gaps, contested, double_pick, fitted_options
+from .late import prior_for
 
 
 class Candidate(NamedTuple):
@@ -124,14 +125,26 @@ class Ranking:
         default = .00001 if choices else 1
         self.strengths = {h.id: self._strength(h.id, default) for h in position.legal_heroes if h.lanes}
         self.double = None
+        self.lane_strengths = {}
         if choices and data and data.mass and double_pick(position) and data.windows[choices["round"]]:
             self.double = DoublePreference(data, choices["round"], self.team, self.enemies)
+            previous = prior_for(position)
             for hero in position.legal_heroes:
                 if hero.lanes and hero.id in self.rows:
-                    h, lane = hero.id, hero.lanes[0]
+                    h = hero.id
                     context = _context_factor(data, h, self.allies, self.enemies)
-                    self.strengths[h] *= self.double.hero_factor(
-                        h, lane, self.mastery[h, lane], self.rows[h]["turn"], context)
+                    prior = previous if previous and previous.names.get(h) == hero.name else None
+                    base = self.strengths[h]
+                    for lane in hero.lanes if self.double.late else hero.lanes[:1]:
+                        score = base * self.double.hero_factor(
+                            h, lane, self.mastery[h, lane], self.rows[h]["turn"], context, prior)
+                        if lane == hero.lanes[0]:
+                            self.strengths[h] = score
+                        else:
+                            self.lane_strengths[h, lane] = score
+
+    def strength(self, hero, lane):
+        return self.lane_strengths.get((hero, lane), self.strengths[hero])
 
     def _strength(self, hero: str, default: float) -> float:
         row = self.rows.get(hero, {})
@@ -165,7 +178,10 @@ class Ranking:
                 ids, lanes = (a.id, b.id), (first, second)
                 key = ids if a.id < b.id else (b.id, a.id)
                 joint = self.double.pair_factor(key) if self.double and a.id in self.rows and b.id in self.rows else 1
-                strength = sqrt(strength * self.strengths[b.id] * joint)
+                other = self.strengths[b.id]
+                if self.lane_strengths:
+                    strength, other = self.strength(a.id, first), self.strength(b.id, second)
+                strength = sqrt(strength * other * joint)
                 known = (known + familiarity.get((b.id, second), 0)) / 2
             partner = protected = None
             relations = 0

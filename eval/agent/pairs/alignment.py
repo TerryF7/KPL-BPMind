@@ -41,7 +41,7 @@ def _matchup(facts, prefix, actors):
     # 从教练能看到的补位原文找出反制英雄，再检查交手双方。保留括号内的英雄形态。
     fit = facts[prefix + "fit"].split("，")[0].split("、")
     heroes = [match[1] for row in fit
-              if (match := re.fullmatch(rf"(.+)走{lane}(?:（主分路 \d+ 局）)?", row))]
+              if (match := re.fullmatch(rf"(.+)走{lane}(?:（[主次]分路 \d+ 局）)?", row))]
     history = re.fullmatch(r"(.+)后选对阵(.+) \d+ 局，\1一方 \d+ 胜。", facts[prefix + "versus"])
     if len(heroes) == 1 and history:
         return (heroes[0], enemy) == history.groups()

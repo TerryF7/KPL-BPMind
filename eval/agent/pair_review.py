@@ -15,7 +15,7 @@ from langchain_core.messages import AIMessage
 from analytics.decisions import replay
 from analytics.events import events
 from bpmind.draft.pair_review import prepare_review, review_route
-from bpmind.history.advice import season
+from bpmind.history.advice import quarter_before, season
 from bpmind.schemas import Action, BPReference, Context, DraftReviewRequest, Hero, RosterHero
 from bpmind.services import telemetry
 from kpl_core import dataset
@@ -140,16 +140,38 @@ def simulation(db):
         red.extend(played.picks[1])
 
 
+def _late(ctx, side):
+    return ctx.turn == 18 and side == ctx.side and ctx.lane_sample and ctx.bp_reference and ctx.bp_reference.uses_season
+
+
+def _eligible(ctx, hero, lanes):
+    if not ctx.lane_sample:
+        return lanes
+    if not _late(ctx, ctx.side):
+        return lanes[:1]
+    counts = ctx.lane_sample["counts"].get(hero, {})
+    return lanes[:1] + [lane for lane in lanes[1:] if counts.get(lane, 0) >= 3
+                        and counts[lane] / max(counts.values()) >= .25]
+
+
 def _gaps(ctx, side):
     """枚举已选英雄的一人一路排法，独立计算可行空位。"""
     picks = [a for a in ctx.history if a.side == side and a.kind == "pick"]
     choices = [p.lanes or () for p in picks]
+    late = _late(ctx, side)
+    if late and 0 < ctx.lane_sample["games"] < 60 and any(not lanes for lanes in choices):
+        year = ctx.bp_reference.cutoff.year
+        prior = quarter_before(year) if ctx.lane_sample["league"] == str(year) else None
+        for i, p in enumerate(picks):
+            if not choices[i] and prior and prior.names.get(p.hero_id) == p.hero:
+                choices[i] = [lane for lane, n in prior.lane_games.get(p.hero_id, {}).items()
+                              if n >= 3 and n > prior.pick_games[p.hero_id] / 2]
     if any(not lanes for lanes in choices):
         return []
     if ctx.lane_sample is not None:
         # 参考期次数相同时仍按题面首分路锁定，只有主分路冲突才比较排法。
         primary = {lanes[0] for lanes in choices}
-        if len(primary) == len(picks):
+        if len(primary) == len(picks) and not late:
             return [tuple(lane for lane in LANES if lane not in primary)]
         counts = [ctx.lane_sample["counts"].get(p.hero_id) for p in picks]
     free = {}
@@ -165,7 +187,12 @@ def _gaps(ctx, side):
             free[gap] = max(score, free.get(gap, 0))
     if not free or ctx.lane_sample is None:
         return list(free)
-    return [min(free, key=lambda g: (-free[g], g))]
+    best = min(free, key=lambda g: (-free[g], g))
+    if not late:
+        return [best]
+    supported = [_eligible(ctx, p.hero_id, lanes) for p, lanes in zip(picks, choices)]
+    return [best] + [tuple(l for l in LANES if l not in assignment) for assignment in product(*supported)
+                     if len(set(assignment)) == len(picks)]
 
 
 def _pool(request, side):
@@ -193,7 +220,7 @@ def audit(request, prepared, edges=None):
         if len(ids) != size or not set(ids) <= own or (size == 2 and ids[1] in blocked_by_pick(ids[0])):
             raise ValueError("非法组合")
         if (len(set(option.lanes)) != size or not any(set(option.lanes) <= set(g) for g in gaps)
-                or any(la not in (heroes[h].lanes[:1] if ctx.lane_sample else heroes[h].lanes)
+                or any(la not in _eligible(ctx, h, heroes[h].lanes)
                        for h, la in zip(option.hero_ids, option.lanes))
                 or (edges is not None and ids[1] not in edges[ids[0]])):
             raise ValueError("组合分路不可行")

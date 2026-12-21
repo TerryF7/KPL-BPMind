@@ -101,6 +101,13 @@ class Season:
         return self._double_factors[number]
 
     @cached_property
+    def lane_games(self) -> dict[str, Counter]:
+        counts = defaultdict(Counter)
+        for (_, hero, lane, _), games in self.appearances.items():
+            counts[hero][lane] += games
+        return counts
+
+    @cached_property
     def team_appearances(self) -> Counter:
         """同战队、英雄和分路跨选手合计，保留原始局数。"""
         totals = Counter()
@@ -111,10 +118,23 @@ class Season:
 
 @lru_cache(maxsize=4)
 def season(before: date, half_life: int | None = HALF_LIFE) -> Season:
+    return _period(before.replace(month=1, day=1), before, half_life)
+
+
+@lru_cache(maxsize=2)
+def quarter_before(year: int) -> Season | None:
+    """开年少样本时单独读取上年第四季度，不能让跨年系列赛进入先验。"""
+    try:
+        data = _period(date(year - 1, 10, 1), date(year, 1, 1), HALF_LIFE)
+        return data if data.known else None
+    except (ImportError, OSError, sqlite3.Error, ValueError, KeyError):
+        return None
+
+
+def _period(start: date, before: date, half_life: int | None) -> Season:
     from analytics.decisions import replay
     from analytics.events import events
 
-    start = before.replace(month=1, day=1)
     result = Season()
     with closing(connect()) as db:
         codes = db.execute("""

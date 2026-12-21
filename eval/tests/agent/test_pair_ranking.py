@@ -8,7 +8,7 @@ from datetime import date
 import pytest
 
 from backend.tests.test_pair_evidence import request_at
-from bpmind.history.advice import season, weight
+from bpmind.history.advice import quarter_before, season, weight
 from eval.agent.pairs import late, ranking
 from kpl_core import dataset
 
@@ -31,6 +31,24 @@ def test_counts_use_only_prior_games_in_the_same_double_pick_window():
     assert len(rows) == 15
     assert snapshot.double_games == raw
     assert dict(snapshot.double_picks) == pytest.approx(dict(weighted))
+
+
+@pytest.mark.parametrize("year", [2025, 2026])
+def test_cold_start_is_a_separate_completed_quarter(year):
+    with closing(dataset.connect()) as db:
+        rows = db.execute("""
+            SELECT hero_id, position_name, count(*) FROM matches
+            JOIN games USING(match_key) JOIN lineups USING(game_key)
+            WHERE start_time >= ? AND end_time < ? AND end_time > start_time
+              AND order_status='turn_ranges'
+            GROUP BY hero_id, position_name
+        """, (f"{year-1}-10-01", f"{year}-01-01")).fetchall()
+    prior = quarter_before(year)
+    assert prior.games == sum(n for _, _, n in rows) // 10
+    assert {(hero, lane): n for hero, counts in prior.lane_games.items() for lane, n in counts.items()} == {
+        (hero, lane): n for hero, lane, n in rows
+    }
+    assert season(date(year, 1, 1)).games == 0
 
 
 def test_team_pairs_and_responses_exclude_future_picks():
@@ -103,7 +121,7 @@ def test_transfer_keeps_every_recoverable_prefix_including_empty_plans(monkeypat
     }
 
 
-def test_transfer_only_allows_replacing_shared_third_pair():
+def test_transfer_separates_newly_reachable_targets_from_reranking():
     row = dict(league="20250001", match="1", game="2", turn=18, fixed=False, context="a",
                target=["a", "d"], reachable=True, pairs=[["a", "b"], ["a", "c"], ["a", "d"]])
     baseline = dict(rows=[row], excluded={})
@@ -111,10 +129,13 @@ def test_transfer_only_allows_replacing_shared_third_pair():
     assert "失去 1 题" in late.compare(current, baseline)
     with pytest.raises(ValueError, match="排除范围"):
         late.compare(dict(current, excluded={"extra": []}), baseline)
-    with pytest.raises(ValueError, match="前两组"):
-        late.compare(dict(current, rows=[dict(row, pairs=row["pairs"][::-1])]), baseline)
-    with pytest.raises(ValueError, match="未解除"):
-        late.compare(baseline, current)
+    empty = dict(rows=[dict(row, pairs=[], reachable=False)], excluded={})
+    recovered = late.compare(baseline, empty)
+    assert "新增可入选 1 题" in recovered and "其中 1 题" in recovered
+    assert "两版都有三组的 0 题" in recovered
+    assert "其中 0 题" in late.compare(baseline, current)
+    with pytest.raises(ValueError, match="不能配对"):
+        late.compare(dict(current, rows=[dict(row, context="b")]), baseline)
 
 
 def test_reachable_checks_pool_and_lanes_without_changing_request():

@@ -8,6 +8,7 @@ from typing import get_args
 from kpl_core.rules import TURNS, blocked_by_pick
 
 from ..schemas import Action, Context, Hero, Lane, Side
+from .late import late_draft, supported
 
 LANES = get_args(Lane)
 Gaps = list[tuple[str, ...]]
@@ -45,15 +46,34 @@ def lane_support(position: Context, hero_id: str, lane: str) -> float:
     return sqrt(counts[lane] / max(counts.values())) if counts else 1.0
 
 
-def _gap_support(position: Context, side: Side, gaps: Gaps):
-    """每组空位只计已选英雄中样本支持度最高的排法。"""
+def allocation(position: Context, side: Side, gap):
+    """返回该组空位下支持度最高的已选分路，评分和说明使用同一排法。"""
     picks = [a for a in position.history if a.kind == "pick" and a.side == side]
+    filled = [lane for lane in LANES if lane not in gap]
+    return max(((prod(lane_support(position, a.hero_id, lane) for a, lane in zip(picks, lanes)), lanes)
+                for lanes in permutations(filled)
+                if all(lane in a.lanes for a, lane in zip(picks, lanes))), key=lambda item: item[0])
+
+
+def _gap_support(position: Context, side: Side, gaps: Gaps):
     for gap in gaps:
-        filled = [lane for lane in LANES if lane not in gap]
-        best = max(prod(lane_support(position, a.hero_id, lane) for a, lane in zip(picks, lanes))
-                   for lanes in permutations(filled)
-                   if all(lane in a.lanes for a, lane in zip(picks, lanes)))
-        yield gap, best
+        yield gap, allocation(position, side, gap)[0]
+
+
+def lineup_note(position: Context, gap) -> str:
+    """补位依赖次分路或跨年样本时明确标出假设。"""
+    if not late_draft(position):
+        return ""
+    _, lanes = allocation(position, position.side, gap)
+    picks = [a for a in position.history if a.kind == "pick" and a.side == position.side]
+    notes = []
+    for pick, lane in zip(picks, lanes, strict=True):
+        counts = position.lane_sample["counts"].get(pick.hero_id)
+        if not counts:
+            notes.append(f"{pick.hero}按上年第四季度记录走{lane}")
+        elif lane != pick.lanes[0]:
+            notes.append(f"{pick.hero}走{lane}（当年 {counts[lane]} 局）")
+    return "假设" + "、".join(notes) if notes else ""
 
 
 def recommendation_gaps(position: Context, side: Side) -> Gaps | str:
@@ -64,10 +84,17 @@ def recommendation_gaps(position: Context, side: Side) -> Gaps | str:
     # 年度战报按次数降序，同次数按固定分路顺序。主分路不冲突时直接锁定。
     primary = [a.lanes[0] for a in position.history if a.kind == "pick" and a.side == side]
     if len(set(primary)) == len(primary):
-        return [tuple(lane for lane in LANES if lane not in primary)]
-    # 只有已确认的英雄挤在同一位置时才用次分路解冲突，不为新候选挪位置。
-    gap, _ = max(_gap_support(position, side, gaps), key=lambda item: item[1])
-    return [gap]
+        best = tuple(lane for lane in LANES if lane not in primary)
+    else:
+        best, _ = max(_gap_support(position, side, gaps), key=lambda item: item[1])
+    if side != position.side or not late_draft(position):
+        return [best]
+    # 末次双选可以比较多套五路排法，保留原来的冲突消解结果。
+    picks = [a for a in position.history if a.kind == "pick" and a.side == side]
+    counts = position.lane_sample["counts"]
+    viable = lane_gaps([a.model_copy(update={"lanes": supported(a.lanes, counts.get(a.hero_id))})
+                        for a in picks])
+    return [best] if isinstance(viable, str) else [best, *(gap for gap in viable if gap != best)]
 
 
 def _candidate_lanes(hero: Hero, *, primary_only: bool):
@@ -104,9 +131,12 @@ def fitted_options(position: Context, gaps: Gaps, *, anchor: Hero | None = None,
     # 同一英雄与不同搭档组合时，分路及其支持度都不变。
     open_lanes = {lane for lanes in allowed for lane in lanes}
     primary_only = recommend and position.lane_sample is not None
+    flexible = primary_only and late_draft(position)
 
     def supports(hero):
         lanes = _candidate_lanes(hero, primary_only=primary_only)
+        if flexible:
+            lanes = supported(hero.lanes, position.lane_sample["counts"].get(hero.id))
         return [(lane, lane_support(position, hero.id, lane)) for lane in lanes if lane in open_lanes]
 
     candidates = [(h, options) for h in position.legal_heroes if (options := supports(h))]
@@ -132,8 +162,7 @@ def fitted_options(position: Context, gaps: Gaps, *, anchor: Hero | None = None,
     for (a, left), (b, right) in groups:
         if b.id in blocked[a.id]:
             continue
-        if primary_only:
-            # 年度推荐每人只有一个主分路，直接查两路能否同时补位。
+        if len(left) == len(right) == 1:
             (la, wa), (lb, wb) = left[0], right[0]
             support = allowed.get((la, lb))
             if support is not None:

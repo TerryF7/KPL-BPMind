@@ -8,6 +8,7 @@ from time import perf_counter_ns
 
 from bpmind.draft.decision import _cached, decision
 from bpmind.draft.lanes import fitted_options, recommendation_gaps
+from bpmind.draft.late import fill_history
 from bpmind.draft.pair_review import prepare_review
 from bpmind.tools.preference import enabled
 from eval.shared.estimates import delta, interval
@@ -56,6 +57,7 @@ def measure(request):
 
 def reachable(ctx, target):
     """只在评分时把候选池缩到历史两人，检查排序前是否已被过滤。"""
+    ctx = fill_history(ctx)
     gaps = recommendation_gaps(ctx, ctx.side)
     if isinstance(gaps, str):
         return False

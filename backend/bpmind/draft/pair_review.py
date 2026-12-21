@@ -6,7 +6,8 @@ from ..history.advice import season_for
 from ..model.connection import CoachError
 from ..schemas import Context, DraftReviewRequest, PairFact, PairOption, PairReviewResult, ReviewRoute, ReviewStrategy
 from .decision import decision
-from .lanes import LANES, contested, double_pick, recommendation_gaps
+from .lanes import LANES, contested, double_pick, lineup_note, recommendation_gaps
+from .late import fill_history
 from .scoring import next_pick_side
 
 
@@ -92,6 +93,7 @@ def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
     if not plan.options:
         return PairReviewResult(status="empty", source=plan.source, options=[], reviews=[])
 
+    ctx = fill_history(ctx)
     ban, pair = ctx.kind == "ban", double_pick(ctx)
     other = "red" if ctx.side == "blue" else "blue"
     gaps = recommendation_gaps(ctx, other)
@@ -122,7 +124,8 @@ def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
         for hero, lane in zip(ids, option.lanes, strict=True):
             n = support.get(hero, {}).get(lane)
             samples.append(str(n or "未知"))
-            fit.append(f"{names[hero]}走{lane}" + (f"（主分路 {n} 局）" if n else ""))
+            role = "主分路" if lane == next(iter(support.get(hero, {})), None) else "次分路"
+            fit.append(f"{names[hero]}走{lane}" + (f"（{role} {n} 局）" if n else ""))
         if ban:
             if isinstance(own_gaps, str):
                 reserve = f"己方{own_gaps}，留用价值未知"
@@ -137,8 +140,10 @@ def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
         else:
             complete = ctx.turn >= 18
             label = "可补齐五路" if complete else ("可同时补位" if pair else "可补己方空位")
-            add("fit", "lineup", "、".join(fit) + f"，{label}。",
-                ("齐五路" if complete else "可补位") + " 分路局数" + "/".join(samples))
+            note = lineup_note(ctx, option.lanes)
+            assumption = f"，{note}" if note else ""
+            add("fit", "lineup", "、".join(fit) + f"{assumption}，{label}。",
+                ("齐五路" if complete else "可补位") + " 分路局数" + "/".join(samples) + assumption)
         contest_lanes = legal = fits = missing = None
         if ctx.turn == 20:
             contest_lanes = frozenset()
@@ -209,6 +214,8 @@ def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
         candidate._last_legal = legal
         candidate._last_missing = missing
         candidate._filled = filled if ban else filled.union(option.lanes)
+        if ctx.turn == 18:
+            candidate._filled = frozenset(LANES)
         candidate._enemy_gaps = enemy_gaps
         options.append(candidate)
     position = _position(ctx)

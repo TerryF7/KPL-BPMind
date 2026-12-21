@@ -3,12 +3,13 @@
 import json
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, PrivateAttr
 
 from ..history.advice import HALF_LIFE, season_for
 from ..schemas import Context, HeroId, Lane, WireModel
 from ..tools.preference import enabled, preference
-from .lanes import Gaps, double_pick, recommendation_gaps
+from .lanes import Gaps, double_pick, lineup_note, recommendation_gaps
+from .late import fill_history, prior_for
 from .scoring import Candidate, Ranking
 
 
@@ -20,6 +21,7 @@ class Option(WireModel):
     evidence: str = ""
     risk: str
     response: str
+    _assumption: str = PrivateAttr(default="")
 
     def explanation(self, reason: str | None = None) -> str:
         why = reason or self.reason
@@ -152,7 +154,8 @@ def _hero_evidence(ranking: Ranking, hero: str, lane: str, name: str) -> list[st
     row = ranking.rows.get(hero, {})
     facts = []
     if counts and counts[lane] != row.get("picks"):
-        facts.append(f"{name}主分路{lane} {counts[lane]} 局")
+        role = "主分路" if lane == next(iter(counts)) else "次分路"
+        facts.append(f"{name}{role}{lane} {counts[lane]} 局")
     if "bpRate" in row:
         facts.append(f"{name}全年 BP 率 {row['bpRate']:.1%}，出场 {row['picks']} 局，"
                      f"近期加权 BP 率 {row['weightedBpRate']:.1%}")
@@ -175,7 +178,7 @@ def _describe(ranking: Ranking, candidate: Candidate, names: dict[str, str], gap
         facts.insert(0, target)
 
     # 组合评分按原始顺序计算，展示时把个人偏好更高的候选放在前面。
-    ordered = sorted(zip(candidate.ids, candidate.lanes, strict=True), key=lambda pair: -ranking.strengths[pair[0]])
+    ordered = sorted(zip(candidate.ids, candidate.lanes, strict=True), key=lambda pair: -ranking.strength(*pair))
     ids = [hero for hero, _ in ordered]
     lanes = [lane for _, lane in ordered]
     labels = [f"{names[h]}（{lane}）" for h, lane in ordered]
@@ -191,25 +194,33 @@ def _describe(ranking: Ranking, candidate: Candidate, names: dict[str, str], gap
     if basis:
         facts.append("，".join(basis))
     risk, response = _tradeoff(position, ranking.can_reserve, shared)
-    return Option(heroIds=ids, lanes=lanes, title=("选用 " if ranking.picking else "禁用 ") + " + ".join(labels),
-                  reason=_reason(position, lanes, shared, signals), evidence="。".join(facts) + "。" if facts else "",
-                  risk=risk + "。", response=response + "。")
+    option = Option(heroIds=ids, lanes=lanes, title=("选用 " if ranking.picking else "禁用 ") + " + ".join(labels),
+                    reason=_reason(position, lanes, shared, signals), evidence="。".join(facts) + "。" if facts else "",
+                    risk=risk + "。", response=response + "。")
+    if note := lineup_note(position, lanes):
+        option._assumption = f"\n补位前提 · {note}。"
+        option.reason += option._assumption
+    return option
 
 
 def _source(position: Context, choices: dict | None) -> str:
     source = position.lane_source
+    prior = prior_for(position)
+    if prior:
+        source += "当年样本较少，补位参考上年第四季度记录。"
     if not choices:
         return source + "未使用职业选择偏好，排序仅供补位参考。"
     decay = f"，按 {HALF_LIFE} 天半衰期加权" if choices.get("halfLifeDays") else ""
     if "seasonGames" not in choices:
         return source + f"职业偏好取自{choices['league']} {choices['games']} 局{decay}。"
-    if position.lane_sample and position.lane_sample["games"] == choices["seasonGames"]:
+    if position.lane_sample and position.lane_sample["games"] == choices["seasonGames"] and not prior:
         source = ""
     return source + (f"{choices['start']} 至 {choices['before']} 前共 {choices['seasonGames']} 局普通局，"
                      f"其中 {choices['games']} 局可核对同轮机会{decay}。")
 
 
 def _rank(position: Context, use_choice: bool) -> Plan:
+    position = fill_history(position)
     picking = position.kind == "pick"
     side = position.side if picking else ("red" if position.side == "blue" else "blue")
     gaps = recommendation_gaps(position, side)

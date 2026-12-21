@@ -6,13 +6,14 @@ import asyncio
 
 from ..draft.lanes import double_pick, lane_gaps, recommendation_gaps
 from ..draft.decision import Plan
+from ..draft.late import fill_history
 from ..schemas import Context, FinishedPosition
 from ..services.routing import TurnPolicy
 from ..tools.bp_relations import current_relations
 from ..tools.preference import enabled, preference
 
 
-PROMPT_VERSION = "strategy-v5"
+PROMPT_VERSION = "strategy-v6"
 
 CHOICE_GUIDANCE = (
     "先满足合法性与分路，再以 choiceEvidence 的职业教练禁选偏好为主，搭档共现和后选交手为辅。"
@@ -47,8 +48,9 @@ DRAFT_GUIDANCE = (
     "官网关系标签和模型记忆不能作为当前版本的配合或克制依据。\n"
     "分蓝红双方检查对抗路、打野、中路、发育路、游走，一人一路。roles 是图鉴职业，lanes 是当前样本的分路。"
     "有 laneSample 时，lanes 按职业比赛战报出场次数降序，laneGames 逐项对应局数，不能推断实际走位或官方推荐。"
-    "分路只用于检查位置是否合适。按 laneGaps 核对双方空位，有年度战报时新候选只看主分路。"
-    "按 decision.options 给定的位置解释，不调整已选英雄的位置。分路缺失时说明不确定性，不用职业硬填。\n"
+    "分路只用于检查位置是否合适。按 laneGaps 核对双方空位，有年度战报时新候选通常只看主分路。"
+    "第18手仅按 decision.options 中的备选排法解释，保留次分路和上年参考的假设，不将其说成已确定走位。"
+    "不自行调整已选英雄的位置。分路缺失时说明不确定性，不用职业硬填。\n"
     "有 laneSample 时，优先推荐有出场记录且适合阵容的英雄。lanes 为空的合法英雄单列为备选，"
     "标明参考期内没有出场记录，分路待确认。参考期样本为零时只说明数据不足，不推断英雄未出场。"
     "用户要完整名单时按参考期内有出场和无出场分组，分路筛选时后一组不计入该路人数。"
@@ -201,6 +203,8 @@ async def model_snapshot(position: Context | FinishedPosition, *, include_candid
         heroes = {h["id"]: h for h in snapshot.get("legalHeroes", [])}
         snapshot["legalHeroes"] = [heroes[h] for h in plan.shortlist]
     gaps = {}
+    if plan is not None and isinstance(position, Context):
+        position = fill_history(position)
     for side in ("blue", "red"):
         picks = [action for action in position.history if action.side == side and action.kind == "pick"]
         if picks:

@@ -30,24 +30,27 @@ def collect(db):
 
 
 def compare(current, baseline):
-    """同题对照同时核验首两组保留、空窗不变和第三组替换条件。"""
+    """严格配对原始题面。可入选范围和空窗变化属于评估结果。"""
     if (current["excluded"] != baseline["excluded"]
             or ranking.identity(current["rows"]) != ranking.identity(baseline["rows"])):
         raise ValueError("题面、历史目标或排除范围不同，不能配对")
     hits, common = [], []
+    recovered = lost = newly_hit = 0
     for new, old in zip(current["rows"], baseline["rows"], strict=True):
         a, b = new["pairs"], old["pairs"]
-        if new["reachable"] != old["reachable"] or len(a) != len(b) or a[:2] != b[:2]:
-            raise ValueError("可入选范围、候选数或前两组改变")
+        if new["reachable"] and not old["reachable"]:
+            recovered += 1
+            newly_hit += int(new["target"] in a)
+        if old["reachable"] and not new["reachable"]:
+            lost += 1
         key = new["league"], new["match"]
         hits.append((key, int(new["target"] in a) - int(old["target"] in b)))
-        if len(a) == 3:
-            if a != b and (not ranking.shared(b) or ranking.shared(a)):
-                raise ValueError("第三组变动未解除三组共用同一英雄")
+        if len(a) == len(b) == 3:
             common.append((key, int(ranking.shared(a)) - int(ranking.shared(b))))
     gains = sum(x > 0 for _, x in hits)
     losses = sum(x < 0 for _, x in hits)
-    return (f"前两组和候选数量均未改变。前三新增命中 {gains} 题、失去 {losses} 题。"
+    return (f"真实组合新增可入选 {recovered} 题，失去 {lost} 题。前三新增命中 {gains} 题、失去 {losses} 题。"
+            f"其中 {newly_hit} 题来自新增可入选范围。共用率差值只计两版都有三组的 {len(common)} 题。"
             f"按系列赛配对重抽 2,000 次，变化及 95% 区间以百分点计。"
             f"共用率 {delta(interval(common), points=True)}，Recall@3 {delta(interval(hits), points=True)}。")
 
@@ -57,16 +60,16 @@ def report(current, baseline=None):
     fingerprint = digest([ranking.identity(current["rows"]), current["excluded"]])[:16]
     lines = ["# 第 18 手跨赛事回放", "", f"题面与排除记录摘要 `{fingerprint}`。按赛事首日冻结当年统计。",
              "空方案保留在召回分母，共用率和不同英雄数只统计给足三组的窗口。", "",
-             "| 赛事 | 版本 | 窗口 | 三组齐全 ↑ | 共用一人 ↓ | 不同英雄数 ↑ | 首组命中 ↑ | 前三命中 ↑ | Recall@3 ↑ | 英雄召回 ↑ |",
-             "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "| 赛事 | 版本 | 窗口 | 可入选 ↑ | 三组齐全 ↑ | 共用一人 ↓ | 不同英雄数 ↑ | 首组命中 ↑ | 前三命中 ↑ | Recall@3 ↑ | 英雄召回 ↑ |",
+             "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for league in [*TRANSFER, None]:
         for version, batch in (("基线", baseline), ("当前", current)):
             if batch is None:
                 continue
             rows = [r for r in batch["rows"] if league is None or r["league"] == league]
             triples, distinct, common = ranking.diversity(rows)
-            _, _, _, first, top, recall, heroes, *_ = ranking.summary(rows)
-            values = [league or "合计", version, len(rows), triples, common, distinct, first, top, recall, heroes]
+            _, _, reachable, first, top, recall, heroes, *_ = ranking.summary(rows)
+            values = [league or "合计", version, len(rows), reachable, triples, common, distinct, first, top, recall, heroes]
             lines.append("| " + " | ".join(map(str, values)) + " |")
     if comparison:
         lines.extend(["", comparison])

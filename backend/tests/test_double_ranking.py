@@ -6,9 +6,11 @@ from backend.tests.test_pair_evidence import fact, request_at
 from bpmind.draft.decision import _rank
 from bpmind.draft.double import DoublePreference, alternatives
 from bpmind.draft.lanes import fitted_options, recommendation_gaps
+from bpmind.draft.late import fill_history, prior_for, supported
 from bpmind.draft.pair_review import prepare_review
 from bpmind.draft.scoring import Candidate, _context_factor
 from bpmind.history.advice import Season
+from bpmind.model.round import tactical_reason
 from bpmind.schemas import BPReference
 from kpl_core.rules import WINDOWS
 
@@ -148,7 +150,7 @@ def test_diversity_keeps_the_leader_and_only_swaps_close_alternatives():
     assert alternatives([], 3) == []
 
 
-def test_late_backup_preserves_first_two_and_respects_both_score_floors():
+def test_late_ranking_balances_total_score_coverage_and_shared_heroes():
     def pair(score, ids):
         return Candidate(score, tuple(ids), ("中路", "游走"), None, None)
 
@@ -160,9 +162,79 @@ def test_late_backup_preserves_first_two_and_respects_both_score_floors():
     assert alternatives(ranked, 2, late=True) == trio[:2]
     # 分数达不到原第三组的 80% 时不强行替换。
     assert alternatives([*trio, repeated, pair(79, "gh")], 3, late=True) == trio
-    # 即使可以多覆盖一人，也不能越过替代方案间的 92% 门槛。
+    # 多覆盖一人不能抵消 10 分的差距。
     stronger = pair(90, "fb")
     assert alternatives([*trio, stronger, fresh], 3, late=True) == [*trio[:2], stronger]
     diverse = [*trio[:2], pair(100, "fb")]
     assert alternatives([*diverse, fresh], 3, late=True) == diverse
     assert alternatives(trio[:2], 3, late=True) == trio[:2]
+    # 第二组也可以替换，前提是两组备选合计更好。
+    third = pair(108, "ad")
+    alternative = pair(107, "fc")
+    assert alternatives([*trio[:2], third, alternative], 3, late=True) == [trio[0], third, alternative]
+
+
+def test_late_candidate_uses_supported_secondary_role_with_correct_fact(monkeypatch):
+    req = request_at(18)
+    ctx = req.context
+    ctx.bp_reference = BPReference(decisionDate="2026-09-28")
+    ctx.legal_heroes[1].lanes = ["中路", "游走"]
+    ctx.lane_sample["counts"]["102"] = {"中路": 12, "游走": 3}
+    monkeypatch.setattr("bpmind.history.advice.season", lambda _: Season())
+    plan = _rank(ctx, False)
+    assert "次分路游走 3 局" in plan.options[0].evidence
+    assert "走游走（次分路 3 局）" in fact(prepare_review(req).options[0], "fit")
+    ctx.lane_sample["counts"]["102"]["中路"] = 13
+    assert not _rank(ctx, False).options
+    assert supported(["中路", "游走"], {"中路": 5, "游走": 2}) == ["中路"]
+
+
+def test_late_confirmed_flex_is_an_explicit_assumption(monkeypatch):
+    req = request_at(18)
+    ctx = req.context
+    ctx.bp_reference = BPReference(decisionDate="2026-09-28")
+    ctx.history[4].lanes = ["中路", "打野"]
+    ctx.lane_sample["counts"]["5"] = {"中路": 12, "打野": 5}
+    monkeypatch.setattr("bpmind.history.advice.season", lambda _: Season())
+    pick = _rank(ctx, False).options[0]
+    assert "假设英雄5走打野" in pick.reason
+    assert "假设英雄5走打野" in tactical_reason(pick, "先补齐两路")
+    assert "假设英雄5走打野" in fact(prepare_review(req).options[0], "fit")
+    assert ctx.history[4].lanes == ["中路", "打野"]
+
+
+def test_prior_only_fills_missing_confirmed_roles_for_matching_heroes(monkeypatch):
+    ctx = request_at(18).context
+    ctx.bp_reference = BPReference(decisionDate="2025-02-12")
+    ctx.lane_sample.update(league="2025", games=30)
+    del ctx.lane_sample["counts"]["5"]
+    ctx.history[4].lanes = []
+    old = Season(names={"5": "英雄5"}, games=100, mass=100)
+    old.pick_games["5"] = 5
+    old.appearances["20", "5", "打野", "选手"] = 3
+    monkeypatch.setattr("bpmind.draft.late.quarter_before", lambda year: old if year == 2025 else None)
+    assert fill_history(ctx).history[4].lanes == ["打野"]
+    assert not ctx.history[4].lanes
+    assert "上年第四季度" in _rank(ctx, False).options[0].reason
+    old.pick_games["5"] = 6
+    assert not fill_history(ctx).history[4].lanes
+    old.pick_games["5"] = 5
+    old.names["5"] = "同编号异名"
+    assert not fill_history(ctx).history[4].lanes
+    ctx.lane_sample["games"] = 60
+    assert prior_for(ctx) is None
+
+
+def test_cold_start_score_fades_without_changing_current_counts():
+    now = Season(mass=30, games=30)
+    now.windows[16] = 30
+    previous = Season(mass=100, games=100)
+    previous.windows[16] = 100
+    previous.chosen[16, "101"] = 30
+    previous.by_lane["101", "中路"].picks = 60
+    late = DoublePreference(now, 16, None, [])
+    args = ("101", "中路", 0, .1, 1)
+    assert late.hero_factor(*args, previous) > late.hero_factor(*args)
+    assert not now.chosen and not now.by_lane
+    now.games = 60
+    assert late.hero_factor(*args, previous) == late.hero_factor(*args)

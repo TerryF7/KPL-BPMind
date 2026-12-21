@@ -27,7 +27,7 @@ class RoundChoice(WireModel):
 def tactical_reason(option: Option, reason: str) -> str:
     if _UNVERIFIED.search(reason):
         return option.reason
-    return "战术推断 · " + reason
+    return "战术推断 · " + reason + option._assumption
 
 
 def selected_plan(plan: Plan, choice: RoundChoice) -> Plan:
