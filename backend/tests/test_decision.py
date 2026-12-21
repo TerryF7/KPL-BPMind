@@ -1,4 +1,4 @@
-"""合成局面验证硬约束、全年证据的优先级和时间边界。"""
+"""合成局面验证硬约束、滚动证据的优先级和时间边界。"""
 
 import asyncio
 from datetime import date, timedelta
@@ -144,11 +144,10 @@ def test_weighted_season_and_team_pool(monkeypatch):
     assert "未使用职业选择偏好" in decision(ctx, False).source
 
 
-def test_frozen_season_does_not_expand_recent_queries_or_open_live_tools():
+def test_rolling_window_does_not_open_live_tools():
     ref = BPReference(decisionDate="2026-10-02")
     assert ref.uses_season and not ref.live
-    assert ref.preference_start == date(2026, 1, 1)
-    assert ref.since == date(2026, 8, 3)
+    assert ref.since == date(2025, 10, 2)
 
 
 def test_window_preferences_filter_each_pool_before_limiting_and_isolate_results():

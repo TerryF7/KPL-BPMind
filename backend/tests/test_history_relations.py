@@ -91,3 +91,11 @@ def test_ban_of_spent_yuanliu_form_is_not_a_tactical_response():
     ban = relations._opportunity(game, (11,))
     assert "585" in ban.unavailable and not ban.selected
     assert "585" in relations._opportunity(game, (12,)).unavailable
+
+
+def test_trust_is_anchored_at_decision_not_end_of_narrow_replay(history):
+    report = relations.query_hero_relations("901", **DATES, decision=date(2026, 12, 1))
+    assert report["rows"]
+    assert all(row["evidenceTier"] == "B" and row["latestMatchDaysAgo"] == 122 for row in report["rows"])
+    with pytest.raises(ValueError):
+        relations.query_hero_relations("901", **DATES, decision=date(2027, 8, 2))

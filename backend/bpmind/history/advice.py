@@ -4,7 +4,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from contextlib import closing
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from functools import cached_property, lru_cache
 from itertools import combinations, product
 
@@ -12,13 +12,9 @@ from kpl_core.dataset import connect
 from kpl_core.rules import CURRENT_BANS, TURNS, WINDOWS
 
 from ..schemas import BPReference, Context
+from .temporal import DRAFT_WINDOWS, HALF_LIFE, MIN_KNOWN_GAMES, Support, effective_games, support, weight
 
-HALF_LIFE = 90
 _WINDOW_KINDS = {n: TURNS[window[0] - 1][1] for n, window in enumerate(WINDOWS, 1)}
-
-
-def weight(day: date, before: date, half_life: int | None = HALF_LIFE) -> float:
-    return 2 ** (-(before - day).days / half_life) if half_life else 1.0
 
 
 @dataclass
@@ -37,6 +33,7 @@ class LaneStats:
 class Season:
     """按截止日和半衰期生成的快照。汇总完成后只读，衍生统计随快照一起释放。"""
 
+    start: date | None = None
     names: dict = field(default_factory=dict)
     teams: dict = field(default_factory=dict)
     games: int = 0
@@ -69,11 +66,33 @@ class Season:
     meetings: Counter = field(default_factory=Counter)
     victories: Counter = field(default_factory=Counter)
 
+    # 年龄索引按事实分别统计，不能用英雄最近一次出场代替具体组合或交手日期。
+    ages: dict[tuple, list[int]] = field(default_factory=lambda: defaultdict(list))
+    _support: dict[tuple, Support | None] = field(default_factory=dict, init=False, repr=False, compare=False)
     _window_rows: dict[int, list[dict]] = field(default_factory=dict, init=False, repr=False, compare=False)
     _double_factors: dict[int, dict[tuple[str, str], float]] = field(
         default_factory=dict, init=False, repr=False, compare=False)
     _team_factors: dict[str, dict[tuple[str, str], float]] = field(
         default_factory=dict, init=False, repr=False, compare=False)
+
+    def evidence(self, *key) -> Support | None:
+        if key not in self.ages:
+            return None
+        if key not in self._support:
+            self._support[key] = support(self.ages[key])
+        return self._support[key]
+
+    @cached_property
+    def heat_samples(self) -> dict[tuple[str, str], float]:
+        samples = {}
+        for hero in self.names:
+            picks = self.ages.get(("pick", hero), [])
+            bans = self.ages.get(("ban", hero), [])
+            if picks:
+                samples["pick", hero] = effective_games(picks)
+            if picks or bans:
+                samples["ban", hero] = effective_games(picks + bans)
+        return samples
 
     def team_factors(self, team: str | None) -> dict[tuple[str, str], float]:
         """比较该队实际同局选用与按出赛量预计的次数。无记录战队不扩充缓存。"""
@@ -118,24 +137,31 @@ class Season:
 
 @lru_cache(maxsize=4)
 def season(before: date, half_life: int | None = HALF_LIFE) -> Season:
-    return _period(before.replace(month=1, day=1), before, half_life)
+    """优先近 90 天。可还原同轮机会的普通局不足时扩大范围，绝不越过 365 天。"""
+    for days in DRAFT_WINDOWS:
+        data = snapshot(before, days, half_life)
+        if data.known >= MIN_KNOWN_GAMES:
+            break
+    return data
 
 
-@lru_cache(maxsize=2)
-def quarter_before(year: int) -> Season | None:
-    """开年少样本时单独读取上年第四季度，不能让跨年系列赛进入先验。"""
-    try:
-        data = _period(date(year - 1, 10, 1), date(year, 1, 1), HALF_LIFE)
-        return data if data.known else None
-    except (ImportError, OSError, sqlite3.Error, ValueError, KeyError):
-        return None
+@lru_cache(maxsize=6)
+def snapshot(before: date, days: int, half_life: int | None = HALF_LIFE) -> Season:
+    if days not in DRAFT_WINDOWS:
+        raise ValueError("不支持的回溯窗口")
+    return _period(before - timedelta(days=days), before, half_life)
+
+
+def calendar_season(before: date) -> Season:
+    """仅供离线评估复原已冻结的自然年图鉴，不作为滚动偏好样本。"""
+    return _period(before.replace(month=1, day=1), before, HALF_LIFE)
 
 
 def _period(start: date, before: date, half_life: int | None) -> Season:
     from analytics.decisions import replay
     from analytics.events import events
 
-    result = Season()
+    result = Season(start=start)
     with closing(connect()) as db:
         codes = db.execute("""
             SELECT DISTINCT league_id FROM matches WHERE date(start_time)>=? AND date(end_time)<?
@@ -145,8 +171,9 @@ def _period(start: date, before: date, half_life: int | None) -> Season:
             event, = events(db, code)
             for g in event.drafts:
                 day = date.fromisoformat(g.day)
-                if not g.timed or day < start or g.end[:10] >= before.isoformat():
+                if not g.timed or not start <= day < before or g.end[:10] >= before.isoformat():
                     continue
+                age = (before - day).days
                 w = weight(day, before, half_life)
                 result.games += 1
                 result.mass += w
@@ -156,12 +183,17 @@ def _period(start: date, before: date, half_life: int | None) -> Season:
                 for turn in g.turns:
                     if turn.kind == "ban":
                         for hero in turn.heroes:
+                            result.ages["ban", hero].append(age)
                             result.bans[hero] += w
                             result.ban_games[hero] += 1
                 for side, team in enumerate(g.teams):
                     result.teams[team.id] = team.name
                     result.team_mass[team.id] += w
                     for p in team.lineup:
+                        result.ages["pick", p.hero].append(age)
+                        result.ages["lane", p.hero, p.lane].append(age)
+                        result.ages["team", team.id, p.hero, p.lane].append(age)
+                        result.ages["player", team.id, p.hero, p.lane, p.name].append(age)
                         result.picks[p.hero] += w
                         result.pick_games[p.hero] += 1
                         result.mastery[team.id][p.hero, p.lane, p.name] += w
@@ -173,8 +205,10 @@ def _period(start: date, before: date, half_life: int | None) -> Season:
                                 stats.allies[partner] += w
                                 stats.together[partner] += 1
                     for pair in combinations(team.picks, 2):
+                        result.ages["duo", *pair].append(age)
                         result.allies[pair] += w
                         result.together[pair] += 1
+                        result.ages["team_pair", team.id, *pair].append(age)
                         result.team_pairs[team.id, pair] += w
                         result.team_pair_games[team.id, pair] += 1
                     for player, b in product(team.lineup, g.teams[1-side].picks):
@@ -184,6 +218,7 @@ def _period(start: date, before: date, half_life: int | None) -> Season:
                         stats = result.by_lane[a, player.lane]
                         stats.versus[b] += w
                         stats.meetings[b] += 1
+                        result.ages["versus", a, b].append(age)
                         result.versus[a, b] += w
                         result.meetings[a, b] += 1
                         if g.winner == side:
@@ -206,6 +241,7 @@ def _period(start: date, before: date, half_life: int | None) -> Season:
                             result.chosen[pos.number, h] += w
                     if len(selected) == 2 and pos.kind == "pick" and not pos.blocked.intersection(selected):
                         key = pos.number, tuple(sorted(selected))
+                        result.ages["joint", *key].append(age)
                         result.double_picks[key] += w
                         result.double_games[key] += 1
                         for target in pos.enemy:
@@ -216,7 +252,7 @@ def _period(start: date, before: date, half_life: int | None) -> Season:
 
 
 def season_for(ref: BPReference | None) -> Season | None:
-    """按同一边界读取可选的年度统计。指定赛事或时间窗口时不能退回全年。"""
+    """按同一边界读取可选的滚动统计。指定赛事或时间窗口时不能扩大范围。"""
     if not ref or not ref.uses_season:
         return None
     try:
@@ -250,6 +286,8 @@ def _rank_window(data: Season, number: int) -> list[dict]:
             row.update(picks=picks, bans=bans, bpRate=round((picks + bans) / data.games, 6),
                        weightedBpRate=round((data.picks[hero] + data.bans[hero]) / data.mass, 6),
                        weightedPickRate=round(data.picks[hero] / data.mass, 6))
+        if evidence := data.evidence(kind, hero):
+            row.update(evidence.summary())
         rows.append(row)
     rows.sort(key=lambda r: (-r["turn"], r["heroId"]))
     return rows
@@ -267,7 +305,8 @@ def annual_choice(position: Context, data: Season, limit: int | None, half_life=
     if not rows:
         return None
     # 对外返回独立的行，避免调用方修改同一轮后续请求的证据。
-    return dict(league=f"{ref.cutoff.year}年全年赛事", start=ref.preference_start.isoformat(),
+    start = data.start or ref.since
+    return dict(league=f"近 {(ref.cutoff - start).days} 天赛事", start=start.isoformat(),
                 before=ref.decision_date, games=data.known, seasonGames=data.games, halfLifeDays=half_life, round=number,
                 turns=list(window), rows=[row.copy() for row in rows[:limit]])
 
@@ -278,6 +317,8 @@ def pool(data: Season, team: str, player: str | None = None):
     for (h, lane, name), value in data.mastery.get(team, Counter()).most_common():
         if player and name.casefold() != player.casefold():
             continue
+        evidence = data.evidence("player", team, h, lane, name)
         rows.append(dict(heroId=h, hero=data.names[h], lane=lane, player=name,
+                         evidence=evidence.summary() if evidence else None,
                          games=data.appearances[team, h, lane, name], weight=round(value, 3)))
     return rows

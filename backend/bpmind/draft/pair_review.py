@@ -3,6 +3,7 @@
 from kpl_core.rules import WINDOWS, blocked_by_pick
 
 from ..history.advice import season_for
+from ..history.temporal import Support
 from ..model.connection import CoachError
 from ..schemas import Context, DraftReviewRequest, PairFact, PairOption, PairReviewResult, ReviewRoute, ReviewStrategy
 from .decision import decision
@@ -63,7 +64,7 @@ def _last_pick(ctx, pool, ids, gaps):
     return text + f" {fits} 名，另有 {missing} 名缺少分路样本。", len(remaining), fits, missing
 
 
-def _position(ctx: Context):
+def _position(ctx: Context, data):
     own = "蓝方" if ctx.side == "blue" else "红方"
     if double_pick(ctx):
         rows = [f"第 {ctx.game} 局第 {ctx.turn}–{ctx.turn + 1} 手，{own}连选。"]
@@ -81,8 +82,19 @@ def _position(ctx: Context):
         heroes = [a.hero for a in ctx.history if a.side == side and a.kind == "pick"]
         rows.append(label + ("已选" + "、".join(heroes) if heroes else "尚未选人") + "。")
     if ref := ctx.bp_reference:
-        rows.append(f"统计范围 [{ref.preference_start}, {ref.cutoff})。")
+        start = data.start if data and data.start else ref.since
+        rows.append(f"偏好统计范围 [{start}, {ref.cutoff})。")
     return "".join(rows)
+
+
+def _history_fact(key, role, text, brief, evidence: list[Support | None]) -> PairFact:
+    """一条事实若包含多项统计，按其中最弱的证据限制引用。"""
+    usable = all(item and item.reliable for item in evidence)
+    grades = "/".join(item.tier if item else "无" for item in evidence)
+    label = f"时效 {grades}" + ("，仅供背景参考" if not usable else "")
+    fact = PairFact(id=key, role=role, text=f"{text}（{label}）", backgroundOnly=not usable)
+    fact._brief = f"{brief}[{grades}]"
+    return fact
 
 
 def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
@@ -115,15 +127,17 @@ def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
         ids = option.hero_ids
         facts = []
 
-        def add(suffix, role, text, brief):
+        def add(suffix, role, text, brief, evidence=None):
+            if evidence is not None:
+                facts.append(_history_fact(f"{key}_{suffix}", role, text, brief, evidence))
+                return
             fact = PairFact(id=f"{key}_{suffix}", role=role, text=text)
             fact._brief = brief
             facts.append(fact)
 
-        fit, samples = [], []
+        fit = []
         for hero, lane in zip(ids, option.lanes, strict=True):
             n = support.get(hero, {}).get(lane)
-            samples.append(str(n or "未知"))
             role = "主分路" if lane == next(iter(support.get(hero, {})), None) else "次分路"
             fit.append(f"{names[hero]}走{lane}" + (f"（{role} {n} 局）" if n else ""))
         if ban:
@@ -136,14 +150,14 @@ def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
             else:
                 reserve = "不适配己方当前空位"
             add("fit", "lineup", f"若放出，{fit[0]}可补对方空位。{reserve}。",
-                f"对方可补位 分路局数{samples[0]} {reserve}")
+                f"对方可补位 {reserve}")
         else:
             complete = ctx.turn >= 18
             label = "可补齐五路" if complete else ("可同时补位" if pair else "可补己方空位")
             note = lineup_note(ctx, option.lanes)
             assumption = f"，{note}" if note else ""
             add("fit", "lineup", "、".join(fit) + f"{assumption}，{label}。",
-                ("齐五路" if complete else "可补位") + " 分路局数" + "/".join(samples) + assumption)
+                ("齐五路" if complete else "可补位") + assumption)
         contest_lanes = legal = fits = missing = None
         if ctx.turn == 20:
             contest_lanes = frozenset()
@@ -171,40 +185,48 @@ def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
             if pair:
                 pair_ids = tuple(sorted(ids))
                 games = data.together[pair_ids]
-                detail = f"两名候选在当年 {data.games} 局普通局中同队 {games} 局。"
+                evidence = [data.evidence("duo", *pair_ids)]
+                detail = f"两名候选在参考期 {data.games} 局普通局中同队 {games} 局。"
                 brief = f"全赛事同队{games}/{data.games}局"
                 window = WINDOWS.index((ctx.turn, ctx.turn + 1)) + 1
                 if data.windows[window]:
+                    evidence.append(data.evidence("joint", window, pair_ids))
                     joint = data.double_games[window, pair_ids]
                     detail += f"在第 {ctx.turn}–{ctx.turn + 1} 手一起选出 {joint} 局。"
                     brief += f" 同轮双选{joint}局"
                 if data.team_mass[own_id]:
+                    evidence.append(data.evidence("team_pair", own_id, *pair_ids))
                     used = data.team_pair_games[own_id, pair_ids]
-                    detail += f"{data.teams[own_id]}当年在同一局使用这两人 {used} 次。"
+                    detail += f"{data.teams[own_id]}在参考期内同一局使用这两人 {used} 次。"
                     brief += f" 己方同局选用{used}次"
-                add("duo", "lineup", detail, brief)
+                add("duo", "lineup", detail, brief, evidence)
             elif ctx.turn in (7, 9, 19) and data.names.get(ctx.history[-1].hero_id) == ctx.history[-1].hero:
                 prior = ctx.history[-1]
-                games = data.together[tuple(sorted([ids[0], prior.hero_id]))]
-                add("duo", "lineup", f"{names[ids[0]]}与已选{prior.hero}在当年 {data.games} 局普通局中同队 {games} 局。",
-                    f"与{prior.hero}同队{games}/{data.games}局")
+                pair_ids = tuple(sorted([ids[0], prior.hero_id]))
+                games = data.together[pair_ids]
+                add("duo", "lineup", f"{names[ids[0]]}与已选{prior.hero}在参考期 {data.games} 局普通局中同队 {games} 局。",
+                    f"与{prior.hero}同队{games}/{data.games}局", [data.evidence("duo", *pair_ids)])
             for team, label, role in ((own_id, "己方", "lineup"), (other_id, "对方", "opponent")):
                 if team in data.teams:
                     counts = [data.team_appearances[team, h, lane] for h, lane in zip(ids, option.lanes, strict=True)]
-                    team_games[role] = sum(counts)
+                    evidence = [data.evidence("team", team, h, lane)
+                                for h, lane in zip(ids, option.lanes, strict=True)]
+                    if all(item and item.reliable for item in evidence):
+                        team_games[role] = sum(counts)
                     usage = [f"{names[h]}走{lane} {count} 局"
                              for h, lane, count in zip(ids, option.lanes, counts, strict=True)]
-                    add(role, role, f"{label}{data.teams[team]}当年记录，" + "、".join(usage) + "。",
-                        f"{label}{data.teams[team]}各自出场{'/'.join(map(str, counts))}局")
+                    add(role, role, f"{label}{data.teams[team]}参考期记录，" + "、".join(usage) + "。",
+                        f"{label}{data.teams[team]}各自出场{'/'.join(map(str, counts))}局", evidence)
             # 只引用候选后选的方向，取有最多对阵样本的一对，不反推克制。
             pairs = ((h, a.hero_id) for h in ids for a in enemies if data.names.get(a.hero_id) == a.hero)
-            matchup = max(pairs, key=data.meetings.__getitem__, default=None)
+            matchup = max(pairs, key=data.versus.__getitem__, default=None)
             if not ban and matchup and (total := data.meetings[matchup]):
                 hero, enemy = matchup
                 matchup_actors = (option.lanes[ids.index(hero)], data.names[enemy])
                 add("versus", "opponent", f"{names[hero]}后选对阵{data.names[enemy]} {total} 局，"
                     f"{names[hero]}一方 {data.victories[matchup]} 胜。",
-                    f"{names[hero]}后选对{data.names[enemy]} {data.victories[matchup]}胜/{total}局")
+                    f"{names[hero]}后选对{data.names[enemy]} {data.victories[matchup]}胜/{total}局",
+                    [data.evidence("versus", *matchup)])
         candidate = PairOption(id=key, heroIds=ids, lanes=option.lanes, title=option.title, facts=facts)
         candidate._ban = ban
         candidate._team_games = team_games
@@ -218,10 +240,13 @@ def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
             candidate._filled = frozenset(LANES)
         candidate._enemy_gaps = enemy_gaps
         options.append(candidate)
-    position = _position(ctx)
-    result = PairReviewResult(status="local", source=position + plan.source, options=options, reviews=[])
+    position = _position(ctx, data)
+    source = position + plan.source
+    if data and data.games:
+        source += "时效 S/A/B/C 分别对应近 30/90/180/365 天，按证据出现顺序标注。"
+    result = PairReviewResult(status="local", source=source, options=options, reviews=[])
     result._turn = ctx.turn
-    # 年度题面已注明参考时段。排序权重与同轮机会数供教练核对，不作为角色可引用的战术证据。
+    # 滚动窗口题面已注明参考时段。排序权重与同轮机会数供教练核对，不作为角色可引用的战术证据。
     result._position = position if data else result.source
     result._enemies = tuple(a.hero for a in enemies)
 
@@ -256,7 +281,7 @@ def review_route(turn: int, strategy: ReviewStrategy, prepared: PairReviewResult
             return route("dual", reason)
     if len({len(o._contest_lanes) for o in options if o._contest_lanes is not None}) > 1:
         return route("dual", "禁用对己方留抢的影响不同。" if options[0]._ban else "可同时争抢的人数不同。")
-    # 比较两队各自的分路出场数，只在两边都有明确且不同的最高项时拆开请求。
+    # 只比较通过时效和样本量核验的分路出场数，只在两边都有明确且不同的最高项时拆开请求。
     if all(len(o._team_games) == 2 for o in options):
         leaders = []
         for role in ("lineup", "opponent"):

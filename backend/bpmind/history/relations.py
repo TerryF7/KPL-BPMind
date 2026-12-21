@@ -10,6 +10,7 @@ from kpl_core.competitions import MAX_DAYS
 from kpl_core.rules import TURNS, WINDOWS, blocked_by_pick
 
 from .drafts import Draft, History, load_history
+from .temporal import support
 
 
 # 观察门槛用于抑制单场偶然选择，不代表通过统计显著性检验。
@@ -58,6 +59,7 @@ def _evidence(kind, anchors, choices, hits, total, base_hits, base_total, window
         "baseHits": base_hits, "baseOpportunities": base_total,
         "differencePp": round(100 * (len(hits) / total - base_hits / base_total), 2),
         "teams": len(teams), "series": len({o.game.match_id for o in hits}),
+        "_days": [o.game.day for o in hits],
         "lastSeen": max(o.game.day for o in hits).isoformat(),
         "exampleGameIds": [o.game.game_id for o in hits[-3:]],
     }
@@ -119,9 +121,12 @@ def _responses(history, window, own, enemy, candidates, locked):
                         yield row
 
 
-def _report(history: History | None, start: date, before: date, rows: list[dict]) -> dict:
-    rows.sort(key=lambda r: (-r["differencePp"], -r["teams"], -r["hits"], r["turns"],
-                             r["kind"], r["anchorIds"], r["heroIds"]))
+def _report(history: History | None, start: date, before: date, rows: list[dict], decision: date) -> dict:
+    for row in rows:
+        evidence = support([(decision - d).days for d in row.pop("_days")])
+        row.update(evidence.summary())
+    rows.sort(key=lambda r: (not r["sufficient"], r["windowDays"], -r["differencePp"], -r["teams"],
+                             -r["hits"], r["turns"], r["kind"], r["anchorIds"], r["heroIds"]))
     ids = {hero for row in rows for hero in row["anchorIds"] + row["heroIds"]}
     return {
         "start": start.isoformat(), "before": before.isoformat(),
@@ -133,21 +138,23 @@ def _report(history: History | None, start: date, before: date, rows: list[dict]
     }
 
 
-def _recent(start, before, league_id, match_ids, database):
-    if not 1 <= (before - start).days <= MAX_DAYS:
+def _recent(start, before, league_id, match_ids, database, decision, across_leagues):
+    if not start < before <= decision or (decision - start).days > MAX_DAYS:
         raise ValueError(f"参考范围须为 1 至 {MAX_DAYS} 天。")
     return load_history(start=start, before=before, league_id=league_id,
-                        match_ids=match_ids, database=database)
+                        match_ids=match_ids, database=database, across_leagues=across_leagues)
 
 
 def query_hero_relations(
     hero: str, *, start: date, before: date, league_id: str | None = None,
     turn: int | None = None, match_ids: tuple[str, ...] | None = None, database: Path | None = None,
+    decision: date | None = None, across_leagues: bool = False,
 ) -> dict:
     """复盘一名英雄的同队搭配、对手应对和两类后续禁用。"""
     if turn is not None and not 1 <= turn <= len(TURNS):
         raise ValueError("手次须为 1 到 20。")
-    history = _recent(start, before, league_id, match_ids, database)
+    decision = decision or before
+    history = _recent(start, before, league_id, match_ids, database, decision, across_leagues)
     rows = []
     matched = None
     if history:
@@ -163,18 +170,20 @@ def query_hero_relations(
                 if window[0] > 5 and (turn is None or turn in window):
                     rows.extend(_responses(history, window, focus, focus, candidates, set()))
     return {"hero": hero.strip(), "matchedHero": matched, "turn": turn, "limitedSeries": match_ids is not None,
-            **_report(history, start, before, rows)}
+            **_report(history, start, before, rows, decision)}
 
 
 def query_turn_relations(
     *, turn: int, own: dict[str, str], enemy: dict[str, str], legal: dict[str, str],
     locked: str | None, start: date, before: date, league_id: str | None = None,
     match_ids: tuple[str, ...] | None = None, database: Path | None = None,
+    decision: date | None = None, across_leagues: bool = False,
 ) -> dict:
     """只让本手已选与合法候选之间的关联进入模型，避免把旧名称或合成 ID 当成真英雄。"""
     if not 1 <= turn <= len(TURNS):
         raise ValueError("手次须为 1 到 20。")
-    history = _recent(start, before, league_id, match_ids, database)
+    decision = decision or before
+    history = _recent(start, before, league_id, match_ids, database, decision, across_leagues)
     rows = []
     if history and history.drafts:
         def known(heroes):
@@ -187,4 +196,4 @@ def query_turn_relations(
         if locked is None or locked in allies:
             rows.extend(_responses(history, window, allies, enemies, candidates,
                                    {locked} if locked else set()))
-    return {"limitedSeries": match_ids is not None, **_report(history, start, before, rows)}
+    return {"limitedSeries": match_ids is not None, **_report(history, start, before, rows, decision)}

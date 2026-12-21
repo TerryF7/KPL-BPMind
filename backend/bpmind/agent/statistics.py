@@ -5,7 +5,9 @@ import re
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+from ..history.temporal import label
 from ..schemas import ChatAnswer
+from ..tools.bp_relations import starts
 from ..services.telemetry import record
 from .bindings import BPTurn, TOOLS
 
@@ -48,9 +50,9 @@ def _relations(data, args, ref, question):
     games, rows = data["games"], data["rows"]
     if not games:
         return "指定范围没有可核对的比赛记录。", []
-    if not rows and not data.get("leagueId"):
+    if not rows and not data.get("league"):
         return "指定范围内暂无足够的搭配样本。", []
-    if (not ref or data["start"] != ref.since.isoformat() or data["before"] != ref.cutoff.isoformat()
+    if (not ref or data["start"] not in {d.isoformat() for d in starts(ref)} or data["before"] != ref.cutoff.isoformat()
             or (ref.league_id and data["leagueId"] != ref.league_id)
             or data["limitedSeries"] != bool(ref.match_ids)
             or data["hero"] != args["hero"].strip() or data["turn"] != args["turn"]):
@@ -68,7 +70,7 @@ def _relations(data, args, ref, question):
         window = "第 " + "、".join(map(str, row["turns"])) + " 手" if row["turns"] else ""
         base = "全部单方阵容" if row["kind"] == "partner" else "同窗口无该前提"
         lines.append(f"{anchor} · {window}{_KINDS[row['kind']]}{heroes} "
-                     f"{row['hits']}/{row['opportunities']}，{base} {row['baseHits']}/{row['baseOpportunities']}。")
+                     f"{row['hits']}/{row['opportunities']}，{base} {row['baseHits']}/{row['baseOpportunities']}。{label(row)}")
     if data.get("truncated"):
         lines.append("仅展示部分关系。")
     lines.append("比赛服版本未知。频率差异不能证明克制或胜率收益。")

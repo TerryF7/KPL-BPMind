@@ -42,7 +42,8 @@ def _matchup(facts, prefix, actors):
     fit = facts[prefix + "fit"].split("，")[0].split("、")
     heroes = [match[1] for row in fit
               if (match := re.fullmatch(rf"(.+)走{lane}(?:（[主次]分路 \d+ 局）)?", row))]
-    history = re.fullmatch(r"(.+)后选对阵(.+) \d+ 局，\1一方 \d+ 胜。", facts[prefix + "versus"])
+    history = re.fullmatch(r"(.+)后选对阵(.+) \d+ 局，\1一方 \d+ 胜。(?:（时效 [SAB]）)?",
+                           facts[prefix + "versus"])
     if len(heroes) == 1 and history:
         return (heroes[0], enemy) == history.groups()
     return None

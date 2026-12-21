@@ -26,7 +26,7 @@ COMPETITIONS = (
 REFERENCE_LEAGUES = tuple(c.league for c in COMPETITIONS if c.global_bp and c.bans == CURRENT_BANS)
 EVALUATION_LEAGUES = tuple(c.league for c in COMPETITIONS if c.evaluation)
 EVALUATION_HOLDOUT, = (c.league for c in COMPETITIONS if c.evaluation == "holdout")
-MAX_DAYS = 60
+MAX_DAYS = 365
 
 # 发布库在下列赛段存在同队跨局复用。从第二局起不假定全局池，
 # 不根据本局的实际 Pick 倒推决策时的可选池。历史 8/10 禁单独按逐局记录校验。

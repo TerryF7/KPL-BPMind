@@ -70,9 +70,9 @@ def lineup_note(position: Context, gap) -> str:
     for pick, lane in zip(picks, lanes, strict=True):
         counts = position.lane_sample["counts"].get(pick.hero_id)
         if not counts:
-            notes.append(f"{pick.hero}按上年第四季度记录走{lane}")
+            notes.append(f"{pick.hero}按历史窗口记录走{lane}")
         elif lane != pick.lanes[0]:
-            notes.append(f"{pick.hero}走{lane}（当年 {counts[lane]} 局）")
+            notes.append(f"{pick.hero}走{lane}（分路样本 {counts[lane]} 局）")
     return "假设" + "、".join(notes) if notes else ""
 
 

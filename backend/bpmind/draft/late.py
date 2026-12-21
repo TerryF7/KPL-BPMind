@@ -1,6 +1,9 @@
-"""第 18 手的分路证据。上一年只提供冷启动先验，不改年度事实或可选池。"""
+"""第 18 手的分路证据。只对缺失的已选分路补充滚动窗口记录。"""
 
-from ..history.advice import Season, quarter_before
+import sqlite3
+
+from ..history.advice import HALF_LIFE, Season, season_for, snapshot
+from ..history.temporal import DRAFT_WINDOWS
 from ..schemas import Context
 
 COLD_GAMES = 60
@@ -25,7 +28,22 @@ def prior_for(ctx: Context) -> Season | None:
     year = ctx.bp_reference.cutoff.year
     if sample["league"] != str(year) or not 0 < sample["games"] < COLD_GAMES:
         return None
-    return quarter_before(year)
+    return season_for(ctx.bp_reference)
+
+
+def _lane_prior(prior, cutoff, hero):
+    """仅在该英雄缺少出场样本时扩窗。已有分路冲突不能靠旧记录覆盖。"""
+    if prior.start is None:
+        return prior
+    for days in DRAFT_WINDOWS:
+        if prior.pick_games[hero] >= 3:
+            break
+        if days > (cutoff - prior.start).days:
+            try:
+                prior = snapshot(cutoff, days, HALF_LIFE)
+            except (ImportError, OSError, sqlite3.Error, ValueError, KeyError):
+                break
+    return prior
 
 
 def fill_history(ctx: Context) -> Context:
@@ -36,11 +54,13 @@ def fill_history(ctx: Context) -> Context:
     history = list(ctx.history)
     for i, action in enumerate(history):
         h = action.hero_id
-        if (action.kind != "pick" or action.side != ctx.side or action.lanes
-                or prior.names.get(h) != action.hero):
+        if action.kind != "pick" or action.side != ctx.side or action.lanes:
             continue
-        for lane, games in prior.lane_games.get(h, {}).items():
-            if games >= 3 and games * 2 > prior.pick_games[h]:
+        data = _lane_prior(prior, ctx.bp_reference.cutoff, h)
+        if data.names.get(h) != action.hero:
+            continue
+        for lane, games in data.lane_games.get(h, {}).items():
+            if games >= 3 and games * 2 > data.pick_games[h]:
                 history[i] = action.model_copy(update={"lanes": [lane]})
                 break
     return ctx.model_copy(update={"history": history})

@@ -7,6 +7,7 @@ from typing import Annotated
 from pydantic import Field, StringConstraints
 
 from ..draft.lanes import LANES
+from ..model.round import TREND_CLAIM
 from ..schemas import Lane, PairOpinion, PairOption, PairReviewResult, PairRole, WireModel
 
 _Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=90)]
@@ -65,7 +66,7 @@ _EMPTY_LANE = re.compile(r"(我方|己方|本队|对方|敌方|对手)(对抗路
 
 
 def _claim_error(value: str, option: PairOption, role: PairRole, locked: bool) -> str | None:
-    if _FACT_CLAIM.search(value):
+    if _FACT_CLAIM.search(value) or TREND_CLAIM.search(value):
         return "stat_restatement"
     if locked and _MORE_PICKS.search(value):
         return "pick_stage"

@@ -1,4 +1,4 @@
-"""冻结年总开赛前的自然年样本，用真实公开前缀核对本地方案。无需模型。"""
+"""冻结年总开赛前的自然年图鉴和滚动偏好，用真实公开前缀核对本地方案。无需模型。"""
 
 import json
 from contextlib import closing
@@ -9,7 +9,7 @@ from math import prod
 from analytics.decisions import replay
 from analytics.events import events
 from bpmind.draft.decision import decision
-from bpmind.history.advice import season
+from bpmind.history.advice import calendar_season, season
 from bpmind.schemas import Action, BPReference, Context, Hero
 from kpl_core.dataset import connect
 from kpl_core.lanes import current_lanes
@@ -75,7 +75,7 @@ def evaluate():
     data = season(cutoff)
     lanes = current_lanes(cutoff)
     catalog = {h: Hero(id=h, name=name, roles=[], lanes=list(lanes["counts"].get(h, {})))
-               for h, name in sorted(data.names.items())}
+               for h, name in sorted(calendar_season(cutoff).names.items())}
     groups = {phase: dict(tests=0, in_pool=0, covered=0, hit5=0) for phase in PHASES.values()}
     ban_audit = dict(options=0, occupied=0, first_occupied=0, unverified=0)
     teams = {g.match: g.teams[0].id for g in finals.games if g.number == 1}

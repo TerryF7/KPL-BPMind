@@ -236,7 +236,7 @@ def test_relation_scope_stays_local_and_a_ban_is_never_a_double_pick(client, mon
 @pytest.mark.parametrize("scope", [
     {"decisionDate": "2026-02-30"}, {"decisionDate": "9999-01-01"},
     {"decisionDate": "2026-10-06", "before": "2026-10-07"},
-    {"decisionDate": "2026-10-06", "start": "2026-08-01"},
+    {"decisionDate": "2026-10-06", "start": "2025-10-05"},
     {"decisionDate": "2026-10-06", "matchIds": ["123"]},
 ])
 def test_invalid_reference_never_reaches_provider(client, monkeypatch, scope):

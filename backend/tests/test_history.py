@@ -124,9 +124,9 @@ def test_cli_lane_end_date_inclusive_and_relation_turn_filter(capsys):
     assert rows and all(r["turns"] == [10] for r in rows)
 
 
-def test_cli_rejects_over_sixty_days():
+def test_cli_rejects_over_365_days():
     with pytest.raises(SystemExit) as exc:
-        main(["bp-relations", "--hero", "盾山", "--start", "2026-08-01", "--before", "2026-10-01"])
+        main(["bp-relations", "--hero", "盾山", "--start", "2025-09-30", "--before", "2026-10-01"])
     assert exc.value.code == 2
 
 
@@ -136,3 +136,16 @@ def test_cli_checks_explicit_database_before_reading(tmp_path, capsys):
     with pytest.raises(SystemExit) as exc:
         main(["hero-lanes", "--hero-name", "关羽", "--db", str(path)])
     assert exc.value.code == 2 and "SHA-256" in capsys.readouterr().err
+
+
+def test_default_relation_scope_merges_verified_events_only_and_preserves_explicit_scope():
+    from bpmind.schemas import BPReference
+    from bpmind.tools.bp_relations import RelationLookup, hero_relations
+
+    args = RelationLookup(hero="盾山", turn=None)
+    merged = hero_relations(BPReference(decisionDate="2026-11-16"), args)
+    summer = hero_relations(BPReference(decisionDate="2026-11-16", leagueId="20260003", start="2026-08-18"), args)
+    assert merged["leagueId"] is None and merged["league"] == "2026年KPL夏季赛、2026年KPL年度总决赛"
+    assert summer["leagueId"] == "20260003" and merged["games"] > summer["games"]
+    assert merged["rows"] and all(1 <= r["latestMatchDaysAgo"] <= 365 for r in merged["rows"])
+    assert all(r["windowGames"] <= r["hits"] <= r["opportunities"] for r in merged["rows"])

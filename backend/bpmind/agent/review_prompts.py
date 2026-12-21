@@ -60,6 +60,7 @@ def _instructions(first, roles, concise, menus) -> str:
 
 def _messages(prepared, roles, names, *, concise, menus):
     instructions = _instructions(prepared.options[0], roles, concise, menus)
+    instructions += " 时效S>A>B，勿推断版本。"
     data = {"source": prepared._position or prepared.source, "options": []}
     if menus:
         data["menus"] = menus

@@ -1,4 +1,4 @@
-"""默认使用全年加权偏好。受限回放只投影参考局的禁选、全局消耗和分路。"""
+"""默认使用滚动加权偏好。受限回放只投影参考局的禁选、全局消耗和分路。"""
 
 import json
 import os
@@ -83,7 +83,7 @@ def preference(position: Context, *, limit: int | None = 8):
 
             data = season_for(ref)
             return annual_choice(position, data, limit) if data else None
-        fitted = _fit(ref.preference_start, ref.cutoff, ref.league_id,
+        fitted = _fit(ref.since, ref.cutoff, ref.league_id,
                       tuple(sorted(set(ref.match_ids))) if ref.match_ids else None)
         if fitted is None:
             return None
@@ -103,7 +103,7 @@ def preference(position: Context, *, limit: int | None = 8):
                        frozenset(model.index.keys() - legal))
         scores = model.predict(now)
         top = sorted(legal, key=lambda h: (-scores["role"][model.index[h]], h))[:limit]
-        return dict(league=history.league_name, start=ref.preference_start.isoformat(), before=ref.cutoff.isoformat(),
+        return dict(league=history.league_name, start=ref.since.isoformat(), before=ref.cutoff.isoformat(),
                     games=len(history.drafts), round=number, turns=list(window),
                     rows=[dict(heroId=h, **{key: round(float(scores[key][model.index[h]]), 6)
                                             for key in ("turn", "role", "context")}) for h in top])

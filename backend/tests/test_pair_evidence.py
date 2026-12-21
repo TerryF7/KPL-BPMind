@@ -124,6 +124,7 @@ def test_annual_evidence_uses_raw_counts_in_the_right_direction(monkeypatch):
     data = Season(games=123, names={h.id: h.name for h in request.roster}, teams={"20": "蓝队", "30": "红队"})
     data.together["101", "102"] = 12
     data.meetings["101", "7"] = 8
+    data.versus["101", "7"] = 5
     data.victories["101", "7"] = 3
     data.meetings["7", "101"] = 100
     data.appearances["30", "101", "中路", "选手甲"] = 5
@@ -133,8 +134,8 @@ def test_annual_evidence_uses_raw_counts_in_the_right_direction(monkeypatch):
     monkeypatch.setenv("BPMIND_CHOICE", "0")
     monkeypatch.setattr("bpmind.history.advice.season", lambda _: data)
     result = prepare_review(request)
-    assert "[2026-01-01, 2026-10-02)" in result.source
-    assert "[2026-01-01, 2026-10-02)" in result._position and result.source.startswith(result._position)
+    assert "[2025-10-02, 2026-10-02)" in result.source
+    assert "[2025-10-02, 2026-10-02)" in result._position and result.source.startswith(result._position)
     assert len(result._position) < len(result.source)
     assert "_position" not in result.model_dump_json()
     option = next(o for o in result.options if "101" in o.hero_ids)
@@ -146,8 +147,8 @@ def test_annual_evidence_uses_raw_counts_in_the_right_direction(monkeypatch):
     assert "后选对阵英雄7 8 局，英雄101一方 3 胜" in fact(option, "versus")
     assert option._matchup == ("中路", "英雄7")
     assert "_matchup" not in option.model_dump_json()
-    assert "对方红队当年记录，英雄101走中路 9 局" in fact(option, "opponent")
-    assert "己方蓝队当年记录，英雄101走中路 3 局" in fact(option, "lineup")
+    assert "对方红队参考期记录，英雄101走中路 9 局" in fact(option, "opponent")
+    assert "己方蓝队参考期记录，英雄101走中路 3 局" in fact(option, "lineup")
     assert "英雄102走游走 0 局" in fact(option, "lineup")
 
 

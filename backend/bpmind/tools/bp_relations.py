@@ -1,12 +1,14 @@
 """把有时间边界的 KPL 观察提供给推荐和咨询，不允许模型自行扩大参考范围。"""
 
 import sqlite3
+from datetime import date, timedelta
 
 from pydantic import Field
 
 from kpl_core.rules import TURNS
 
 from ..history.relations import query_hero_relations, query_turn_relations
+from ..history.temporal import DRAFT_WINDOWS
 from ..schemas import BPReference, Context, Name, StrictModel
 
 
@@ -15,9 +17,21 @@ class RelationLookup(StrictModel):
     turn: int | None = Field(ge=1, le=20)
 
 
-def _scope(reference: BPReference) -> dict:
-    return dict(start=reference.since, before=reference.cutoff, league_id=reference.league_id,
-                match_ids=tuple(reference.match_ids) if reference.match_ids else None)
+def starts(reference: BPReference) -> tuple[date, ...]:
+    if not reference.uses_season:
+        return (reference.since,)
+    return tuple(reference.cutoff - timedelta(days=days) for days in DRAFT_WINDOWS)
+
+
+def _query(reference, query, **kwargs):
+    """限定题面只读一次。默认局面找到有充足样本的关系即停止。"""
+    for start in starts(reference):
+        report = query(**kwargs, start=start, before=reference.cutoff, league_id=reference.league_id,
+                       decision=date.fromisoformat(reference.decision_date), across_leagues=reference.uses_season,
+                       match_ids=tuple(reference.match_ids) if reference.match_ids else None)
+        if any(row["sufficient"] for row in report["rows"]):
+            break
+    return _compact(report)
 
 
 def _compact(report: dict) -> dict:
@@ -49,13 +63,12 @@ def current_relations(position: Context) -> dict | None:
     double_pick = position.kind == previous.kind == "pick" and previous.side == position.side
     locked = previous.hero_id if double_pick else None
     try:
-        result = query_turn_relations(
+        return _query(reference, query_turn_relations,
             turn=position.turn, own=own, enemy=enemy, locked=locked,
-            legal={h.id: h.name for h in position.legal_heroes}, **_scope(reference),
+            legal={h.id: h.name for h in position.legal_heroes},
         )
     except (OSError, sqlite3.Error):
         return {"error": "本地赛事库不可用。"}
-    return _compact(result)
 
 
 def hero_relations(reference: BPReference | None, args: RelationLookup) -> dict:
@@ -63,6 +76,6 @@ def hero_relations(reference: BPReference | None, args: RelationLookup) -> dict:
     if reference is None:
         return {"error": "未提供参考范围。"}
     try:
-        return _compact(query_hero_relations(args.hero, turn=args.turn, **_scope(reference)))
+        return _query(reference, query_hero_relations, hero=args.hero, turn=args.turn)
     except ValueError as error:
         return {"error": str(error)}

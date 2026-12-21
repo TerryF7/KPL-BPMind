@@ -10,6 +10,7 @@ from kpl_core.dataset import connect
 from kpl_core.lanes import current_lanes
 
 from ..schemas import Context, FinishedPosition
+from .advice import season_for
 
 QUERY = Path(__file__).with_name("hero_lane_stats.sql")
 
@@ -35,6 +36,28 @@ def query_hero_lanes(
         return [dict(row) for row in db.execute(sql, params)]
 
 
+def _draft_sample(position: Context):
+    ref = position.bp_reference
+    sample = current_lanes(ref.cutoff)
+    if sample["games"] or sample["league"] != str(ref.cutoff.year):
+        return sample
+    # 元旦至首场完赛前，只有近期样本充分、且确为主要分路的英雄可用于补位。
+    data = season_for(ref)
+    if not data or not data.games:
+        return sample
+    counts = {}
+    names = {h.id: h.name for h in position.legal_heroes}
+    names.update((a.hero_id, a.hero) for a in position.history)
+    for hero, lanes in data.lane_games.items():
+        if hero in names and data.names.get(hero) != names[hero]:
+            continue
+        for lane, games in lanes.items():
+            evidence = data.evidence("lane", hero, lane)
+            if games * 2 > data.pick_games[hero] and evidence and evidence.reliable:
+                counts[hero] = {lane: games}
+    return dict(league="rolling", name=f"{data.start or ref.since} 起的历史记录（当年暂无样本，仅推断主分路）", games=data.games, counts=counts)
+
+
 async def with_match_lanes(position: Context | FinishedPosition) -> Context | FinishedPosition:
     """模拟器只传决策日。保留离线合成局面和受限回放中已冻结的分路。"""
     if not isinstance(position, Context) or not (ref := position.bp_reference):
@@ -42,7 +65,7 @@ async def with_match_lanes(position: Context | FinishedPosition) -> Context | Fi
     if not ref.uses_season:
         return position
     try:
-        sample = await asyncio.to_thread(current_lanes, ref.cutoff)
+        sample = await asyncio.to_thread(_draft_sample, position)
     except (OSError, sqlite3.Error):
         sample = {"league": "", "name": "", "games": 0, "counts": {}}
 

@@ -13,22 +13,25 @@ from ..tools.bp_relations import current_relations
 from ..tools.preference import enabled, preference
 
 
-PROMPT_VERSION = "strategy-v6"
+PROMPT_VERSION = "strategy-v7"
 
 CHOICE_GUIDANCE = (
     "先满足合法性与分路，再以 choiceEvidence 的职业教练禁选偏好为主，搭档共现和后选交手为辅。"
-    "自然年 [start,before) 内，seasonGames 是普通局数，picks、bans 是实际出场、禁用局数，"
+    "滚动参考期 [start,before) 内，seasonGames 是普通局数，picks、bans 是实际出场、禁用局数，"
     "bpRate=(picks+bans)/seasonGames。weightedBpRate、weightedPickRate 按 halfLifeDays 天半衰期加权。"
     "games 仅含全局消耗已知的局，weightedChosen、weightedAvailable 是同轮加权禁选和可用次数，turn 是平滑分数。"
     "禁用时 nextPickChosen/nextPickAvailable 是接下来第一个选人轮的历史加权选用/可选次数，非本局预测。"
+    "evidenceTier按本类操作累计加权满3局的最短窗口分S/A/B/C（30/90/180/365天），"
+    "windowGames为该窗口原始局数，effectiveGames是有效样本量。C或sufficient不为真只作背景，不推断近期趋势。"
     "热度只反映该时段的职业偏好，不能证明比赛服补丁强度。高禁低选与频繁出场要区分，少量机会降置信度。"
-    "受限回放只按指定窗口的 role 分数，不混入全年数据。分数不是胜率，样本不支持因果克制。"
+    "受限回放只按指定窗口的 role 分数，不混入范围外数据。分数不是胜率，样本不支持因果克制。"
     "双选统计整轮，不推断内部顺序。引用时注明范围与局数。"
 )
 
 
 RELATION_GUIDANCE = (
-    "bpEvidence 或 get_bp_relations 是 [start,before) 内单届 KPL 的观察，比赛服版本未知。"
+    "bpEvidence 或 get_bp_relations 是 [start,before) 内所列 KPL 赛事的观察，比赛服版本未知。"
+    "evidenceTier按命中样本时效从S到C递减。C或sufficient不为真时仅作背景，不可推断近期趋势。"
     "partner 是同队共现，相对所有单方阵容的出场率。Pick 看己方搭档，Ban 看对方搭档。"
     "其余行按 turns 同一窗口比较可操作的局，response 是对方选出 anchorIds 后我方的选人，"
     "breakup 是对方亮出后我方禁用，protect 是己方亮出后己方禁用。"

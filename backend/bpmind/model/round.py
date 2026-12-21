@@ -10,8 +10,9 @@ from ..schemas import HeroId, Lane, WireModel
 
 Explanation = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)]
 # 统计和依据由程序生成。允许“一技能”“2 级”等战术描述。
+TREND_CLAIM = re.compile(r"版本|近期|最近(?:常|流行|强势|出场)|主流|热门|强势英雄|常用阵容|非选必禁")
 _UNVERIFIED = re.compile(
-    r"[\n\r%％]|百分之|胜率|事实依据|数据支撑|\d\s*(?:局|场|胜|负|次|成)"
+    TREND_CLAIM.pattern + r"|[\n\r%％]|百分之|胜率|事实依据|数据支撑|\d\s*(?:局|场|胜|负|次|成)"
     r"|[一二三四五六七八九十百千万两]+(?:成|局|场|胜|负|分之)"
 )
 

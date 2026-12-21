@@ -1,4 +1,4 @@
-"""年度双选的局面偏好。分路、形态和可选资格由候选生成器先行核对。"""
+"""滚动窗口双选的局面偏好。分路、形态和可选资格由候选生成器先行核对。"""
 
 from itertools import combinations
 from math import prod, sqrt
@@ -6,7 +6,6 @@ from math import prod, sqrt
 from kpl_core.rules import WINDOWS
 
 from ..history.advice import Season
-from .late import COLD_GAMES
 
 # 二轮禁用后的三个选人窗口，同一双选内不猜测先后。
 LATE_WINDOWS = tuple(n for n, turns in enumerate(WINDOWS, 1) if turns[0] >= 17)
@@ -36,33 +35,23 @@ class DoublePreference:
                   for h in self.targets)
         return prod(ratios) ** (1 / len(self.targets))
 
-    def _finish(self, hero, lane, lane_picks, prior, previous):
+    def _finish(self, hero, lane_picks, prior):
         """末两路同时锁定，结合二轮放出后的选用频率和实际分路样本。"""
         data = self.data
         hits = sum(data.chosen[n, hero] for n in LATE_WINDOWS)
         available = sum(data.windows[n] - data.blocked[n, hero] for n in LATE_WINDOWS)
         mass = data.mass
-        if previous and data.games < COLD_GAMES:
-            # 上季相当于至多 12 局，随当年样本增加衰减到零。只影响计分。
-            extra = 12 * (1 - data.games / COLD_GAMES)
-            old_hits = sum(previous.chosen[n, hero] for n in LATE_WINDOWS)
-            old_open = sum(previous.windows[n] - previous.blocked[n, hero] for n in LATE_WINDOWS)
-            hits += extra * (old_hits + 1) / (old_open + 10)
-            available += extra
-            old_lane = previous.by_lane.get((hero, lane))
-            lane_picks += extra * (old_lane.picks if old_lane else 0) / previous.mass
-            mass += extra
         late = (hits + 1) / (available + 10)
         # 与原同轮偏好取几何平均，分路样本加 5 避免少量出场被完全压低。
         return sqrt(late / prior) * (lane_picks + 5) / (mass + 10)
 
-    def hero_factor(self, hero, lane, mastery, prior, context, previous=None):
+    def hero_factor(self, hero, lane, mastery, prior, context):
         stats = self.data.by_lane.get((hero, lane))
         lane_picks = stats.picks if stats else 0
         team = (mastery + 3) / (lane_picks * self.share + 3) if self.share else 1
         # 首轮更看重与已选阵容的联系。第 18 手优先考虑锁阵后的分路使用记录。
         if self.late:
-            stage = self._finish(hero, lane, lane_picks, prior, previous)
+            stage = self._finish(hero, lane_picks, prior)
         else:
             stage = sqrt(context) if self.targets else 1
         return context * stage * sqrt(team * self._response(hero))

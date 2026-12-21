@@ -1,5 +1,6 @@
 """跨届补充评估只读固定发布库，禁止读取模型连接。"""
 
+from collections import Counter
 from contextlib import closing
 
 import pytest
@@ -91,3 +92,25 @@ def test_preview_and_replay_do_not_read_credentials(monkeypatch, capsys):
                  ["--league", "20260003", "--compare", "a", "b"]):
         with pytest.raises(SystemExit):
             main(args)
+
+
+@pytest.mark.parametrize("cutoff", ["2025-02-12", "2026-01-14", "2026-10-02"])
+def test_rolling_evidence_matches_sql_days_and_pick_counts(cutoff):
+    from datetime import date
+
+    from bpmind.history.advice import season
+
+    with closing(dataset.connect()) as db:
+        rows = db.execute("""
+            SELECT julianday(?) - julianday(date(m.start_time)), l.hero_id, COUNT(*)
+            FROM matches m JOIN games g USING(match_key) JOIN lineups l USING(game_key)
+            WHERE date(m.start_time) >= date(?, '-90 day') AND date(m.end_time) < ?
+              AND datetime(m.end_time) > datetime(m.start_time) AND g.order_status='turn_ranges'
+            GROUP BY date(m.start_time), l.hero_id
+        """, (cutoff, cutoff, cutoff)).fetchall()
+    data = season(date.fromisoformat(cutoff))
+    assert (date.fromisoformat(cutoff) - data.start).days == 90
+    observed = Counter((age, key[1]) for key, ages in data.ages.items() if key[0] == "pick" for age in ages)
+    assert observed == {(days, hero): n for days, hero, n in rows}
+    assert sum(observed.values()) == 10 * data.games
+    assert all(1 <= d <= 90 for ages in data.ages.values() for d in ages)

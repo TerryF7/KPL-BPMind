@@ -6,6 +6,7 @@ from functools import lru_cache
 from pydantic import Field, PrivateAttr
 
 from ..history.advice import HALF_LIFE, season_for
+from ..history.temporal import label
 from ..schemas import Context, HeroId, Lane, WireModel
 from ..tools.preference import enabled, preference
 from .lanes import Gaps, double_pick, lineup_note, recommendation_gaps
@@ -129,7 +130,7 @@ def _relations(ranking: Ranking, candidate: Candidate, names: dict[str, str]) ->
             facts.append(f"{names[pair[0]]}与{names[pair[1]]}在第 {turn}–{turn + 1} 手一起选出 {games} 局")
             if ranking.double.share:
                 count = data.team_pair_games[ranking.team, pair]
-                facts.append(f"{data.teams[ranking.team]}当年在同一局使用这两人 {count} 次")
+                facts.append(f"{data.teams[ranking.team]}在参考期内同一局使用这两人 {count} 次")
         ally, foe = ranking.pick_links(candidate.ids)
         if ally and data.together[ally]:
             facts.append(f"{names[ally[0]]}与{names[ally[1]]}同队 {data.together[ally]} 局")
@@ -157,8 +158,10 @@ def _hero_evidence(ranking: Ranking, hero: str, lane: str, name: str) -> list[st
         role = "主分路" if lane == next(iter(counts)) else "次分路"
         facts.append(f"{name}{role}{lane} {counts[lane]} 局")
     if "bpRate" in row:
-        facts.append(f"{name}全年 BP 率 {row['bpRate']:.1%}，出场 {row['picks']} 局，"
+        facts.append(f"{name}参考期 BP 率 {row['bpRate']:.1%}，出场 {row['picks']} 局，"
                      f"近期加权 BP 率 {row['weightedBpRate']:.1%}")
+    if (note := label(row)):
+        facts.append(("选用" if ranking.picking else "禁用") + note)
     if "weightedChosen" in row:
         facts.append(_frequency("同轮选用" if ranking.picking else "同轮禁用",
                                 row["weightedChosen"], row["weightedAvailable"]))
@@ -207,13 +210,14 @@ def _source(position: Context, choices: dict | None) -> str:
     source = position.lane_source
     prior = prior_for(position)
     if prior:
-        source += "当年样本较少，补位参考上年第四季度记录。"
+        source += "当年样本较少，缺失分路最多回溯 365 天。"
     if not choices:
         return source + "未使用职业选择偏好，排序仅供补位参考。"
     decay = f"，按 {HALF_LIFE} 天半衰期加权" if choices.get("halfLifeDays") else ""
     if "seasonGames" not in choices:
         return source + f"职业偏好取自{choices['league']} {choices['games']} 局{decay}。"
-    if position.lane_sample and position.lane_sample["games"] == choices["seasonGames"] and not prior:
+    if (position.lane_sample and position.lane_sample["league"] != "rolling"
+            and position.lane_sample["games"] == choices["seasonGames"] and not prior):
         source = ""
     return source + (f"{choices['start']} 至 {choices['before']} 前共 {choices['seasonGames']} 局普通局，"
                      f"其中 {choices['games']} 局可核对同轮机会{decay}。")

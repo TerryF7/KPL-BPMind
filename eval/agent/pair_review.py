@@ -15,7 +15,7 @@ from langchain_core.messages import AIMessage
 from analytics.decisions import replay
 from analytics.events import events
 from bpmind.draft.pair_review import prepare_review, review_route
-from bpmind.history.advice import quarter_before, season
+from bpmind.history.advice import HALF_LIFE, calendar_season, season, snapshot
 from bpmind.schemas import Action, BPReference, Context, DraftReviewRequest, Hero, RosterHero
 from bpmind.services import telemetry
 from kpl_core import dataset
@@ -70,7 +70,7 @@ def replay_windows(db, league, start, *, all_turns=False):
     if event.id != league or cutoff.isoformat() != start:
         raise ValueError("评审赛事或首日与冻结范围不符")
     ref = BPReference(decisionDate=cutoff.isoformat())
-    names = season(cutoff).names
+    names = calendar_season(cutoff).names
     sample = current_lanes(cutoff)
     catalog = {h: Hero(id=h, name=name, roles=[], lanes=list(sample["counts"].get(h, {})))
                for h, name in sorted(names.items())}
@@ -161,11 +161,18 @@ def _gaps(ctx, side):
     late = _late(ctx, side)
     if late and 0 < ctx.lane_sample["games"] < 60 and any(not lanes for lanes in choices):
         year = ctx.bp_reference.cutoff.year
-        prior = quarter_before(year) if ctx.lane_sample["league"] == str(year) else None
+        prior = season(ctx.bp_reference.cutoff) if ctx.lane_sample["league"] == str(year) else None
         for i, p in enumerate(picks):
-            if not choices[i] and prior and prior.names.get(p.hero_id) == p.hero:
-                choices[i] = [lane for lane, n in prior.lane_games.get(p.hero_id, {}).items()
-                              if n >= 3 and n > prior.pick_games[p.hero_id] / 2]
+            if choices[i] or not prior:
+                continue
+            data = prior
+            cutoff = ctx.bp_reference.cutoff
+            for days in (180, 365):
+                if data.pick_games[p.hero_id] < 3 and (cutoff - data.start).days < days:
+                    data = snapshot(cutoff, days, HALF_LIFE)
+            if data.names.get(p.hero_id) == p.hero:
+                choices[i] = [lane for lane, n in data.lane_games.get(p.hero_id, {}).items()
+                              if n >= 3 and n > data.pick_games[p.hero_id] / 2]
     if any(not lanes for lanes in choices):
         return []
     if ctx.lane_sample is not None:
@@ -300,7 +307,7 @@ class Script:
 
 def check_citations(prepared, reviews):
     """完整和部分交付都要逐条核验，不能用成功的另一侧掩盖错误。"""
-    valid = {(o.id, f.role, f.id) for o in prepared.options for f in o.facts}
+    valid = {(o.id, f.role, f.id) for o in prepared.options for f in o.facts if not f.background_only}
     for review in reviews:
         refs = list(review.refs)
         if review.background_ref is not None:
@@ -340,7 +347,7 @@ async def exercise(prepared, mode, names):
     ms = (perf_counter() - start) * 1000
     if not len(model.calls) == trace.requests == (1 if single else 2):
         raise ValueError("模型调用次数或遥测记录不正确")
-    if model.seen != {(o.id, f.role, f.id) for o in prepared.options for f in o.facts}:
+    if model.seen != {(o.id, f.role, f.id) for o in prepared.options for f in o.facts if not f.background_only}:
         raise ValueError("评审输入不完整")
     check_reviews(prepared, answer.pairReview)
     return answer.pairReview, trace.requests, ms

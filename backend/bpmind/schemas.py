@@ -66,13 +66,8 @@ class BPReference(WireModel):
 
     @property
     def uses_season(self) -> bool:
-        """仅提供决策日时使用自然年统计，历史决策日也可以冻结全年样本。"""
+        """仅提供决策日时使用滚动窗口。指定范围的回放不能自动扩展。"""
         return self.league_id is None and self.match_ids is None and self.start is None and self.before is None
-
-    @property
-    def preference_start(self) -> date:
-        # 近期搭配查询仍用 since，不随全年偏好的起点变化。
-        return self.cutoff.replace(month=1, day=1) if self.uses_season else self.since
 
     @property
     def live(self) -> bool:
@@ -313,6 +308,8 @@ class ReviewRoute(WireModel):
 class PairFact(WireModel):
     # 模型只接收同一事实的紧凑表示。界面和回放仍保留完整原文。
     _brief: str = PrivateAttr(default="")
+    # 冻结评审材料也要保留门控结果，避免反序列化后重新开放弱证据。
+    background_only: bool = Field(default=False, exclude_if=lambda value: not value)
     id: str
     role: PairRole
     text: str
@@ -335,7 +332,7 @@ class PairOption(WireModel):
     facts: list[PairFact]
 
     def facts_for(self, role: PairRole) -> list[PairFact]:
-        return [fact for fact in self.facts if fact.role == role]
+        return [fact for fact in self.facts if fact.role == role and not fact.background_only]
 
     def required_refs(self, role: PairRole) -> list[str]:
         """短语菜单和自由输出使用相同的必引项，顺序与题面一致。"""

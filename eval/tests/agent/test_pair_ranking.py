@@ -8,7 +8,7 @@ from datetime import date
 import pytest
 
 from backend.tests.test_pair_evidence import request_at
-from bpmind.history.advice import quarter_before, season, weight
+from bpmind.history.advice import calendar_season, season, weight
 from eval.agent.pairs import late, ranking
 from kpl_core import dataset
 
@@ -27,14 +27,17 @@ def test_counts_use_only_prior_games_in_the_same_double_pick_window():
     for n, a, b, day in rows:
         raw[n, (a, b)] += 1
         weighted[n, (a, b)] += weight(date.fromisoformat(day), cutoff)
-    snapshot = season(cutoff)
+    snapshot = calendar_season(cutoff)
     assert len(rows) == 15
     assert snapshot.double_games == raw
     assert dict(snapshot.double_picks) == pytest.approx(dict(weighted))
 
 
 @pytest.mark.parametrize("year", [2025, 2026])
-def test_cold_start_is_a_separate_completed_quarter(year):
+def test_rolling_snapshot_includes_prior_year_but_excludes_decision_day(year):
+    cutoff = date(year, 1, 1)
+    prior = season(cutoff)
+    assert 1 <= (cutoff - prior.start).days <= 365
     with closing(dataset.connect()) as db:
         rows = db.execute("""
             SELECT hero_id, position_name, count(*) FROM matches
@@ -42,13 +45,12 @@ def test_cold_start_is_a_separate_completed_quarter(year):
             WHERE start_time >= ? AND end_time < ? AND end_time > start_time
               AND order_status='turn_ranges'
             GROUP BY hero_id, position_name
-        """, (f"{year-1}-10-01", f"{year}-01-01")).fetchall()
-    prior = quarter_before(year)
+        """, (prior.start.isoformat(), cutoff.isoformat())).fetchall()
     assert prior.games == sum(n for _, _, n in rows) // 10
     assert {(hero, lane): n for hero, counts in prior.lane_games.items() for lane, n in counts.items()} == {
         (hero, lane): n for hero, lane, n in rows
     }
-    assert season(date(year, 1, 1)).games == 0
+    assert calendar_season(cutoff).games == 0
 
 
 def test_team_pairs_and_responses_exclude_future_picks():
@@ -74,7 +76,7 @@ def test_team_pairs_and_responses_exclude_future_picks():
         w = weight(date.fromisoformat(day), cutoff)
         targets[n, target] += w / 2  # 同一个对手在两名候选的记录中各出现一次。
         counts[n, hero, target] += w
-    snapshot = season(cutoff)
+    snapshot = calendar_season(cutoff)
     assert len(pairs) == 100 and len(responses) == 70
     assert snapshot.team_pair_games == Counter((team, (a, b)) for team, a, b in pairs)
     assert dict(snapshot.double_targets) == pytest.approx(dict(targets))

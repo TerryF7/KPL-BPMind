@@ -10,6 +10,7 @@ from bpmind.draft.decision import _cached, decision
 from bpmind.draft.lanes import fitted_options, recommendation_gaps
 from bpmind.draft.late import fill_history
 from bpmind.draft.pair_review import prepare_review
+from bpmind.history.advice import season_for
 from bpmind.tools.preference import enabled
 from eval.shared.estimates import delta, interval
 from kpl_core import dataset
@@ -40,8 +41,9 @@ def samples():
 
 
 def measure(request):
-    """赛季已由出题器载入。清除整手结果缓存，只计本地决策耗时。"""
+    """题面图鉴和滚动统计分开冻结。排除载入统计的时间，只计本地决策。"""
     ctx = request.context
+    season_for(ctx.bp_reference)
     _cached.cache_clear()
     start = perf_counter_ns()
     plan = decision(ctx)

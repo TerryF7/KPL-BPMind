@@ -24,7 +24,7 @@ class Draft:
 
 @dataclass(frozen=True)
 class History:
-    league_id: str
+    league_id: str | None
     league_name: str
     drafts: tuple[Draft, ...]
     names: dict[str, str]
@@ -93,7 +93,8 @@ def _series(db, games, names):
 
 
 def load_history(*, start: date, before: date, league_id: str | None = None,
-                 match_ids: tuple[str, ...] | None = None, database: Path | None = None) -> History | None:
+                 match_ids: tuple[str, ...] | None = None, database: Path | None = None,
+                 across_leagues: bool = False) -> History | None:
     """只取 [start, before) 内开赛且已完赛的系列赛。无可用 BP 时不向前回溯。"""
     with closing(connect(database)) as db:
         games = db.execute("""
@@ -109,17 +110,19 @@ def load_history(*, start: date, before: date, league_id: str | None = None,
                   AND datetime(m.end_time)>datetime(m.start_time) AND date(m.end_time)<:before
             )
             SELECT * FROM recent
-            WHERE league_id=(SELECT league_id FROM recent ORDER BY day DESC, league_id DESC LIMIT 1)
-            ORDER BY day, match_id, game_number
+            WHERE :across OR league_id=(SELECT league_id FROM recent ORDER BY day DESC, league_id DESC LIMIT 1)
+            ORDER BY day, league_id, match_id, game_number
         """, {
-            "allowed": json.dumps(REFERENCE_LEAGUES),
+            "across": across_leagues, "allowed": json.dumps(REFERENCE_LEAGUES),
             "league": league_id, "start": start.isoformat(), "before": before.isoformat(),
             "matches": json.dumps(match_ids) if match_ids is not None else None,
         }).fetchall()
         if not games:
             return None
         names = {}
-        matches = groupby(games, key=lambda g: (g["day"], g["match_id"]))
+        matches = groupby(games, key=lambda g: (g["league_id"], g["day"], g["match_id"]))
         drafts = tuple(draft for _, series in matches for draft in _series(db, series, names))
         skipped = sum(g["order_status"] != "blind_pick" for g in games) - len(drafts)
-        return History(games[0]["league_id"], games[0]["league_name"], drafts, names, skipped)
+        leagues = {g["league_id"]: g["league_name"] for g in games}
+        league_id = next(iter(leagues)) if len(leagues) == 1 else None
+        return History(league_id, "、".join(leagues.values()), drafts, names, skipped)

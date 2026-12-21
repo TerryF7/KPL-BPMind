@@ -13,7 +13,6 @@ from ..history.advice import Season
 from ..schemas import Context, Side
 from .double import DoublePreference, alternatives
 from .lanes import Gaps, contested, double_pick, fitted_options
-from .late import prior_for
 
 
 class Candidate(NamedTuple):
@@ -31,14 +30,13 @@ def next_pick_side(position: Context) -> Side | None:
     return next(("blue" if camp == 1 else "red" for camp, kind in TURNS[end:] if kind == "pick"), None)
 
 
-def _heat(row, picking):
+def _heat(row, picking, effective=None):
     # 区分高禁低选与实际频繁登场。沿用同轮偏好的 12 局平滑量，少量出场不放大。
-    picks = row.get("picks", 0)
     bp = row.get("weightedBpRate", 0)
-    if not picking:
-        samples = picks + row.get("bans", 0)
-        return bp * samples / (samples + 12)
-    return bp + row.get("weightedPickRate", 0) * picks / (picks + 12)
+    if effective is None:
+        effective = row.get("picks", 0) + (0 if picking else row.get("bans", 0))
+    confidence = effective / (effective + 12)
+    return bp + row.get("weightedPickRate", 0) * confidence if picking else bp * confidence
 
 
 def _ban_signals(data: Season, hero, lane, opponents, own):
@@ -128,16 +126,14 @@ class Ranking:
         self.lane_strengths = {}
         if choices and data and data.mass and double_pick(position) and data.windows[choices["round"]]:
             self.double = DoublePreference(data, choices["round"], self.team, self.enemies)
-            previous = prior_for(position)
             for hero in position.legal_heroes:
                 if hero.lanes and hero.id in self.rows:
                     h = hero.id
                     context = _context_factor(data, h, self.allies, self.enemies)
-                    prior = previous if previous and previous.names.get(h) == hero.name else None
                     base = self.strengths[h]
                     for lane in hero.lanes if self.double.late else hero.lanes[:1]:
                         score = base * self.double.hero_factor(
-                            h, lane, self.mastery[h, lane], self.rows[h]["turn"], context, prior)
+                            h, lane, self.mastery[h, lane], self.rows[h]["turn"], context)
                         if lane == hero.lanes[0]:
                             self.strengths[h] = score
                         else:
@@ -149,7 +145,8 @@ class Ranking:
     def _strength(self, hero: str, default: float) -> float:
         row = self.rows.get(hero, {})
         prior = row.get("role", row.get("turn", default))
-        heat = _heat(row, self.picking)
+        samples = self.data.heat_samples.get((self.position.kind, hero)) if self.data and row else None
+        heat = _heat(row, self.picking, samples)
         multiplier = 1 + heat if self.position.turn <= 10 else 1
         if not self.picking:
             # 看实际放出后被首选的频率。常被禁不等于值得我方留抢。
@@ -193,7 +190,7 @@ class Ranking:
             yield Candidate(score, ids, lanes, partner, protected)
 
     def best(self, gaps: Gaps, limit: int) -> list[Candidate]:
-        # 仅在年度双选中扩大备选范围，最终仍只交付 limit 组。
+        # 仅在滚动窗口双选中扩大备选范围，最终仍只交付 limit 组。
         count = max(12, limit) if self.double else limit
         ranked = nsmallest(count, self._candidates(gaps), key=lambda c: (-c.score, c.ids))
         return alternatives(ranked, limit, late=self.double.late) if self.double else ranked

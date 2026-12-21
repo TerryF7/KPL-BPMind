@@ -58,7 +58,7 @@ def compare(current, baseline):
 def report(current, baseline=None):
     comparison = compare(current, baseline) if baseline is not None else ""
     fingerprint = digest([ranking.identity(current["rows"]), current["excluded"]])[:16]
-    lines = ["# 第 18 手跨赛事回放", "", f"题面与排除记录摘要 `{fingerprint}`。按赛事首日冻结当年统计。",
+    lines = ["# 第 18 手跨赛事回放", "", f"题面与排除记录摘要 `{fingerprint}`。按赛事首日冻结原始题面和历史截止日。",
              "空方案保留在召回分母，共用率和不同英雄数只统计给足三组的窗口。", "",
              "| 赛事 | 版本 | 窗口 | 可入选 ↑ | 三组齐全 ↑ | 共用一人 ↓ | 不同英雄数 ↑ | 首组命中 ↑ | 前三命中 ↑ | Recall@3 ↑ | 英雄召回 ↑ |",
              "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]

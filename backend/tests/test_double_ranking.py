@@ -116,7 +116,7 @@ def test_team_effect_and_evidence_follow_side_not_roster_order(monkeypatch, turn
     plan = _rank(ctx, True)
     assert set(plan.options[0].hero_ids) == set(preferred)
     assert set(_rank(ctx, False).options[0].hero_ids) == {"101", "102"}
-    text = f"{data.teams[team]}当年在同一局使用这两人 5 次"
+    text = f"{data.teams[team]}在参考期内同一局使用这两人 5 次"
     assert text in plan.options[0].evidence
     option = prepare_review(request).options[0]
     assert set(option.hero_ids) == set(preferred)
@@ -212,10 +212,10 @@ def test_prior_only_fills_missing_confirmed_roles_for_matching_heroes(monkeypatc
     old = Season(names={"5": "英雄5"}, games=100, mass=100)
     old.pick_games["5"] = 5
     old.appearances["20", "5", "打野", "选手"] = 3
-    monkeypatch.setattr("bpmind.draft.late.quarter_before", lambda year: old if year == 2025 else None)
+    monkeypatch.setattr("bpmind.draft.late.season_for", lambda ref: old if ref.cutoff.year == 2025 else None)
     assert fill_history(ctx).history[4].lanes == ["打野"]
     assert not ctx.history[4].lanes
-    assert "上年第四季度" in _rank(ctx, False).options[0].reason
+    assert "历史窗口" in _rank(ctx, False).options[0].reason
     old.pick_games["5"] = 6
     assert not fill_history(ctx).history[4].lanes
     old.pick_games["5"] = 5
@@ -225,16 +225,15 @@ def test_prior_only_fills_missing_confirmed_roles_for_matching_heroes(monkeypatc
     assert prior_for(ctx) is None
 
 
-def test_cold_start_score_fades_without_changing_current_counts():
-    now = Season(mass=30, games=30)
-    now.windows[16] = 30
-    previous = Season(mass=100, games=100)
-    previous.windows[16] = 100
-    previous.chosen[16, "101"] = 30
-    previous.by_lane["101", "中路"].picks = 60
-    late = DoublePreference(now, 16, None, [])
+def test_cross_year_observations_are_already_in_the_snapshot():
+    history = Season(mass=30, games=30)
+    history.windows[16] = 30
+    late = DoublePreference(history, 16, None, [])
     args = ("101", "中路", 0, .1, 1)
-    assert late.hero_factor(*args, previous) > late.hero_factor(*args)
-    assert not now.chosen and not now.by_lane
-    now.games = 60
-    assert late.hero_factor(*args, previous) == late.hero_factor(*args)
+    initial = late.hero_factor(*args)
+    history.chosen[16, "101"] = 3
+    history.by_lane["101", "中路"].picks = 6
+    score = late.hero_factor(*args)
+    assert score > initial
+    history.games = 60
+    assert late.hero_factor(*args) == score
