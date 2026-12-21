@@ -33,6 +33,44 @@ def test_counts_use_only_prior_games_in_the_same_double_pick_window():
     assert dict(snapshot.double_picks) == pytest.approx(dict(weighted))
 
 
+def test_team_pairs_and_responses_exclude_future_picks():
+    cutoff = date(2026, 1, 14)
+    with closing(dataset.connect()) as db:
+        pairs = db.execute("""
+            SELECT a.team_id, a.hero_id, b.hero_id
+            FROM matches JOIN games USING(match_key)
+            JOIN lineups a USING(game_key) JOIN lineups b USING(game_key)
+            WHERE start_time >= '2026-01-01' AND end_time < ? AND end_time > start_time
+              AND order_status='turn_ranges' AND a.camp=b.camp AND a.hero_id<b.hero_id
+        """, (cutoff.isoformat(),)).fetchall()
+        responses = db.execute("""
+            SELECT a.turn_number, a.hero_id, b.hero_id, date(start_time)
+            FROM matches JOIN games USING(match_key)
+            JOIN bp_actions a USING(game_key) JOIN bp_actions b USING(game_key)
+            WHERE start_time >= '2026-01-01' AND end_time < ? AND end_time > start_time
+              AND order_status='turn_ranges' AND a.action='pick' AND b.action='pick'
+              AND a.order_min<a.order_max AND a.camp<>b.camp AND b.order_max<a.order_min
+        """, (cutoff.isoformat(),)).fetchall()
+    targets, counts = Counter(), Counter()
+    for n, hero, target, day in responses:
+        w = weight(date.fromisoformat(day), cutoff)
+        targets[n, target] += w / 2  # 同一个对手在两名候选的记录中各出现一次。
+        counts[n, hero, target] += w
+    snapshot = season(cutoff)
+    assert len(pairs) == 100 and len(responses) == 70
+    assert snapshot.team_pair_games == Counter((team, (a, b)) for team, a, b in pairs)
+    assert dict(snapshot.double_targets) == pytest.approx(dict(targets))
+    assert dict(snapshot.double_responses) == pytest.approx(dict(counts))
+
+
+def test_diversity_only_counts_complete_triples():
+    rows = [dict(pairs=[["a", "b"], ["a", "c"], ["a", "d"]]),
+            dict(pairs=[["a", "b"], ["c", "d"], ["e", "f"]]),
+            dict(pairs=[["a", "b"]]), dict(pairs=[])]
+    assert ranking.diversity(rows) == [2, "5.00", "1/2"]
+    assert ranking.diversity(rows[2:]) == [0, "—", "—"]
+
+
 def test_original_sample_is_frozen_by_game_and_turn(tmp_path, monkeypatch):
     groups = dict(ranking.samples())
     assert len(groups["20260004"]) == 30 and sum(map(len, groups.values())) == 90

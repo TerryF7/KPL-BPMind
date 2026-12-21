@@ -173,6 +173,10 @@ def prepare_review(request: DraftReviewRequest) -> PairReviewResult:
                     joint = data.double_games[window, pair_ids]
                     detail += f"在第 {ctx.turn}–{ctx.turn + 1} 手一起选出 {joint} 局。"
                     brief += f" 同轮双选{joint}局"
+                if data.team_mass[own_id]:
+                    used = data.team_pair_games[own_id, pair_ids]
+                    detail += f"{data.teams[own_id]}当年在同一局使用这两人 {used} 次。"
+                    brief += f" 己方同局选用{used}次"
                 add("duo", "lineup", detail, brief)
             elif ctx.turn in (7, 9, 19) and data.names.get(ctx.history[-1].hero_id) == ctx.history[-1].hero:
                 prior = ctx.history[-1]

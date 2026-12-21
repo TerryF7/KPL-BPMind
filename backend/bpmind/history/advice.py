@@ -48,6 +48,12 @@ class Season:
     # 同轮一次选定两人，键为 (轮次, 无序英雄对)。与最终同队分开统计。
     double_picks: Counter = field(default_factory=Counter)
     double_games: Counter = field(default_factory=Counter)
+    # 双选开始前敌方已确认的英雄，以及本轮随后选出的英雄。
+    double_targets: Counter = field(default_factory=Counter)
+    double_responses: Counter = field(default_factory=Counter)
+    team_mass: Counter = field(default_factory=Counter)
+    team_pairs: Counter = field(default_factory=Counter)
+    team_pair_games: Counter = field(default_factory=Counter)
     picks: Counter = field(default_factory=Counter)
     bans: Counter = field(default_factory=Counter)
     allies: Counter = field(default_factory=Counter)
@@ -66,6 +72,20 @@ class Season:
     _window_rows: dict[int, list[dict]] = field(default_factory=dict, init=False, repr=False, compare=False)
     _double_factors: dict[int, dict[tuple[str, str], float]] = field(
         default_factory=dict, init=False, repr=False, compare=False)
+    _team_factors: dict[str, dict[tuple[str, str], float]] = field(
+        default_factory=dict, init=False, repr=False, compare=False)
+
+    def team_factors(self, team: str | None) -> dict[tuple[str, str], float]:
+        """比较该队实际同局选用与按出赛量预计的次数。无记录战队不扩充缓存。"""
+        if not team or not self.team_mass[team]:
+            return {}
+        if team not in self._team_factors:
+            share = self.team_mass[team] / (2 * self.mass)
+            self._team_factors[team] = {
+                pair: (self.team_pairs[team, pair] + 2) / (share * count + 2)
+                for pair, count in self.allies.items()
+            }
+        return self._team_factors[team]
 
     def double_factors(self, number: int) -> dict[tuple[str, str], float]:
         """同一冻结窗口共用平滑共现比。只缓存历史出现过的英雄，不按请求扩表。"""
@@ -120,6 +140,7 @@ def season(before: date, half_life: int | None = HALF_LIFE) -> Season:
                             result.ban_games[hero] += 1
                 for side, team in enumerate(g.teams):
                     result.teams[team.id] = team.name
+                    result.team_mass[team.id] += w
                     for p in team.lineup:
                         result.picks[p.hero] += w
                         result.pick_games[p.hero] += 1
@@ -134,6 +155,8 @@ def season(before: date, half_life: int | None = HALF_LIFE) -> Season:
                     for pair in combinations(team.picks, 2):
                         result.allies[pair] += w
                         result.together[pair] += 1
+                        result.team_pairs[team.id, pair] += w
+                        result.team_pair_games[team.id, pair] += 1
                     for player, b in product(team.lineup, g.teams[1-side].picks):
                         a = player.hero
                         if rounds[a] <= rounds[b]:
@@ -165,6 +188,10 @@ def season(before: date, half_life: int | None = HALF_LIFE) -> Season:
                         key = pos.number, tuple(sorted(selected))
                         result.double_picks[key] += w
                         result.double_games[key] += 1
+                        for target in pos.enemy:
+                            result.double_targets[pos.number, target] += w
+                            for hero in selected:
+                                result.double_responses[pos.number, hero, target] += w
     return result
 
 

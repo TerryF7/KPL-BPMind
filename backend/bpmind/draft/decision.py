@@ -120,11 +120,14 @@ def _relations(ranking: Ranking, candidate: Candidate, names: dict[str, str]) ->
     if not data or not data.mass:
         return reasons, facts
     if ranking.picking:
-        if ranking.double_round is not None and all(h in ranking.rows for h in candidate.ids):
+        if ranking.double and all(h in ranking.rows for h in candidate.ids):
             pair = tuple(sorted(candidate.ids))
-            games = data.double_games[ranking.double_round, pair]
+            games = data.double_games[ranking.double.window, pair]
             turn = ranking.position.turn
             facts.append(f"{names[pair[0]]}与{names[pair[1]]}在第 {turn}–{turn + 1} 手一起选出 {games} 局")
+            if ranking.double.share:
+                count = data.team_pair_games[ranking.team, pair]
+                facts.append(f"{data.teams[ranking.team]}当年在同一局使用这两人 {count} 次")
         ally, foe = ranking.pick_links(candidate.ids)
         if ally and data.together[ally]:
             facts.append(f"{names[ally[0]]}与{names[ally[1]]}同队 {data.together[ally]} 局")

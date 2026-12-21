@@ -11,6 +11,7 @@ from kpl_core.rules import TURNS, WINDOWS
 
 from ..history.advice import Season
 from ..schemas import Context, Side
+from .double import DoublePreference, alternatives
 from .lanes import Gaps, contested, double_pick, fitted_options
 
 
@@ -122,11 +123,15 @@ class Ranking:
         self.rows = {row["heroId"]: row for row in choices["rows"]} if choices else {}
         default = .00001 if choices else 1
         self.strengths = {h.id: self._strength(h.id, default) for h in position.legal_heroes if h.lanes}
-        self.double_round = None
+        self.double = None
         if choices and data and data.mass and double_pick(position) and data.windows[choices["round"]]:
-            self.double_round = choices["round"]
-            for hero in self.strengths.keys() & self.rows.keys():
-                self.strengths[hero] *= _context_factor(data, hero, self.allies, self.enemies)
+            self.double = DoublePreference(data, choices["round"], self.team, self.enemies)
+            for hero in position.legal_heroes:
+                if hero.lanes and hero.id in self.rows:
+                    h, lane = hero.id, hero.lanes[0]
+                    context = _context_factor(data, h, self.allies, self.enemies)
+                    self.strengths[h] *= self.double.hero_factor(
+                        h, lane, self.mastery[h, lane], self.rows[h]["turn"], context)
 
     def _strength(self, hero: str, default: float) -> float:
         row = self.rows.get(hero, {})
@@ -149,7 +154,6 @@ class Ranking:
         pick_score = (_pick_scorer(data, self.strengths, self.allies, self.enemies)
                       if self.picking and data and data.mass else None)
         familiarity = {key: value / (value + 6) for key, value in self.mastery.items()}
-        factors = data.double_factors(self.double_round) if self.double_round is not None else {}
         for assignment, fit in fitted_options(self.position, gaps):
             a, first = assignment[0]
             ids, lanes = (a.id,), (first,)
@@ -160,7 +164,7 @@ class Ranking:
                 b, second = assignment[1]
                 ids, lanes = (a.id, b.id), (first, second)
                 key = ids if a.id < b.id else (b.id, a.id)
-                joint = factors.get(key, 1) if a.id in self.rows and b.id in self.rows else 1
+                joint = self.double.pair_factor(key) if self.double and a.id in self.rows and b.id in self.rows else 1
                 strength = sqrt(strength * self.strengths[b.id] * joint)
                 known = (known + familiarity.get((b.id, second), 0)) / 2
             partner = protected = None
@@ -173,7 +177,10 @@ class Ranking:
             yield Candidate(score, ids, lanes, partner, protected)
 
     def best(self, gaps: Gaps, limit: int) -> list[Candidate]:
-        return nsmallest(limit, self._candidates(gaps), key=lambda c: (-c.score, c.ids))
+        # 仅在年度双选中扩大备选范围，最终仍只交付 limit 组。
+        count = max(12, limit) if self.double else limit
+        ranked = nsmallest(count, self._candidates(gaps), key=lambda c: (-c.score, c.ids))
+        return alternatives(ranked, limit) if self.double else ranked
 
     def pick_links(self, ids):
         """按评分使用的共现强度和交手样本选出展示对象，只为入选方案计算。"""

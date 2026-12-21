@@ -105,6 +105,7 @@ def summary(rows):
 
 def sections(rows):
     finals = [r for r in rows if r["league"] == EVALUATION_HOLDOUT]
+    yield "五届固定", [r for r in rows if r["fixed"]]
     yield "年总固定", [r for r in finals if r["fixed"]]
     for league in LEAGUE_START:
         if league != EVALUATION_HOLDOUT:
@@ -112,6 +113,16 @@ def sections(rows):
     yield "年总全部", finals
     for turn in TURNS:
         yield f"年总第 {turn} 手", [r for r in finals if r["turn"] == turn]
+
+
+def diversity(rows):
+    """只比较交付三组的窗口，另列分母。三组共用一人时遇到该英雄被抢就没有替代。"""
+    triples = [r["pairs"] for r in rows if len(r["pairs"]) == 3]
+    if not triples:
+        return [0, "—", "—"]
+    distinct = sum(len(set().union(*pairs)) for pairs in triples)
+    common = sum(bool(set(pairs[0]).intersection(*pairs[1:])) for pairs in triples)
+    return [len(triples), f"{distinct / len(triples):.2f}", f"{common}/{len(triples)}"]
 
 
 def report(current, baseline=None):
@@ -126,10 +137,13 @@ def report(current, baseline=None):
              "| 范围 | 版本 | 题数 | 有候选 ↑ | 真实组合可入选 ↑ | 首组命中 ↑ | 前三命中 ↑ | 整组 Recall@3 ↑ | 英雄召回 ↑ | P50 ms ↓ | P95 ms ↓ |",
              "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     before = dict(sections(baseline)) if baseline is not None else {}
+    spread = ["| 范围 | 版本 | 三组齐全 ↑ | 平均不同英雄数 ↑ | 三组共用同一英雄 ↓ |",
+              "|---|---|---:|---:|---:|"]
     for label, rows in sections(current):
-        if label in before:
-            lines.append("| " + " | ".join(map(str, [label, "基线", *summary(before[label])])) + " |")
-        lines.append("| " + " | ".join(map(str, [label, "当前", *summary(rows)])) + " |")
+        for version, group in (("基线", before.get(label)), ("当前", rows)):
+            if group is not None:
+                lines.append("| " + " | ".join(map(str, [label, version, *summary(group)])) + " |")
+                spread.append("| " + " | ".join(map(str, [label, version, *diversity(group)])) + " |")
     if baseline is not None:
         changes = [(r["match"], int(r["target"] in r["pairs"]) - int(b["target"] in b["pairs"]))
                    for r, b in zip(current, baseline, strict=True) if r["league"] == EVALUATION_HOLDOUT]
@@ -141,7 +155,8 @@ def report(current, baseline=None):
                   f"{delta(stats, points=True)} 个百分点。"]
     return "\n".join([*lines, "", "整组不计顺序。可入选指通过图鉴、消耗、分路和形态限制，未要求进入前三。"
                       "英雄召回统计前三组并集覆盖的历史英雄数，每题分母为二。"
-                      "仅计本地决策，不含载入赛季、构建评审证据和模型请求。"])
+                      "仅计本地决策，不含载入赛季、构建评审证据和模型请求。", "",
+                      "## 候选多样性", "", "只统计三组齐全的窗口。不同英雄数按三组并集计，最多六人。", "", *spread])
 
 
 def main():
