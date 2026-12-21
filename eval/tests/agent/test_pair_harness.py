@@ -25,7 +25,8 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(batch, "sample", questions)
 
 
-def questions(size=3, offset=0):
+def questions(size=3, offset=0, *, league="20260004"):
+    assert league == "20260004"
     q = []
     for n in range(offset, offset + size):
         turn = (6, 8, 18)[n % 3]

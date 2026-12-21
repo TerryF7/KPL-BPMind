@@ -6,16 +6,17 @@ from contextlib import closing
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from bpmind.agent import review_choices
 from bpmind.draft.pair_review import prepare_review, review_route
-from kpl_core.rules import TURNS
 from bpmind.schemas import PairOpinion, PairReviewResult, PairRole
 from kpl_core import dataset
+from kpl_core.competitions import EVALUATION_HOLDOUT
+from kpl_core.rules import TURNS
 
 from .. import records
-from ..pair_review import BUDGETS, annual, audit, check_citations
+from ..pair_review import BUDGETS, LEAGUE_START, audit, check_citations, draft_windows
 from ..schemas import Record, TokenUsage
 from .stages import BAN_TURNS, CONTINUATIONS, STARTS, continuation
 
@@ -25,12 +26,32 @@ COST = {"single": 1, "dual": 2}
 SEED = 20261216
 
 
+class Source(Record):
+    """补充赛事按公开小局 ID 留存来源，不写入本轮选择或赛果。"""
+
+    league: str
+    cutoff: str
+    match: str = Field(min_length=1)
+    game_id: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_league(self):
+        if self.league == EVALUATION_HOLDOUT or LEAGUE_START.get(self.league) != self.cutoff:
+            raise ValueError("补充评审赛事或冻结日期有误")
+        return self
+
+
 class Question(Record):
     number: int = Field(ge=1)
     game: int = Field(ge=1)
     turn: int = Field(ge=1, le=len(TURNS))
     prepared: PairReviewResult
     dual: bool
+    source: Source | None = None
+
+    @property
+    def league(self) -> str:
+        return self.source.league if self.source else EVALUATION_HOLDOUT
 
     def check(self):
         if self.prepared.status != "local" or self.prepared.reviews or not self.prepared.options:
@@ -49,32 +70,36 @@ class Question(Record):
                 raise ValueError("冻结候选的分路或必引依据不符")
 
 
-def sample(size: int, offset: int, *, all_turns=False):
+def sample(size: int, offset: int, *, all_turns=False, league=EVALUATION_HOLDOUT):
     """一局只取一个窗口。跳过前面整组可评审题，保证扩展题和原题没有共用小局。"""
     if size < 1 or offset < 0:
         raise ValueError("题数须为正数，起点不可为负")
     if all_turns and (size % len(TURNS) or offset % len(TURNS)):
         raise ValueError("逐手评估的题数和起点须为 20 的倍数")
-    starts = STARTS if all_turns else (6, 8, 18)
+    turns = tuple(range(1, len(TURNS) + 1)) if all_turns else (6, 8, 18)
     asset = dataset.RELEASE / dataset.ASSET
     dataset.check(asset)
     with closing(dataset.connect(asset)) as db:
-        windows = [r for r, _ in annual(db, all_turns=all_turns)]
-    width = len(starts)
-    if len(windows) % width or any(r.context.turn != starts[i % width] for i, r in enumerate(windows)):
-        raise ValueError("年总窗口顺序或数量不符")
-    order = list(range(len(windows) // width))
+        drafts = list(draft_windows(db, league, all_turns=all_turns))
+    if league == EVALUATION_HOLDOUT:
+        expected = STARTS if all_turns else turns
+        if any(tuple(windows) != expected for _, windows in drafts):
+            raise ValueError("年总窗口顺序或数量不符")
+    order = list(range(len(drafts)))
     random.Random(SEED).shuffle(order)
     if all_turns:
         order.reverse()  # 从另一端取题，优先保留未参与双选调试的小局。
     questions = []
-    names = {h.id: h.name for h in windows[0].roster} if windows else {}
+    names = None
     for i in range(offset + size):
-        turn = i % len(TURNS) + 1 if all_turns else starts[i % width]
-        index = starts.index(turn - 1 if turn in CONTINUATIONS else turn)
+        turn = turns[i % len(turns)]
+        start = turn - 1 if turn in CONTINUATIONS else turn
         while order:
-            game = order.pop()
-            request = windows[width * game + index]
+            index = order.pop()
+            game, windows = drafts[index]
+            request = windows.get(start)
+            if request is None:
+                continue
             if turn in CONTINUATIONS:
                 request = continuation(request)
                 if request is None:
@@ -84,12 +109,20 @@ def sample(size: int, offset: int, *, all_turns=False):
             if prepared.options:
                 break
         else:
-            raise ValueError("可用独立小局不足，请减小题数或起点")
+            raise ValueError(f"可用独立小局不足，当前顺序仅能选出 {i} 题，请减小题数或起点")
         if i >= offset:
-            if names != {h.id: h.name for h in request.roster}:
+            roster = {h.id: h.name for h in request.roster}
+            if names is None:
+                names = roster
+            elif names != roster:
                 raise ValueError("抽样题的赛前图鉴不一致")
             dual = review_route(turn, request.strategy, prepared).execution == "dual"
-            questions.append(Question(number=i + 1, game=game + 1, turn=turn, prepared=prepared, dual=dual))
+            source = None
+            if league != EVALUATION_HOLDOUT:
+                source = Source(league=league, cutoff=request.context.bp_reference.decision_date,
+                                match=game.match, game_id=game.id)
+            questions.append(Question(number=i + 1, game=index + 1, turn=turn, prepared=prepared,
+                                      dual=dual, source=source))
     return questions, names
 
 
@@ -155,9 +188,26 @@ class Batch(Record):
     limits: dict[Arm, int]
     effort: Literal["none", "low"] | None
     menu: bool
-    questions: list[Question]
+    questions: list[Question] = Field(min_length=1)
     results: dict[str, dict[Arm, Result]] = {}
     budget: int | None
+
+    @property
+    def league(self) -> str:
+        return self.questions[0].league
+
+    @property
+    def cutoff(self) -> str:
+        return LEAGUE_START[self.league]
+
+    @model_validator(mode="after")
+    def check_sources(self):
+        if len({q.league for q in self.questions}) != 1:
+            raise ValueError("评审题库混入不同赛事")
+        ids = {q.source.game_id if q.source else q.game for q in self.questions}
+        if len(ids) != len(self.questions):
+            raise ValueError("评审小局 ID 重复")
+        return self
 
     @classmethod
     def create(cls, run, questions, arms, connection, budget, *, low_effort=False):
@@ -207,7 +257,9 @@ class Batch(Record):
 
 def plan_key(questions):
     # 不把是否启用双路的派生决策当成题面，允许比较不同调度策略。
-    return records.digest([q.model_dump(by_alias=True, exclude={"dual"}) for q in questions])
+    # 正式年总使用原始题面指纹，补充赛事额外绑定首日、系列赛和小局 ID。
+    return records.digest([q.model_dump(by_alias=True, exclude={"dual"} if q.source else {"dual", "source"})
+                           for q in questions])
 
 
 def ban_subset(batch: Batch):

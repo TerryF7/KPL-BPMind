@@ -3,9 +3,10 @@
 from collections import defaultdict
 from statistics import mean
 
+from . import delivery
 from .metrics.efficiency import percentile
 from .metrics.tools import verified_query
-from .report import SUITES, scope
+from .report import SUITES, publish_files, scope
 
 
 def _ratio(hits, n):
@@ -57,6 +58,7 @@ def summarize(cases, traces, rows):
                 permissions.append(check)
         key = case.suite, any(t.fault for t in case.turns)
         groups[key].append(dict(id=case.id, turns=len(checks), passed=ok, incomplete=interrupted,
+                                model_task=any(t.max_calls for t in case.turns),
                                 ms=ms, calls=calls, tokens=tokens, permissions=permissions))
     return groups
 
@@ -106,12 +108,23 @@ def render(manifest, groups):
     return "\n".join(lines)
 
 
+def delivery_groups(groups):
+    # 按题面预期分组，未发起调用就失败的模型任务仍归模型组。
+    samples = defaultdict(list)
+    for (suite, fault), tasks in groups.items():
+        if fault:
+            continue
+        for task in tasks:
+            label = "模型任务" if task["model_task"] else "本地任务"
+            result = task["passed"], task["ms"]
+            samples[label].append(result)
+            samples[f"{SUITES[suite]} · {label}"].append(result)
+    return {name: delivery.summary(items) for name, items in samples.items()}
+
+
 def write(directory, manifest, cases, traces, rows):
-    content = render(manifest, summarize(cases, traces, rows))
-    path = directory / "tasks.md"
-    try:
-        with path.open("x", encoding="utf-8") as stream:
-            stream.write(content)
-    except FileExistsError:
-        if path.read_text(encoding="utf-8") != content:
-            raise ValueError("整项任务复算结果不同，保留已有 tasks.md") from None
+    groups = summarize(cases, traces, rows)
+    files = delivery.files(delivery_groups(groups), mode=manifest.mode,
+                           note="按预期路径区分本地与模型任务，排除故障注入。多轮题累加各轮咨询耗时，所有轮次均须通过。")
+    files["tasks.md"] = render(manifest, groups)
+    publish_files(directory, files)

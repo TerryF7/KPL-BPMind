@@ -43,7 +43,7 @@ def data_key(suite):
     if suite == "synthetic":
         return digest("synthetic")
     key = [dataset.VERSION, dataset.SHA256]
-    if suite in {"all", "review"}:
+    if suite in {"all", "review", "diverse"}:
         from analytics.catalog import full_candidates
 
         snapshot = next(full_candidates(), None)

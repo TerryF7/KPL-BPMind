@@ -3,10 +3,11 @@
 import json
 from collections import Counter
 from dataclasses import dataclass
-from math import ceil, comb
+from math import comb
 
-from .. import records
-from ..report import cell
+from .. import delivery, records
+from ..metrics.efficiency import percentile
+from ..report import cell, publish_files
 from .batch import Batch, Question, Result, ban_subset
 from .stages import BAN_TURNS, CONTINUATIONS, PHASES, STARTS
 
@@ -73,7 +74,7 @@ def difference(q: Question, row: Result):
 
 
 def _quantile(values, q):
-    return sorted(values)[ceil(q * len(values)) - 1] if values else None
+    return percentile(values, q) if values else None
 
 
 def _by_role(rows):
@@ -169,6 +170,8 @@ def render(series):
     all_turns = any(q.turn + 1 not in CONTINUATIONS for q in questions)
     lines = ["# 逐手会商同题对照" if all_turns else "# 双选会商同题对照", "",
              f"共 {len(questions)} 个不同小局，题面摘要 {first.plan[:12]}。仅含有合法候选的窗口。", ""]
+    if questions[0].source:
+        lines += [f"跨届补充检验 · {first.league}。赛前统计截止 {first.cutoff}（不含当日），与正式留出分开报告。", ""]
     if any(q.turn in CONTINUATIONS for q in questions):
         lines += ["第 7、9、19 手假设刚确认本地首组的第一位英雄，不还原真实连选顺序。其余取决策前真实窗口。"
                   "按需回放使用请求前冻结的分流，不依据结果重新选择。", ""]
@@ -273,6 +276,18 @@ def _paired_usage(series):
     return "\n".join(lines)
 
 
+def delivery_groups(series):
+    stats = {}
+    for group in series:
+        samples = [(q.turn, group.row(q)) for q in group.batch.questions]
+        stats[group.label] = delivery.summary((r.full, r.ms) for _, r in samples)
+        for phase, turns in PHASES.items():
+            selected = [r for turn, r in samples if turn in turns]
+            if selected:
+                stats[f"{group.label} · {phase}"] = delivery.summary((r.full, r.ms) for r in selected)
+    return stats
+
+
 def write(series, *, subset=None):
     folder = directory(series)
     if subset == "bans":
@@ -282,14 +297,9 @@ def write(series, *, subset=None):
     report, metrics = render(series)
     folder.mkdir(parents=True, exist_ok=True)
     files = {"report.md": report, "metrics.json": json.dumps(metrics, ensure_ascii=False, indent=2)}
+    files.update(delivery.files(delivery_groups(series), mode=series[0].batch.mode,
+                                note="两份意见都通过才计完整交付。计时从建立会话到核验结束，不含候选构造。按需组复用原答卷。"))
     if paired := _paired_usage(series):
         files["paired-usage.md"] = paired
-    for name, content in files.items():
-        path = folder / name
-        if path.is_symlink() or (path.exists() and path.read_text(encoding="utf-8") != content):
-            raise ValueError("复算结果不同，保留已有报告")
-    for name, content in files.items():
-        path = folder / name
-        if not path.exists():
-            records.atomic(path, content)
+    publish_files(folder, files)
     return folder

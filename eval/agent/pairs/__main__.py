@@ -8,6 +8,7 @@ from collections import Counter
 from pydantic import ValidationError
 
 from bpmind.model.connection import CoachError
+from kpl_core.competitions import EVALUATION_HOLDOUT
 
 from .. import records
 from . import batch, report
@@ -36,8 +37,11 @@ def execute(args):
         if not (args.live or args.mock):
             return report.groups(load(args.run), bans=load(args.with_bans) if args.with_bans else None)
     arms = list(batch.LIMITS) if args.arm is None else [args.arm]
+    league = args.league or EVALUATION_HOLDOUT
+    scope = "正式留出" if league == EVALUATION_HOLDOUT else "跨届补充检验"
+    print(f"{scope} · 赛事 {league} · 仅用 {batch.LEAGUE_START[league]} 之前的自然年统计。")
     if args.all_turns:
-        questions, names = batch.sample(args.size or 20, args.offset or 0, all_turns=True)
+        questions, names = batch.sample(args.size or 20, args.offset or 0, all_turns=True, league=league)
         if args.ban_only:
             questions = [q for q in questions if q.turn in BAN_TURNS]
             print("仅保留原题号对应的禁用窗口。")
@@ -45,7 +49,7 @@ def execute(args):
             print("每 20 题中有 17 个真实窗口、3 个模拟补位。")
         print(f"自适应会独立评审 {sum(q.dual for q in questions)} 题。")
     else:
-        questions, names = batch.sample(args.size or 30, args.offset or 0)
+        questions, names = batch.sample(args.size or 30, args.offset or 0, league=league)
     cost = sum(batch.COST[a] for a in arms)
     print(f"第 {questions[0].number} 至 {questions[-1].number} 题，手次分布 "
           f"{dict(Counter(q.turn for q in questions))}，最多 {cost * len(questions)} 次请求。")
@@ -74,6 +78,7 @@ def main(argv=None):
     mode.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"), help="对比相同题面的两个批次，默认双路")
     parser.add_argument("--run", help="单独使用时只从磁盘复算")
     parser.add_argument("--all-turns", action="store_true", help="覆盖普通局全部 20 手，题数和起点取 20 的倍数")
+    parser.add_argument("--league", choices=batch.LEAGUE_START, help="默认年总正式留出，其他赛事单列为跨届补充检验")
     parser.add_argument("--ban-only", action="store_true", help="逐手样本或同题比较仅保留禁用题，原题号不变")
     parser.add_argument("--with-bans", metavar="RUN", help="只读复算，用同题禁用复测和原批次的选人答卷出报告")
     parser.add_argument("--size", type=int, help="抽样小局数，双选默认 30，逐手默认 20")
@@ -102,7 +107,8 @@ def main(argv=None):
     if args.size is not None and args.size <= 0:
         parser.error("--size 必须为正数")
     if not (args.live or args.mock) and (args.run or args.compare):
-        if args.all_turns or args.size is not None or args.offset is not None or (args.run and args.arm):
+        if (args.league or args.all_turns or args.size is not None or args.offset is not None
+                or (args.run and args.arm)):
             parser.error("复算请使用已登记的题目和评审组")
     try:
         series = execute(args)

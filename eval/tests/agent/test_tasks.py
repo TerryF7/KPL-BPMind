@@ -61,7 +61,7 @@ def test_task_report_is_additive(tmp_path, monkeypatch):
     folder = records.REPORTS / "regression"
     target = folder / "tasks.md"
     original = {p.name: p.read_bytes() for p in folder.iterdir() if p != target}
-    assert len(original) == 4
+    assert set(original) == {"delivery.json", "delivery.md", "report.md", "metrics.json", "failures.md", "cases.csv"}
     assert "合成回归 · 故障注入 | 7 | 4/7（57.1%） | 4/4（100.0%） | 0/7" in target.read_text()
     target.rename(tmp_path / "before.md")
     main(["--compare", "regression", "regression"])

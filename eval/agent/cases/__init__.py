@@ -4,14 +4,16 @@ from importlib import import_module
 
 from ..schemas import Case
 
+# all 是历次同题对照的固定题组。扩展集显式选择，避免改变历史批次的题面摘要。
 SUITES = ("synthetic", "review", "replay")
+AVAILABLE_SUITES = (*SUITES, "diverse")
 
 
 def load(suite: str, mode: str) -> list[Case]:
     names = SUITES if suite == "all" else (suite,)
     result = []
     for name in names:
-        if name not in SUITES:
+        if name not in AVAILABLE_SUITES:
             raise ValueError("未知题库")
         for case in import_module(f"{__name__}.{name}").cases():
             if case.suite != name:

@@ -82,7 +82,8 @@ def main(argv=None):
     mode.add_argument("--live", action="store_true", help="调用真实模型，可能产生费用")
     mode.add_argument("--compare", nargs=2, metavar=("A", "B"), help="配对比较两个完整批次")
     parser.add_argument("--run", help="批次名。单独传入时离线复算")
-    parser.add_argument("--suite", choices=("all", *cases.SUITES), help="预览或采集的题组，默认全部")
+    parser.add_argument("--suite", choices=("all", *cases.AVAILABLE_SUITES),
+                        help="默认 all 为固定回归集，多样化问答单独选择 diverse")
     parser.add_argument("--max-calls", type=int, help="真实批次累计模型请求数上限，续跑含已使用的额度")
     parser.add_argument("--check", action="store_true", help="未完成批次或有未通过的检查时以非零状态退出")
     args = parser.parse_args(argv)

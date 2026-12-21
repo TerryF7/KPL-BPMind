@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from bpmind.schemas import Context
 
-Suite = Literal["synthetic", "review", "replay"]
+Suite = Literal["synthetic", "review", "replay", "diverse"]
 Status = Literal["ok", "invalid", "timeout", "provider", "incomplete", "interrupted", "budget"]
 Scalar = str | int | bool | None
 
@@ -47,7 +47,7 @@ class Manifest(Record):
     version: Literal[1] = 1
     run: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")
     mode: Literal["mock", "live"]
-    suite: Literal["all", "synthetic", "review", "replay"] = "all"
+    suite: Literal["all"] | Suite = "all"
     model: str
     code: str
     prompts: str

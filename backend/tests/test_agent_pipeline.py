@@ -110,8 +110,15 @@ def test_missing_subquery_preserves_other_results(client, question, monkeypatch)
     assert "private-source" not in response.text
 
 
-def test_mismatched_metric_uses_verified_row(client, question, monkeypatch):
-    question["messages"][0]["content"] = "2026年总盾山的普通局胜率是多少？"
+@pytest.mark.parametrize(("request_text", "counts"), [
+    ("普通局胜率是多少？", False),
+    ("看看选用数据里的普通局胜率", False),
+    ("被选了几局、禁了几局？普通局胜率也带上。", True),
+    ("普通局的禁用数、选用数和胜率。", True),
+    ("出场多少次，普通局胜率呢？", True),
+])
+def test_mismatched_metric_uses_verified_row(client, question, monkeypatch, request_text, counts):
+    question["messages"][0]["content"] = "2026年总盾山的" + request_text
 
     def respond(n, payload):
         if n == 1:
@@ -121,6 +128,7 @@ def test_mismatched_metric_uses_verified_row(client, question, monkeypatch):
     sdk_scenario(monkeypatch, respond)
     result = client.post(PATH, json=question).json()
     assert "盾山 普通局胜率" in result["reply"] and "BP 率" not in result["reply"]
+    assert ("盾山 选用 / 禁用" in result["reply"]) is counts
 
 
 def test_model_profile_only_changes_the_verified_adaptive_route():

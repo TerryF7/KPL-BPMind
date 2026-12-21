@@ -1,69 +1,63 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="500" viewBox="0 0 1080 500" role="img" aria-labelledby="title desc">
-<title id="title">五款模型，谁能更快给出两份有效意见？</title><desc id="desc">问答按整题验收。双路评审要求阵容与对手的意见都通过核验，耗时包含失败样本。</desc>
+<title id="title">五款模型，谁能在 5 秒内交付两份意见？</title>
+<desc id="desc">双路评审 80 题中，Sol 有 67 题在 5 秒内完整交付，Luna 3 题，Mini 73 题，Qwen4 Max 78 题，DeepSeek Flash 52 题。</desc>
 <g font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif" style="font-variant-numeric:tabular-nums">
-<rect x="0" y="0" width="1080.00" height="500" rx="22" fill="#f6f6fc"/>
-<rect x="30" y="29" width="7.00" height="32" rx="3" fill="#7043bc"/>
-<text x="52" y="55" font-size="31" fill="#1c203a" font-weight="730" text-anchor="start">五款模型，谁能更快给出两份有效意见？</text>
-<text x="1043" y="52" font-size="17" fill="#565f7a" font-weight="600" text-anchor="end">KPL-BPMind   /   2026.12.17</text>
-<text x="32" y="91" font-size="18" fill="#565f7a" font-weight="500" text-anchor="start">问答按整题验收。双路评审要求阵容与对手的意见都通过核验，耗时包含失败样本。</text>
-<text x="37" y="134" font-size="18" fill="#565f7a" font-weight="640" text-anchor="start">模型</text>
-<text x="260" y="134" font-size="18" fill="#565f7a" font-weight="640" text-anchor="start">模型问答通过 ↑</text>
-<text x="520" y="134" font-size="18" fill="#565f7a" font-weight="640" text-anchor="start">双路完整交付 ↑</text>
-<text x="785" y="134" font-size="18" fill="#565f7a" font-weight="640" text-anchor="start">双路 P50 秒 ↓</text>
-<rect x="20" y="150" width="1040.00" height="58" rx="10" fill="#fff"/>
-<text x="37" y="186" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">GPT-6.2 Sol</text>
-<rect x="260" y="174" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="260" y="174" width="136.82" height="11" rx="6" fill="#2366c4"/>
-<text x="412" y="187" font-size="20" fill="#2366c4" font-weight="680" text-anchor="start">43/44</text>
-<rect x="520" y="174" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="520" y="174" width="138.25" height="11" rx="6" fill="#7043bc"/>
-<text x="672" y="187" font-size="20" fill="#7043bc" font-weight="680" text-anchor="start">79/80</text>
-<rect x="785" y="174" width="176.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="785" y="174" width="84.46" height="11" rx="6" fill="#08796e"/>
-<text x="973" y="187" font-size="20" fill="#08796e" font-weight="680" text-anchor="start">3.84</text>
-<rect x="20" y="211" width="1040.00" height="58" rx="10" fill="#eeeff9"/>
-<text x="37" y="247" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">GPT-6 Luna</text>
-<rect x="260" y="235" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="260" y="235" width="136.82" height="11" rx="6" fill="#2366c4"/>
-<text x="412" y="248" font-size="20" fill="#2366c4" font-weight="680" text-anchor="start">43/44</text>
-<rect x="520" y="235" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="520" y="235" width="140.00" height="11" rx="6" fill="#7043bc"/>
-<text x="672" y="248" font-size="20" fill="#7043bc" font-weight="680" text-anchor="start">80/80</text>
-<rect x="785" y="235" width="176.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="785" y="235" width="172.70" height="11" rx="6" fill="#08796e"/>
-<text x="973" y="248" font-size="20" fill="#08796e" font-weight="680" text-anchor="start">7.85</text>
-<rect x="20" y="272" width="1040.00" height="58" rx="10" fill="#fff"/>
-<text x="37" y="308" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">GPT-5.4 Mini</text>
-<rect x="260" y="296" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="260" y="296" width="136.82" height="11" rx="6" fill="#2366c4"/>
-<text x="412" y="309" font-size="20" fill="#2366c4" font-weight="680" text-anchor="start">43/44</text>
-<rect x="520" y="296" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="520" y="296" width="127.75" height="11" rx="6" fill="#7043bc"/>
-<text x="672" y="309" font-size="20" fill="#7043bc" font-weight="680" text-anchor="start">73/80</text>
-<rect x="785" y="296" width="176.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="785" y="296" width="46.09" height="11" rx="6" fill="#08796e"/>
-<text x="973" y="309" font-size="20" fill="#08796e" font-weight="680" text-anchor="start">2.10</text>
-<rect x="20" y="333" width="1040.00" height="58" rx="10" fill="#eeeff9"/>
-<text x="37" y="369" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">Qwen4 Max</text>
-<rect x="260" y="357" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="260" y="357" width="136.82" height="11" rx="6" fill="#2366c4"/>
-<text x="412" y="370" font-size="20" fill="#2366c4" font-weight="680" text-anchor="start">43/44</text>
-<rect x="520" y="357" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="520" y="357" width="136.50" height="11" rx="6" fill="#7043bc"/>
-<text x="672" y="370" font-size="20" fill="#7043bc" font-weight="680" text-anchor="start">78/80</text>
-<rect x="785" y="357" width="176.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="785" y="357" width="39.73" height="11" rx="6" fill="#08796e"/>
-<text x="973" y="370" font-size="20" fill="#08796e" font-weight="680" text-anchor="start">1.81</text>
-<rect x="20" y="394" width="1040.00" height="58" rx="10" fill="#fff"/>
-<text x="37" y="430" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">DeepSeek Flash</text>
-<rect x="260" y="418" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="260" y="418" width="130.45" height="11" rx="6" fill="#2366c4"/>
-<text x="412" y="431" font-size="20" fill="#2366c4" font-weight="680" text-anchor="start">41/44</text>
-<rect x="520" y="418" width="140.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="520" y="418" width="91.00" height="11" rx="6" fill="#7043bc"/>
-<text x="672" y="431" font-size="20" fill="#7043bc" font-weight="680" text-anchor="start">52/80</text>
-<rect x="785" y="418" width="176.00" height="11" rx="6" fill="#dfe2ef"/>
-<rect x="785" y="418" width="27.83" height="11" rx="6" fill="#08796e"/>
-<text x="973" y="431" font-size="20" fill="#08796e" font-weight="680" text-anchor="start">1.27</text>
-<text x="35" y="480" font-size="17" fill="#565f7a" font-weight="500" text-anchor="start">Qwen4 Max 使用预设战术短语。其余模型生成自由短评。完整交付率不衡量战术优劣。</text>
-</g></svg>
+<rect x="0" y="0" width="1080" height="500" rx="22" fill="#f6f6fc"/>
+<rect x="30" y="29" width="7" height="32" rx="4" fill="#7043bc"/>
+<text x="52" y="55" font-size="30" fill="#1c203a" font-weight="720" text-anchor="start">五款模型，谁能在 5 秒内交付两份意见？</text>
+<text x="1043" y="52" font-size="17" fill="#545e79" font-weight="600" text-anchor="end">KPL-BPMind   /   2026.12.17</text>
+<text x="34" y="92" font-size="18" fill="#545e79" font-weight="500" text-anchor="start">双路评审须阵容侧、对手侧均通过核验。延迟包含失败样本。</text>
+<text x="32" y="137" font-size="18" fill="#545e79" font-weight="620" text-anchor="start">模型</text>
+<text x="235" y="137" font-size="18" fill="#545e79" font-weight="620" text-anchor="start">问答通过 ↑</text>
+<text x="372" y="137" font-size="18" fill="#545e79" font-weight="620" text-anchor="start">双路完整 ↑</text>
+<text x="518" y="137" font-size="18" fill="#545e79" font-weight="620" text-anchor="start">5 秒内完整交付 ↑</text>
+<text x="834" y="137" font-size="18" fill="#545e79" font-weight="620" text-anchor="start">P50 秒 ↓</text>
+<text x="954" y="137" font-size="18" fill="#545e79" font-weight="620" text-anchor="start">P95 秒 ↓</text>
+<rect x="20" y="151" width="1040" height="54" rx="10" fill="#ffffff"/>
+<text x="33" y="186" font-size="21" fill="#1c203a" font-weight="650" text-anchor="start">GPT-6.2 Sol</text>
+<text x="310" y="186" font-size="21" fill="#2366b8" font-weight="650" text-anchor="end">43/44</text>
+<text x="450" y="186" font-size="21" fill="#7043bc" font-weight="650" text-anchor="end">79/80</text>
+<rect x="518" y="172" width="200" height="13" rx="4" fill="#e6efef"/>
+<rect x="518" y="172" width="167.5" height="13" rx="4" fill="#169689"/>
+<text x="790" y="186" font-size="21" fill="#08796e" font-weight="700" text-anchor="end">67/80</text>
+<text x="912" y="186" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">3.84</text>
+<text x="1033" y="186" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">6.01</text>
+<rect x="20" y="211" width="1040" height="54" rx="10" fill="#ffffff"/>
+<text x="33" y="246" font-size="21" fill="#1c203a" font-weight="650" text-anchor="start">GPT-6 Luna</text>
+<text x="310" y="246" font-size="21" fill="#2366b8" font-weight="650" text-anchor="end">43/44</text>
+<text x="450" y="246" font-size="21" fill="#7043bc" font-weight="650" text-anchor="end">80/80</text>
+<rect x="518" y="232" width="200" height="13" rx="4" fill="#e6efef"/>
+<rect x="518" y="232" width="7.5" height="13" rx="4" fill="#169689"/>
+<text x="790" y="246" font-size="21" fill="#08796e" font-weight="700" text-anchor="end">3/80</text>
+<text x="912" y="246" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">7.85</text>
+<text x="1033" y="246" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">14.92</text>
+<rect x="20" y="271" width="1040" height="54" rx="10" fill="#ffffff"/>
+<text x="33" y="306" font-size="21" fill="#1c203a" font-weight="650" text-anchor="start">GPT-5.4 Mini</text>
+<text x="310" y="306" font-size="21" fill="#2366b8" font-weight="650" text-anchor="end">43/44</text>
+<text x="450" y="306" font-size="21" fill="#7043bc" font-weight="650" text-anchor="end">73/80</text>
+<rect x="518" y="292" width="200" height="13" rx="4" fill="#e6efef"/>
+<rect x="518" y="292" width="182.5" height="13" rx="4" fill="#169689"/>
+<text x="790" y="306" font-size="21" fill="#08796e" font-weight="700" text-anchor="end">73/80</text>
+<text x="912" y="306" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">2.10</text>
+<text x="1033" y="306" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">2.77</text>
+<rect x="20" y="331" width="1040" height="54" rx="10" fill="#ffffff"/>
+<text x="33" y="366" font-size="21" fill="#1c203a" font-weight="650" text-anchor="start">Qwen4 Max</text>
+<text x="310" y="366" font-size="21" fill="#2366b8" font-weight="650" text-anchor="end">43/44</text>
+<text x="450" y="366" font-size="21" fill="#7043bc" font-weight="650" text-anchor="end">78/80</text>
+<rect x="518" y="352" width="200" height="13" rx="4" fill="#e6efef"/>
+<rect x="518" y="352" width="195" height="13" rx="4" fill="#169689"/>
+<text x="790" y="366" font-size="21" fill="#08796e" font-weight="700" text-anchor="end">78/80</text>
+<text x="912" y="366" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">1.81</text>
+<text x="1033" y="366" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">2.58</text>
+<rect x="20" y="391" width="1040" height="54" rx="10" fill="#ffffff"/>
+<text x="33" y="426" font-size="21" fill="#1c203a" font-weight="650" text-anchor="start">DeepSeek Flash</text>
+<text x="310" y="426" font-size="21" fill="#2366b8" font-weight="650" text-anchor="end">41/44</text>
+<text x="450" y="426" font-size="21" fill="#7043bc" font-weight="650" text-anchor="end">52/80</text>
+<rect x="518" y="412" width="200" height="13" rx="4" fill="#e6efef"/>
+<rect x="518" y="412" width="130" height="13" rx="4" fill="#169689"/>
+<text x="790" y="426" font-size="21" fill="#08796e" font-weight="700" text-anchor="end">52/80</text>
+<text x="912" y="426" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">1.27</text>
+<text x="1033" y="426" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">1.60</text>
+<text x="32" y="477" font-size="17" fill="#545e79" font-weight="500" text-anchor="start">每项只测一次。问答只计模型任务，评审含 68 个真实窗口和 12 个模拟补位。Qwen4 Max 使用预设战术短语。</text>
+</g>
+</svg>

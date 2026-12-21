@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 
 from eval.shared.files import dump, write_csv
 
+from . import records
 from .schemas import Manifest, Score
 from .scoring import LABELS, summarize
 
@@ -12,7 +13,20 @@ SUITES = {
     "synthetic": "合成回归",
     "review": "真实赛事复盘",
     "replay": "年总受限回放",
+    "diverse": "多样化问答",
 }
+
+
+def publish_files(folder, files):
+    """先比对整组已有报告，只补充尚未生成的文件。"""
+    for name, content in files.items():
+        path = folder / name
+        if path.is_symlink() or (path.exists() and path.read_text(encoding="utf-8") != content):
+            raise ValueError(f"复算结果不同，保留已有报告 {name}")
+    for name, content in files.items():
+        path = folder / name
+        if not path.exists():
+            records.atomic(path, content)
 
 
 def _publish(folder: Path, report: str, metrics: dict, rows, failures: str):

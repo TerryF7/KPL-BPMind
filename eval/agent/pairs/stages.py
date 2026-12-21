@@ -1,5 +1,6 @@
 """按普通局手序核验赛前候选。执行此模块只读本地发布库，不调用模型。"""
 
+import argparse
 import json
 from collections import Counter
 from contextlib import closing
@@ -8,9 +9,10 @@ from bpmind.draft.decision import decision
 from bpmind.draft.pair_review import prepare_review, review_route
 from bpmind.schemas import Action, Context, DraftReviewRequest
 from kpl_core import dataset
+from kpl_core.competitions import EVALUATION_HOLDOUT
 from kpl_core.rules import TURNS, WINDOWS, blocked_by_pick
 
-from ..pair_review import annual, audit
+from ..pair_review import LEAGUE_START, audit, draft_windows
 
 STARTS = tuple(w[0] for w in WINDOWS)
 BAN_TURNS = frozenset(i for i, (_, kind) in enumerate(TURNS, 1) if kind == "ban")
@@ -48,7 +50,7 @@ def continuation(request: DraftReviewRequest) -> DraftReviewRequest | None:
     return request.model_copy(update={"context": position})
 
 
-def coverage(db):
+def coverage(db, league=EVALUATION_HOLDOUT):
     counts = {turn: Counter() for turns in PHASES.values() for turn in turns}
 
     def visit(turn, request):
@@ -62,16 +64,20 @@ def coverage(db):
         row["options"] += len(prepared.options)
         row[review_route(turn, "adaptive", prepared).execution] += 1
 
-    for request, _ in annual(db, all_turns=True):
-        turn = request.context.turn
-        visit(turn, request)
-        if turn + 1 in CONTINUATIONS:
-            visit(turn + 1, continuation(request))
+    for _, windows in draft_windows(db, league, all_turns=True):
+        for turn in STARTS:
+            request = windows.get(turn)
+            visit(turn, request)
+            if turn + 1 in CONTINUATIONS:
+                visit(turn + 1, continuation(request) if request is not None else None)
     return counts
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--league", choices=LEAGUE_START, default=EVALUATION_HOLDOUT)
+    args = parser.parse_args()
     asset = dataset.RELEASE / dataset.ASSET
     dataset.check(asset)
     with closing(dataset.connect(asset)) as db:
-        print(json.dumps(coverage(db), sort_keys=True, indent=2))
+        print(json.dumps(coverage(db, args.league), sort_keys=True, indent=2))

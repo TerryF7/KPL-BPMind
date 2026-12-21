@@ -30,6 +30,15 @@ from eval.recommendations.double import plans
 from eval.recommendations.scenarios import occupied
 
 SIDES = ("blue", "red")
+# KPL-Dataset v0.3.0 的 matches.start_time 首日。只有 20260004 是正式留出集。
+# 跨届检验限下列已核对普通局十禁和全局消耗的赛事，不扩大应用的参考赛事范围。
+LEAGUE_START = {
+    "20250002": "2025-06-05",
+    "20250003": "2025-09-28",
+    "20260001": "2026-01-14",
+    "20260003": "2026-06-17",
+    EVALUATION_HOLDOUT: "2026-10-02",
+}
 # 每组分别指定是否合并请求，以及单次输出上限。
 BUDGETS = {"B": (True, 2000), "C": (False, 2000), "C_equal": (False, 1000), "B_equal": (True, 4000)}
 MODES = tuple(BUDGETS)
@@ -42,12 +51,16 @@ def _request(ctx, roster, blue, red):
                               blueSpent=blue, redSpent=red, roster=roster)
 
 
-def annual(db, *, all_turns=False):
-    """先交付每个窗口的题面，再释放真实选择。同系列赛已结束的小局只保留按队消耗。"""
-    finals, = events(db, EVALUATION_HOLDOUT)
+def draft_windows(db, league, *, all_turns=False):
+    """按赛事原始普通局顺序生成可还原的前缀。只将此前小局的选人计入战队消耗。"""
+    if league not in LEAGUE_START:
+        raise ValueError("不支持的评审赛事")
+    event, = events(db, league)
     formats = dict(db.execute("SELECT COALESCE(match_id, match_key), bo FROM matches WHERE league_id=?",
-                              (finals.id,)))
-    cutoff = date.fromisoformat(min(g.day for g in finals.games))
+                              (event.id,)))
+    cutoff = date.fromisoformat(min(g.day for g in event.games))
+    if event.id != league or cutoff.isoformat() != LEAGUE_START[league]:
+        raise ValueError("评审赛事或首日与冻结范围不符")
     ref = BPReference(decisionDate=cutoff.isoformat())
     names = season(cutoff).names
     sample = current_lanes(cutoff)
@@ -56,12 +69,13 @@ def annual(db, *, all_turns=False):
     roster = [RosterHero(id=h, name=v.name) for h, v in catalog.items()]
     spent = defaultdict(list)
     team_a = {}
-    for game in finals.drafts:
-        if not game.pool_known or not game.timed:
-            raise ValueError("年总普通局缺少时间或全局消耗，不能静默筛除")
+    for game in event.drafts:
+        if game.league != league or not game.pool_known or not game.timed or len(game.turns) != len(WINDOWS):
+            raise ValueError("普通局赛事、时间、全局消耗或手序不符，不能静默筛除")
         blue, red = (t.id for t in game.teams)
         team_a.setdefault(game.match, blue)
         history = []
+        windows = {}
         for state, selected in replay(game):
             turn = WINDOWS[state.number - 1][0]
             side = SIDES[state.side]
@@ -73,13 +87,27 @@ def annual(db, *, all_turns=False):
                               blueTeamId=blue, redTeamId=red,
                               legalHeroes=[v for h, v in catalog.items() if h not in state.blocked])
                 ctx._lane_sample = sample
-                yield _request(ctx, roster, spent[game.match, blue], spent[game.match, red]), None
+                windows[turn] = _request(ctx, roster, spent[game.match, blue], spent[game.match, red])
+            # 当前题已构造。空禁及无效禁用无法用模拟器动作表达，只截断本局的后续前缀。
+            if not selected or state.blocked.intersection(selected):
+                break
             # 首次亮出的新英雄只在已确认历史中可见，不扩充冻结候选池。
             for hid in selected:
-                history.append(Action(side=side, kind=state.kind, heroId=hid, hero=finals.heroes[hid],
+                history.append(Action(side=side, kind=state.kind, heroId=hid, hero=event.heroes[hid],
                                       lanes=list(sample["counts"].get(hid, {})) if state.kind == "pick" else None))
+        yield game, windows
         for team in game.teams:
             spent[game.match, team.id].extend(team.picks)
+
+
+def annual(db, *, all_turns=False):
+    """正式留出固定为年总全部普通局，缺任何窗口都停止。"""
+    expected = len(WINDOWS) if all_turns else 3
+    for _, windows in draft_windows(db, EVALUATION_HOLDOUT, all_turns=all_turns):
+        if len(windows) != expected:
+            raise ValueError("年总窗口数量不符")
+        for request in windows.values():
+            yield request, None
 
 
 def simulation(db):

@@ -1,7 +1,7 @@
 """整届复盘问答。用发布库独立聚合事实，核对本地完整报告，不经过被测工具。"""
 
 import json
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from analytics.catalog import full_candidates
@@ -58,13 +58,20 @@ def _facts(db, report):
     return facts
 
 
-def cases() -> list[Case]:
+@contextmanager
+def sources():
+    """复盘题同时核对发布库和完整报告，生成题面时不下载数据。"""
     cache = dataset.RELEASE / dataset.ASSET
     dataset.check(cache)
     snapshot = next(full_candidates(), None)
     if snapshot is None:
         raise ValueError("复盘题需要已校验的全量赛事报告")
     with closing(dataset.connect(cache)) as db, closing(dataset.connect(snapshot[0])) as report:
+        yield db, report
+
+
+def cases() -> list[Case]:
+    with sources() as (db, report):
         facts = _facts(db, report)
     questions = json.loads((Path(__file__).parent / "fixtures/review.json").read_text(encoding="utf-8"))
     position = Context(game=1, turn=1, team="A", side="blue", kind="ban", phase="第一轮禁用",
