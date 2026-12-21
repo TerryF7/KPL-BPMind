@@ -146,3 +146,23 @@ def test_diversity_keeps_the_leader_and_only_swaps_close_alternatives():
     assert alternatives([first, second, third, candidate(90, "ef")], 3) == [first, second, third]
     assert alternatives([first], 3) == [first]
     assert alternatives([], 3) == []
+
+
+def test_late_backup_preserves_first_two_and_respects_both_score_floors():
+    def pair(score, ids):
+        return Candidate(score, tuple(ids), ("中路", "游走"), None, None)
+
+    trio = [pair(120, "ab"), pair(110, "ac"), pair(100, "ad")]
+    repeated, fallback, fresh = pair(95, "ae"), pair(85, "fb"), pair(80, "gh")
+    ranked = [*trio, repeated, fallback, fresh]
+    assert alternatives(ranked, 3) == trio
+    assert alternatives(ranked, 3, late=True) == [*trio[:2], fresh]
+    assert alternatives(ranked, 2, late=True) == trio[:2]
+    # 分数达不到原第三组的 80% 时不强行替换。
+    assert alternatives([*trio, repeated, pair(79, "gh")], 3, late=True) == trio
+    # 即使可以多覆盖一人，也不能越过替代方案间的 92% 门槛。
+    stronger = pair(90, "fb")
+    assert alternatives([*trio, stronger, fresh], 3, late=True) == [*trio[:2], stronger]
+    diverse = [*trio[:2], pair(100, "fb")]
+    assert alternatives([*diverse, fresh], 3, late=True) == diverse
+    assert alternatives(trio[:2], 3, late=True) == trio[:2]

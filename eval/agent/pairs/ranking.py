@@ -66,6 +66,18 @@ def reachable(ctx, target):
     return any(fitted_options(restricted, gaps))
 
 
+def evaluate(game, request, *, fixed=False):
+    turn = request.context.turn
+    context = digest([dataset.SHA256, request.model_dump(mode="json"), request.context.lane_sample])
+    pairs, elapsed = measure(request)
+    target = sorted(game.turns[STARTS.index(turn)].heroes)
+    if len(set(target)) != 2:
+        raise ValueError("历史双选不完整")
+    return dict(league=game.league, match=game.match, game=game.id, turn=turn, fixed=fixed,
+                context=context, target=target, reachable=reachable(request.context, target),
+                pairs=pairs, ns=elapsed)
+
+
 def collect(db):
     rows = []
     for league, fixed in samples():
@@ -78,15 +90,7 @@ def collect(db):
                 if key in seen or turn not in windows:
                     raise ValueError("双选窗口重复或无法还原")
                 seen.add(key)
-                request = windows[turn]
-                context = digest([dataset.SHA256, request.model_dump(mode="json"), request.context.lane_sample])
-                pairs, elapsed = measure(request)
-                target = sorted(game.turns[STARTS.index(turn)].heroes)
-                if len(set(target)) != 2:
-                    raise ValueError("历史双选不完整")
-                rows.append(dict(league=league, match=game.match, game=game.id, turn=turn, fixed=key in fixed,
-                                 context=context, target=target, reachable=reachable(request.context, target),
-                                 pairs=pairs, ns=elapsed))
+                rows.append(evaluate(game, windows[turn], fixed=key in fixed))
         if not fixed <= seen:
             raise ValueError("缺少固定双选题")
     return rows
@@ -115,21 +119,26 @@ def sections(rows):
         yield f"年总第 {turn} 手", [r for r in finals if r["turn"] == turn]
 
 
+def shared(pairs):
+    return bool(set(pairs[0]).intersection(*pairs[1:]))
+
+
 def diversity(rows):
-    """只比较交付三组的窗口，另列分母。三组共用一人时遇到该英雄被抢就没有替代。"""
+    """只比较交付三组的窗口，另列分母。"""
     triples = [r["pairs"] for r in rows if len(r["pairs"]) == 3]
     if not triples:
         return [0, "—", "—"]
     distinct = sum(len(set().union(*pairs)) for pairs in triples)
-    common = sum(bool(set(pairs[0]).intersection(*pairs[1:])) for pairs in triples)
+    common = sum(shared(pairs) for pairs in triples)
     return [len(triples), f"{distinct / len(triples):.2f}", f"{common}/{len(triples)}"]
 
 
-def report(current, baseline=None):
-    def identity(rows):
-        return [(r["league"], r["match"], r["game"], r["turn"], r["fixed"], r["context"], r["target"])
-                for r in rows]
+def identity(rows):
+    return [(r["league"], r["match"], r["game"], r["turn"], r["fixed"], r["context"], r["target"])
+            for r in rows]
 
+
+def report(current, baseline=None):
     if baseline is not None and identity(current) != identity(baseline):
         raise ValueError("前后局面、分路样本或历史动作不同，不能配对")
     lines = ["# 本地双选候选回放", "", f"题面摘要 `{digest(identity(current))[:16]}`。"
@@ -159,8 +168,8 @@ def report(current, baseline=None):
                       "## 候选多样性", "", "只统计三组齐全的窗口。不同英雄数按三组并集计，最多六人。", "", *spread])
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def run_cli(description, collect_rows, render):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--output", type=Path, help="新建逐题结果文件")
     parser.add_argument("--baseline", type=Path, help="对照同题旧结果")
     args = parser.parse_args()
@@ -169,8 +178,8 @@ def main():
     baseline = json.loads(args.baseline.read_text()) if args.baseline else None
     dataset.check(dataset.RELEASE / dataset.ASSET)
     with closing(dataset.connect(dataset.RELEASE / dataset.ASSET)) as db:
-        rows = collect(db)
-    result = report(rows, baseline)
+        rows = collect_rows(db)
+    result = render(rows, baseline)
     if args.output:
         with args.output.open("x", encoding="utf-8") as f:
             json.dump(rows, f, ensure_ascii=False)
@@ -178,4 +187,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(__doc__, collect, report)

@@ -55,11 +55,19 @@ def draft_windows(db, league, *, all_turns=False):
     """按赛事原始普通局顺序生成可还原的前缀。只将此前小局的选人计入战队消耗。"""
     if league not in LEAGUE_START:
         raise ValueError("不支持的评审赛事")
+    for game, windows in replay_windows(db, league, LEAGUE_START[league], all_turns=all_turns):
+        if not game.pool_known:
+            raise ValueError("普通局全局消耗不明，不能静默筛除")
+        yield game, windows
+
+
+def replay_windows(db, league, start, *, all_turns=False):
+    """全局消耗不明时返回空窗口，由评估入口决定报错或单列排除数。"""
     event, = events(db, league)
     formats = dict(db.execute("SELECT COALESCE(match_id, match_key), bo FROM matches WHERE league_id=?",
                               (event.id,)))
     cutoff = date.fromisoformat(min(g.day for g in event.games))
-    if event.id != league or cutoff.isoformat() != LEAGUE_START[league]:
+    if event.id != league or cutoff.isoformat() != start:
         raise ValueError("评审赛事或首日与冻结范围不符")
     ref = BPReference(decisionDate=cutoff.isoformat())
     names = season(cutoff).names
@@ -70,13 +78,13 @@ def draft_windows(db, league, *, all_turns=False):
     spent = defaultdict(list)
     team_a = {}
     for game in event.drafts:
-        if game.league != league or not game.pool_known or not game.timed or len(game.turns) != len(WINDOWS):
-            raise ValueError("普通局赛事、时间、全局消耗或手序不符，不能静默筛除")
+        if game.league != league or not game.timed or len(game.turns) != len(WINDOWS):
+            raise ValueError("普通局赛事、时间或手序不符，不能静默筛除")
         blue, red = (t.id for t in game.teams)
         team_a.setdefault(game.match, blue)
         history = []
         windows = {}
-        for state, selected in replay(game):
+        for state, selected in (replay(game) if game.pool_known else ()):
             turn = WINDOWS[state.number - 1][0]
             side = SIDES[state.side]
             if all_turns or turn in (6, 8, 18):

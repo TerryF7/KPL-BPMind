@@ -9,7 +9,7 @@ import pytest
 
 from backend.tests.test_pair_evidence import request_at
 from bpmind.history.advice import season, weight
-from eval.agent.pairs import ranking
+from eval.agent.pairs import late, ranking
 from kpl_core import dataset
 
 
@@ -81,6 +81,40 @@ def test_original_sample_is_frozen_by_game_and_turn(tmp_path, monkeypatch):
     monkeypatch.setattr(ranking, "SAMPLES", bad)
     with pytest.raises(ValueError, match="小局重复"):
         list(ranking.samples())
+
+
+def test_transfer_keeps_every_recoverable_prefix_including_empty_plans(monkeypatch):
+    assert late.TRANSFER.keys().isdisjoint(dict(ranking.samples()))
+
+    def check(game, request):
+        ctx = request.context
+        assert ctx.bp_reference.decision_date == late.TRANSFER[game.league]
+        assert ctx.turn == 18 and len(ctx.history) == 17
+        assert game.pool_known and game.timed
+        assert len(request.blue_spent) == len(request.red_spent) == 5 * (game.number - 1)
+        return {"league": game.league, "pairs": []}
+
+    monkeypatch.setattr(ranking, "evaluate", check)
+    with closing(dataset.connect()) as db:
+        result = late.collect(db)
+    assert Counter(r["league"] for r in result["rows"]) == {"20250001": 571, "20250004": 92, "20260002": 103}
+    assert {league: (len(e["unknown"]), len(e["truncated"])) for league, e in result["excluded"].items()} == {
+        "20250001": (0, 1), "20250004": (76, 0), "20260002": (81, 0),
+    }
+
+
+def test_transfer_only_allows_replacing_shared_third_pair():
+    row = dict(league="20250001", match="1", game="2", turn=18, fixed=False, context="a",
+               target=["a", "d"], reachable=True, pairs=[["a", "b"], ["a", "c"], ["a", "d"]])
+    baseline = dict(rows=[row], excluded={})
+    current = dict(rows=[dict(row, pairs=[*row["pairs"][:2], ["b", "e"]])], excluded={})
+    assert "失去 1 题" in late.compare(current, baseline)
+    with pytest.raises(ValueError, match="排除范围"):
+        late.compare(dict(current, excluded={"extra": []}), baseline)
+    with pytest.raises(ValueError, match="前两组"):
+        late.compare(dict(current, rows=[dict(row, pairs=row["pairs"][::-1])]), baseline)
+    with pytest.raises(ValueError, match="未解除"):
+        late.compare(baseline, current)
 
 
 def test_reachable_checks_pool_and_lanes_without_changing_request():

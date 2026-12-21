@@ -9,6 +9,7 @@ from ..history.advice import Season
 # 二轮禁用后的三个选人窗口，同一双选内不猜测先后。
 LATE_WINDOWS = tuple(n for n, turns in enumerate(WINDOWS, 1) if turns[0] >= 17)
 ALTERNATIVE_FLOOR = .92
+LATE_BACKUP_FLOOR = .80
 
 
 class DoublePreference:
@@ -60,21 +61,32 @@ class DoublePreference:
         return factor * sqrt(self.team_pairs.get(pair, 1))
 
 
-def alternatives(ranked, limit):
+def _least_overlap(ranked, used):
+    """按分数降序传入，重复人数相同时保留原顺序。"""
+    floor = ranked[0].score * ALTERNATIVE_FLOOR
+    return min((c for c in ranked if c.score >= floor), key=lambda c: len(used.intersection(c.ids)))
+
+
+def _late_backup(chosen, pending):
+    """蓝方最后两路都要有替换空间，只在三组依赖同一人时考虑换掉第三组。"""
+    first, second, third = chosen
+    shared = set(first.ids).intersection(second.ids, third.ids)
+    if not shared:
+        return third
+    floor = third.score * LATE_BACKUP_FLOOR
+    backups = [c for c in pending if c.score >= floor and shared.isdisjoint(c.ids)]
+    return _least_overlap(backups, set(first.ids).union(second.ids)) if backups else third
+
+
+def alternatives(ranked, limit, *, late=False):
     """保留第一组。备选只有在分数接近时才能用更多新英雄换掉重复搭档。"""
     chosen, used = [], set()
     pending = list(ranked)
     while pending and len(chosen) < limit:
-        best = pending[0]
-        floor = best.score * ALTERNATIVE_FLOOR
-        overlap = len(used.intersection(best.ids))
-        for candidate in pending[1:]:
-            if not overlap or candidate.score < floor:
-                break
-            common = len(used.intersection(candidate.ids))
-            if common < overlap:
-                best, overlap = candidate, common
+        best = _least_overlap(pending, used) if chosen else pending[0]
         chosen.append(best)
         used.update(best.ids)
         pending.remove(best)
+    if late and len(chosen) == 3:
+        chosen[2] = _late_backup(chosen, pending)
     return chosen
