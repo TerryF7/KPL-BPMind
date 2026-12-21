@@ -1,20 +1,38 @@
 # 赛事分析
 
-在仓库根目录用 Python 3.12 和 uv 运行。离线报告沿用项目锁定的 [KPL-Dataset v0.3.0](https://github.com/TerryF7/KPL-Dataset/releases/tag/v0.3.0)，只读校验通过的发布库。无需 API Key。
+从同一份 [KPL-Dataset v0.3.0](https://github.com/TerryF7/KPL-Dataset/releases/tag/v0.3.0) 生成比赛统计。查网页数据、复盘整届赛事和回放历史决策时，可用的信息不同。
+
+| 目标 | 使用的数据 | 计算范围 |
+|---|---|---|
+| 浏览赛事与英雄池 | [网页快照](#网页数据) | 汇总战绩和禁选，不拟合模型 |
+| 查询分路、搭配和校正表现 | [复盘报告](#表和口径) | 整届完赛记录，可计算模型和区间 |
+| 还原一手 BP | [本手推荐](../docs/architecture.md#本手推荐) | 仅使用决策时可见的局面和历史 |
+| 估计胜负概率 | [胜率模型](models/README.md) | 赛前实力、已确认阵容与后续模拟 |
+
+## 生成复盘报告
+
+在仓库根目录用 Python 3.12 和 uv 运行，无需 API Key。**先试单届**，跳过系列赛重抽，保留模型点估计。
 
 ```sh
-# 发布库全部赛事，含 2019 赛季
-uv run --locked --group analytics python -m analytics
-
-# 单届复盘。可用 --output 指定新目录
-uv run --locked --group analytics python -m analytics --league 20260004
-
-# 快速复核点估计，跳过系列赛重抽
-uv run --locked --group analytics python -m analytics --league 20260004 --draws 0 --output data/analytics/quick
-uv run --locked --group analytics pytest -q analytics/tests
+uv run --locked --group analytics python -m analytics \
+  --league 20260004 --draws 0 --output data/analytics/quick
 ```
 
-默认输出到 `data/analytics/full-v<数据版本>-<摘要前12位>-a<统计版本>-m<模型版本>-d<重抽次数>-all/`。单届报告的最后一段换成赛事 ID。每批先在临时目录完整写入 `summary.md` 和 `events.sqlite3`，校验后才移到目标位置。已有结果不会被覆盖。统计口径变化时递增 `ANALYTICS_VERSION`，模型或离线结构变化时递增 `MODEL_VERSION`。`source` 表记录完整摘要、版本、覆盖范围、重抽次数和 UTC 生成时间。开发依赖组包含分析依赖。NumPy 和 SciPy 用于机会计数、稀疏正则回归和一一匹配。
+打开 `data/analytics/quick/summary.md` 看摘要，或对同目录的 `events.sqlite3` 运行[示例查询](#查询示例)。目录已存在时，请换一个新的输出路径。
+
+**需要区间时**，默认按系列赛重抽 500 次。下面两条命令按需选择。
+
+```sh
+# 单届年度总决赛
+uv run --locked --group analytics python -m analytics --league 20260004
+
+# 全部赛事，含 2019 赛季
+uv run --locked --group analytics python -m analytics
+```
+
+默认批次在 `data/analytics/` 下，目录名由数据版本、摘要前 12 位、统计与模型版本、重抽次数、赛事 ID 或 `all` 组成。先在临时目录写入报告和数据库，校验后再移到目标位置。`source` 表记录完整摘要、版本、范围、重抽次数和 UTC 生成时间。
+
+修改统计口径时递增 `ANALYTICS_VERSION`，改变模型或离线结构时递增 `MODEL_VERSION`。NumPy 和 SciPy 用于机会计数、稀疏正则回归和一一匹配。用 `uv run --locked --group analytics pytest -q analytics/tests` 运行回归测试。
 
 ## 本地助手
 
@@ -23,6 +41,8 @@ uv run --locked --group analytics pytest -q analytics/tests
 明确的一抢率问题在本地查表。本手候选从当前局面独立过滤。跨届比较先按战队和选手聚合普通局出场，合并同英雄的所有分路，按次数降序、数字 ID 升序取前三。随后对每名英雄分别查询本届和上一届同类赛事的一抢率。分母是蓝方可一抢的局数，差值用百分点。缺记录或无机会时不计算差值。跨届与单届统计都不可用于受限回放。
 
 响应的 `analyticsEvidence.scope` 保存赛事 ID、查询主题及已解析的实体和筛选条件。客户端将其放入上一条助手消息的 `review`，无需回传旧统计。只切换届次时按同一主题重新查询，选手同时保留原战队约束。上一届按同类赛事的完赛时间确定，春季赛与季前赛、选拔赛与正赛分开。回放或本手请求排除先前的复盘问答对。
+
+### 自动准备缺失统计
 
 赛事问答先从发布库确认赛事，核对来源、统计版本、表结构、赛事名和场局数。可以直接提问，后端根据所需证据自动补算。
 
@@ -36,15 +56,21 @@ uv run --locked --group analytics pytest -q analytics/tests
 
 首次拟合由本地后台线程执行，问答显示进度，完成后自动用原查询继续取数。同届并发任务在加锁后复查缓存。单次拟合等待上限为 10 分钟，独立于普通问答的 45 秒预算。取消提问会结束等待，已经启动的拟合可继续生成缓存。跨届比较在单步查询计时前准备基础统计。受限回放和本手推荐不触发整届报告生成。
 
-本手职业偏好默认开启，`BPMIND_CHOICE=0` 可关闭偏好项做对照。实时推荐按当年逐局数据计算，半衰期 90 天。BP 率以全部普通局为分母，同轮选择频率只统计全局消耗已知且该英雄可用的机会。首轮同时看 BP 率、出场次数和首选偏好。二轮禁用在对手空位中比较搭档共现、候选后选交手和战队使用记录，关系证据按候选拟用分路筛选。受限回放只用冻结的参考期。网页分别请求推荐和[本地胜率预测](models/README.md#本地-web-预测)，偏好不改变胜率模型。
+### 本手推荐的历史范围
 
-双选推荐在同一局面内复用各候选的分路支持度、战队使用记录及与已选英雄的关系。每对可行搭档仍单独计算两人之间的共现，按原有分数和英雄 ID 顺序保留前三组，再为入选组合生成说明。手动补位查询仍枚举全部可行组合。
+职业偏好默认开启，可用 `BPMIND_CHOICE=0` 关闭做对照。实时推荐优先使用决策日前 90 天的已完赛系列赛。可核对同轮机会的普通局不足 60 局时，依次扩至 180、365 天。权重每 90 天减半。受限回放只用冻结的参考期。
+
+- **首轮**结合 BP 率、出场次数和首选偏好。BP 率以全部普通局为分母，同轮选择频率只计消耗已知且英雄可用的机会。
+- **双选**按可行分路生成组合，结合搭档、战队与对手记录排序，再根据阶段调整前三组，减少备选对同一英雄的依赖。手动补位仍枚举全部可行组合。
+- **二轮禁用**关注对手空位，按候选拟用分路筛选搭档共现、后选交手和战队使用记录。
+
+推荐与胜率预测由网页分别请求，偏好设置不改变胜率模型。
 
 ## 网页数据
 
 工作台和 Pages 共用网页导出模块。网页独立汇总战绩、禁选、英雄池和组合，不拟合模型，不计算换人效应、条件选择矩阵或重抽区间。离线命令的 `--draws 0` 仍会拟合模型并保留点估计，适合复核完整报告。
 
-网页首次读取缺少快照时由 uv 自动构建。快照位于 `data/analytics/web-v<数据版本>-<摘要前12位>-a<统计版本>-s<格式版本>/events.sqlite3`。修改统计口径时递增 `ANALYTICS_VERSION`，改变网页格式时递增 `WEB_SCHEMA_VERSION`。读取时校验两个版本及完整 SHA-256。按届核对场数和局数，校验通过后原子替换当前网页快照，其他版本和离线报告保留。
+源码开发时，缺少快照会触发 uv 构建。快照位于 `data/analytics/web-v<数据版本>-<摘要前12位>-a<统计版本>-s<格式版本>/events.sqlite3`。修改统计口径时递增 `ANALYTICS_VERSION`，改变网页格式时递增 `WEB_SCHEMA_VERSION`。读取时校验两个版本及完整 SHA-256。按届核对场数和局数，校验通过后原子替换当前网页快照，其他版本和离线报告保留。
 
 - `uv run --locked python -m analytics.web build` 主动重建网页快照。
 - `python3 -m analytics.web index` 输出赛事目录和概览，对应 `analytics-data/index.json`。
@@ -107,6 +133,8 @@ uv run --locked --group analytics pytest -q analytics/tests
 - **稳定性**　`p05`、`p95` 是固定特征和中心化基准，按系列赛重抽并重新拟合 500 次的分位数。正则强度见 `models/outcome.py`。区间反映场间波动，未校正大量英雄对的多重比较，也未隔离版本更替。
 
 ## 查询示例
+
+以下 SQL 在复盘报告的 `events.sqlite3` 中执行。源赛事库和网页快照的表结构不同。
 
 ```sql
 -- 2026 年度总决赛的蓝方一抢。可一抢时鲁班大师 24 次全部被选。
