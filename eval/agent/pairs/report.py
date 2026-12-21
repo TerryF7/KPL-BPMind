@@ -186,7 +186,7 @@ def render(series):
         if g.batch.common_prompt:
             mode = "，关闭思考，通用提示词与自由短评"
         elif g.batch.menu:
-            mode += "，模型选择预设战术短语"
+            mode += "，独立Prompt"
         code = "" if g.bans else f"源码 {g.batch.code[:12]}，"
         lines.append(f"- {g.label}，模型 {cell(g.batch.model)}，{code}"
                      f"每次输出上限 {g.batch.limits[g.arm]} Token{mode}。")

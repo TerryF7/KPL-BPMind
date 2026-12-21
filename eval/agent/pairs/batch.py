@@ -204,7 +204,7 @@ class Batch(Record):
     @model_validator(mode="after")
     def check_sources(self):
         if self.common_prompt and (self.menu or self.mode != "live" or self.effort != "none"):
-            raise ValueError("通用提示词对照需关闭思考和预设短语，并使用真实模型")
+            raise ValueError("通用提示词对照需使用真实模型，关闭思考并停用独立Prompt")
         if len({q.league for q in self.questions}) != 1:
             raise ValueError("评审题库混入不同赛事")
         ids = {q.source.game_id if q.source else q.game for q in self.questions}
@@ -223,7 +223,7 @@ class Batch(Record):
         effort = connection.review_effort if live else None
         uses_menu = live and review_choices.enabled(connection.model, effort)
         if common_prompt and not uses_menu:
-            raise ValueError("通用提示词对照仅用于默认采用预设短语的模型连接")
+            raise ValueError("通用提示词对照仅用于默认使用独立Prompt 的模型连接")
         return cls(run=run, mode="live" if live else "mock", budget=budget, effort="low" if low_effort else effort,
                    menu=uses_menu and not common_prompt, common_prompt=common_prompt,
                    model=connection.model if live else "offline-script",

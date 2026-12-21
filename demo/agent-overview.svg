@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="500" viewBox="0 0 1080 500" role="img" aria-labelledby="title desc">
 <title id="title">五款模型，谁能在 5 秒内交付两份意见？</title>
-<desc id="desc">双路评审 80 题中，GPT-6.2 Sol 有 67 题在 5 秒内完整交付，GPT-6 Luna 3 题，GPT-5.4 Mini 73 题，Qwen4 Max 78 题，DeepSeek V4.1 Flash 1214 52 题。</desc>
+<desc id="desc">双路评审 80 题中，GPT-6.2 Sol 有 67 题在 5 秒内完整交付，GPT-6 Luna 3 题，GPT-5.4 Mini 73 题，Qwen4 Max 78 题，DeepSeek V4.1 Flash 1214 52 题。Qwen4 Max 评审使用独立Prompt。</desc>
 <g font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif" style="font-variant-numeric:tabular-nums">
 <rect x="0" y="0" width="1080" height="500" rx="22" fill="#f6f6fc"/>
 <rect x="30" y="29" width="7" height="32" rx="4" fill="#7043bc"/>
@@ -58,6 +58,6 @@
 <text x="790" y="426" font-size="21" fill="#08796e" font-weight="700" text-anchor="end">52/80</text>
 <text x="912" y="426" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">1.27</text>
 <text x="1033" y="426" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">1.60</text>
-<text x="32" y="477" font-size="17" fill="#545e79" font-weight="500" text-anchor="start">每项只测一次。问答只计模型任务，评审含 68 个真实窗口和 12 个模拟补位。Qwen4 Max 使用预设战术短语。</text>
+<text x="32" y="477" font-size="17" fill="#545e79" font-weight="500" text-anchor="start">每项只测一次。问答只计模型任务，评审含 68 个真实窗口和 12 个模拟补位。Qwen4 Max 评审使用独立Prompt。</text>
 </g>
 </svg>

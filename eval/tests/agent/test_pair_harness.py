@@ -260,7 +260,7 @@ def test_short_reviews_bind_effort_and_role_specific_refs(monkeypatch, provider,
     assert batch.read("short").effort == "none"
     assert current.menu == (model == "qwen4-max")
     assert all(row.full for row in current.results["1"].values())
-    assert ("预设战术短语" in report.render(report.groups(current))[0]) == current.menu
+    assert ("独立Prompt" in report.render(report.groups(current))[0]) == current.menu
     assert "关闭思考" in report.render(report.groups(current))[0]
     assert ModelConnection(provider, model, "unused", "https://example.invalid").review_effort is None
     assert ModelConnection(provider, "other", "unused").review_effort is None
@@ -287,7 +287,7 @@ def test_qwen_common_prompt_matches_default_free_text_requests(monkeypatch):
     assert "通用提示词与自由短评" in report.render(report.groups(saved))[0]
     with pytest.raises(ValueError, match="新批次"):
         batch.Batch.create("common", qs, ["single", "dual"], conn, 3).resume()
-    with pytest.raises(ValueError, match="预设短语"):
+    with pytest.raises(ValueError, match="独立Prompt"):
         batch.Batch.create("wrong", qs, ["dual"], None, None, common_prompt=True)
     with pytest.raises(SystemExit):
         main(["--mock", "--common-prompt", "--run", "wrong"])

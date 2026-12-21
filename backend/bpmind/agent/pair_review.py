@@ -135,7 +135,7 @@ def _merge(state: _State, runtime: Runtime[_Session]):
         else:
             reply = "双方选择不同。请比较己方补位收益与对手应对空间，再决定采用哪一组。"
     if reviews and runtime.context.menu:
-        reply += "战术短语由模型从预设选项中选择。"
+        reply += "本次评审使用独立Prompt，模型从给定选项中选择战术建议。"
     telemetry.record("pair_merge", "ok" if len(reviews) == 2 else "partial", kind="answer",
                      deps=list(_ROLES), reason="disagree" if status == "disagree" else None)
     result = prepared.model_copy(update={"status": status, "reviews": reviews})
