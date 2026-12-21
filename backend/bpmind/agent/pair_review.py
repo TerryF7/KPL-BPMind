@@ -33,6 +33,7 @@ class _Session:
     names: dict[str, str]
     effort: str | None
     menu: bool
+    concise: bool
 
 
 class _State(TypedDict, total=False):
@@ -43,7 +44,7 @@ class _State(TypedDict, total=False):
 
 
 async def _assess(prepared: PairReviewResult, session: _Session, roles: tuple[PairRole, ...]):
-    request = build_request(prepared, roles, session.names, concise=session.effort == "none", menu=session.menu)
+    request = build_request(prepared, roles, session.names, concise=session.concise, menu=session.menu)
     start = perf_counter()
     for role in roles:
         telemetry.record(role, "running", kind="plan", deps=["pair_evidence"])
@@ -155,10 +156,12 @@ def _graph():
 
 
 async def run_review(prepared: PairReviewResult, model: BaseChatModel, *, names: dict[str, str],
-                     single=False, output_limit=2000, effort: str | None = None) -> ChatAnswer:
+                     single=False, output_limit=2000, effort: str | None = None, common_prompt=False) -> ChatAnswer:
     if not prepared.options:
         return ChatAnswer(reply=prepared.source, pairReview=prepared)
-    session = _Session(model, output_limit, names, effort, review_choices.enabled(getattr(model, "model_name", ""), effort))
+    # 离线对照只切换提示词和输出结构，保留供应商的推理强度与请求预算。
+    menu = not common_prompt and review_choices.enabled(getattr(model, "model_name", ""), effort)
+    session = _Session(model, output_limit, names, effort, menu=menu, concise=effort == "none" and not common_prompt)
     with tracing_context(enabled=False):
         if single:
             choices = await _assess(prepared, session, _ROLES)

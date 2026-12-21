@@ -188,6 +188,7 @@ class Batch(Record):
     limits: dict[Arm, int]
     effort: Literal["none", "low"] | None
     menu: bool
+    common_prompt: bool = False
     questions: list[Question] = Field(min_length=1)
     results: dict[str, dict[Arm, Result]] = {}
     budget: int | None
@@ -202,6 +203,8 @@ class Batch(Record):
 
     @model_validator(mode="after")
     def check_sources(self):
+        if self.common_prompt and (self.menu or self.mode != "live" or self.effort != "none"):
+            raise ValueError("通用提示词对照需关闭思考和预设短语，并使用真实模型")
         if len({q.league for q in self.questions}) != 1:
             raise ValueError("评审题库混入不同赛事")
         ids = {q.source.game_id if q.source else q.game for q in self.questions}
@@ -210,7 +213,7 @@ class Batch(Record):
         return self
 
     @classmethod
-    def create(cls, run, questions, arms, connection, budget, *, low_effort=False):
+    def create(cls, run, questions, arms, connection, budget, *, low_effort=False, common_prompt=False):
         code, revision = records.source_version()
         live = connection is not None
         if live != (budget is not None) or (live and budget < 1):
@@ -218,8 +221,11 @@ class Batch(Record):
         if low_effort and (not live or connection.model != "gpt-6-luna"):
             raise ValueError("低推理对照仅用于已验证的 gpt-6-luna 真实模式")
         effort = connection.review_effort if live else None
+        uses_menu = live and review_choices.enabled(connection.model, effort)
+        if common_prompt and not uses_menu:
+            raise ValueError("通用提示词对照仅用于默认采用预设短语的模型连接")
         return cls(run=run, mode="live" if live else "mock", budget=budget, effort="low" if low_effort else effort,
-                   menu=live and review_choices.enabled(connection.model, effort),
+                   menu=uses_menu and not common_prompt, common_prompt=common_prompt,
                    model=connection.model if live else "offline-script",
                    provider=connection.provider + "-" + records.digest(connection.endpoint)[:16] if live else "mock",
                    created=datetime.now().astimezone().isoformat(), code=code, revision=revision,
@@ -246,7 +252,8 @@ class Batch(Record):
                 raise ValueError("批次目录已有其他资料，请使用新批次")
         else:
             old = read(self.run)
-            for field in ("code", "dataset_key", "mode", "model", "provider", "plan", "limits", "effort", "menu"):
+            for field in ("code", "dataset_key", "mode", "model", "provider", "plan", "limits", "effort", "menu",
+                          "common_prompt"):
                 if getattr(old, field) != getattr(self, field):
                     raise ValueError("模型、代码、预算配置或题目不符，请使用新批次")
             if self.budget is not None and self.budget < old.used:

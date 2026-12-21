@@ -137,7 +137,7 @@ def test_background_cannot_duplicate_or_substitute_a_required_reference():
         result.check(q, "dual")
 
 
-def transport(monkeypatch, *, error=False, effort=None):
+def transport(monkeypatch, *, error=False, effort=None, expected_prompts=None):
     calls = []
 
     def endpoint(request):
@@ -147,13 +147,17 @@ def transport(monkeypatch, *, error=False, effort=None):
         assert data["max_output_tokens"] == (4000 if combined else 2000)
         assert (data.get("reasoning") or {}).get("effort") == effort
         calls.append(name)
+        if expected_prompts:
+            expected = expected_prompts[name]
+            assert [m["content"] for m in data["input"]] == [m.content for m in expected.messages]
+            assert data["text"]["format"]["schema"] == expected.response_format["json_schema"]["schema"]
         if error:
             return httpx.Response(429, json={"error": {"message": "sensitive"}})
         payload = json.loads(data["input"][-1]["content"])
         option = payload["options"][0]
         output = {}
         for role, facts in option["facts"].items():
-            if effort == "none":
+            if effort == "none" and not expected_prompts:
                 schema = data["text"]["format"]["schema"]
                 obj = schema["$defs"]["_" + role.title()] if combined else schema
                 if data["model"] == "qwen4-max":
@@ -262,6 +266,31 @@ def test_short_reviews_bind_effort_and_role_specific_refs(monkeypatch, provider,
     assert ModelConnection(provider, "other", "unused").review_effort is None
     with pytest.raises(ValueError, match="新批次"):
         asyncio.run(runner.collect(current.model_copy(update={"effort": None}), names, conn))
+
+
+def test_qwen_common_prompt_matches_default_free_text_requests(monkeypatch):
+    from bpmind.agent.review_prompts import build_request
+
+    conn = ModelConnection("qwen", "qwen4-max", "unused")
+    qs, names = questions(1)
+    expected = {}
+    for roles in (("lineup",), ("opponent",), ("lineup", "opponent")):
+        req = build_request(qs[0].prepared, roles, names, concise=False, menu=False)
+        expected[req.response_format["json_schema"]["name"]] = req
+    calls = transport(monkeypatch, effort="none", expected_prompts=expected)
+    current = batch.Batch.create("common", qs, ["single", "dual"], conn, 3, common_prompt=True)
+    asyncio.run(runner.collect(current, names, conn))
+    assert sorted(calls) == sorted(expected)
+    saved = batch.read("common")
+    assert saved.common_prompt and not saved.menu and saved.effort == "none"
+    assert all(row.full for row in saved.results["1"].values())
+    assert "通用提示词与自由短评" in report.render(report.groups(saved))[0]
+    with pytest.raises(ValueError, match="新批次"):
+        batch.Batch.create("common", qs, ["single", "dual"], conn, 3).resume()
+    with pytest.raises(ValueError, match="预设短语"):
+        batch.Batch.create("wrong", qs, ["dual"], None, None, common_prompt=True)
+    with pytest.raises(SystemExit):
+        main(["--mock", "--common-prompt", "--run", "wrong"])
 
 
 def test_rejects_outdated_batch_settings():

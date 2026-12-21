@@ -46,7 +46,7 @@ class Requests:
         self.usage[role] = token_usage(_object(await response.aread()))
 
 
-async def assess(q: Question, arm: Arm, names, connection, *, effort=None):
+async def assess(q: Question, arm: Arm, names, connection, *, effort=None, common_prompt=False):
     single = arm == "single"
     limit = LIMITS[arm]
     capture = Requests(limit, ["PairCombined"] if single else ["PairLineup", "PairOpponent"], effort=effort)
@@ -63,7 +63,7 @@ async def assess(q: Question, arm: Arm, names, connection, *, effort=None):
                     watched = ObservedConnection(connection, capture)
                     async with model_session(watched, max_tokens=limit) as model:
                         answer = await run_review(q.prepared, model, names=names, single=single,
-                                                  output_limit=limit, effort=effort)
+                                                  output_limit=limit, effort=effort, common_prompt=common_prompt)
         except TimeoutError:
             reviews = []
             failures = {"lineup": "deadline", "opponent": "deadline"}
@@ -122,7 +122,8 @@ async def collect(batch: Batch, names, connection=None, *, progress=None):
                 for arm in arms:
                     if stopped:
                         return
-                    row, failed = await assess(q, arm, names, connection, effort=batch.effort)
+                    row, failed = await assess(q, arm, names, connection, effort=batch.effort,
+                                               common_prompt=batch.common_prompt)
                     group[arm] = row
                     batch.save()
                     if progress:

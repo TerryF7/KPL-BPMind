@@ -39,7 +39,7 @@ def groups(batch, other=None, arm="dual", *, bans=None):
         if other or not bans.complete or not any(q.turn not in BAN_TURNS for q in batch.questions):
             raise ValueError("禁用复测需要完整的逐手批次和一份单独的禁用答卷")
         expected = ban_subset(batch)
-        fields = ("dataset_key", "mode", "model", "provider", "limits", "effort", "menu", "plan")
+        fields = ("dataset_key", "mode", "model", "provider", "limits", "effort", "menu", "common_prompt", "plan")
         if (any(getattr(expected, k) != getattr(bans, k) for k in fields)
                 or [q.dual for q in expected.questions] != [q.dual for q in bans.questions]):
             raise ValueError("禁用复测的题面、数据、模型、预算或分流与原批次不一致")
@@ -183,7 +183,9 @@ def render(series):
                   "表中仅计各路径选入的请求，不能当成本次实验的实际账单。", ""]
     for g in series[:2]:
         mode = {"low": "，显式低推理", "none": "，关闭思考，限定引用范围", None: ""}[g.batch.effort]
-        if g.batch.menu:
+        if g.batch.common_prompt:
+            mode = "，关闭思考，通用提示词与自由短评"
+        elif g.batch.menu:
             mode += "，模型选择预设战术短语"
         code = "" if g.bans else f"源码 {g.batch.code[:12]}，"
         lines.append(f"- {g.label}，模型 {cell(g.batch.model)}，{code}"

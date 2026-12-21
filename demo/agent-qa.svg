@@ -64,7 +64,7 @@
 <text x="840" y="363" font-size="21" fill="#08796e" font-weight="670" text-anchor="middle">50/50</text>
 <rect x="911" y="331" width="126.00" height="50" rx="8" fill="#dcf3ed"/>
 <text x="974" y="363" font-size="21" fill="#08796e" font-weight="670" text-anchor="middle">7/7</text>
-<text x="34" y="422" font-size="20" fill="#1c203a" font-weight="640" text-anchor="start">DeepSeek Flash</text>
+<text x="34" y="409" font-size="19" fill="#1c203a" font-weight="640">DeepSeek V4.1<tspan x="34" dy="22">Flash 1214</tspan></text>
 <rect x="241" y="390" width="126.00" height="50" rx="8" fill="#ffe4cf"/>
 <text x="304" y="422" font-size="21" fill="#9b411c" font-weight="670" text-anchor="middle">47/49</text>
 <rect x="375" y="390" width="126.00" height="50" rx="8" fill="#ffe4cf"/>
@@ -77,5 +77,5 @@
 <text x="840" y="422" font-size="21" fill="#9b411c" font-weight="670" text-anchor="middle">48/50</text>
 <rect x="911" y="390" width="126.00" height="50" rx="8" fill="#dcf3ed"/>
 <text x="974" y="422" font-size="21" fill="#08796e" font-weight="670" text-anchor="middle">7/7</text>
-<text x="36" y="470" font-size="17" fill="#565f7a" font-weight="500" text-anchor="start">Luna 在一次追问中修正了调用参数。首次调用未通过，修正后完成查询与引用。</text>
+<text x="36" y="470" font-size="17" fill="#565f7a" font-weight="500" text-anchor="start">GPT-6 Luna 在一次追问中修正了调用参数。首次调用未通过，修正后完成查询与引用。</text>
 </g></svg>

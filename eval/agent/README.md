@@ -72,6 +72,19 @@ uv run --locked python -m eval.agent.pairs --run turns-a --with-bans bans-b
 
 报告分列真实窗口、模拟补位和各手次。耗时从建立会话计至核验完成，不含构造候选。`--with-bans` 核对题面、模型、端点摘要、预算、分流和数据版本后，将禁用复测与原选人结果合并到独立报告。保留两份原始答卷。完整交付、分歧和引用匹配都不能衡量战术优劣。
 
+### Qwen4 Max 通用提示词对照
+
+本地模型连接选千问的 `qwen4-max`。默认评审由模型选择预设战术短语。仅在真实采集时加 `--common-prompt`，改用与 GPT-6.2 Sol 相同的系统指令、候选输入和自由短评输出结构。两组均关闭思考，沿用相同的角色、预算与服务端校验。参数只对本批次有效，不影响网页设置或赛事问答。
+
+以下前两条命令各最多调用 60 次，须先取得授权。后两条只读本地答卷，按题面和输出上限配对。两种模式使用不同批次名，不可交叉续跑或拼接禁用题。
+
+```sh
+uv run --locked python -m eval.agent.pairs --all-turns --size 20 --live --max-calls 60 --run qwen-menu
+uv run --locked python -m eval.agent.pairs --all-turns --size 20 --live --max-calls 60 --run qwen-common --common-prompt
+uv run --locked python -m eval.agent.pairs --compare qwen-menu qwen-common --arm single
+uv run --locked python -m eval.agent.pairs --compare qwen-menu qwen-common --arm dual
+```
+
 ## 扩展样本与复测
 
 ### 多样化问答

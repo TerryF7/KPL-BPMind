@@ -39,7 +39,7 @@ def execute(args):
     arms = list(batch.LIMITS) if args.arm is None else [args.arm]
     league = args.league or EVALUATION_HOLDOUT
     scope = "正式留出" if league == EVALUATION_HOLDOUT else "跨届补充检验"
-    print(f"{scope} · 赛事 {league} · 仅用 {batch.LEAGUE_START[league]} 之前的自然年统计。")
+    print(f"{scope} · 赛事 {league} · 仅用 {batch.LEAGUE_START[league]} 之前的历史统计。")
     if args.all_turns:
         questions, names = batch.sample(args.size or 20, args.offset or 0, all_turns=True, league=league)
         if args.ban_only:
@@ -61,7 +61,8 @@ def execute(args):
         if args.max_calls < cost:
             raise ValueError("上限不足一整题")
         connection = store.current().connection
-    current = batch.Batch.create(args.run, questions, arms, connection, args.max_calls, low_effort=args.low_effort)
+    current = batch.Batch.create(args.run, questions, arms, connection, args.max_calls,
+                                 low_effort=args.low_effort, common_prompt=args.common_prompt)
     asyncio.run(collect(current, names, connection, progress=progress))
     print(f"已登记 {len(current.results)}/{len(questions)} 题，请求含中断预留 {current.used} 次。")
     if not current.complete:
@@ -86,6 +87,7 @@ def main(argv=None):
     parser.add_argument("--arm", choices=batch.LIMITS, help="仅运行或比较指定组，默认采集两组")
     parser.add_argument("--max-calls", type=int, help="真实批次总请求上限，包含已尝试和中断")
     parser.add_argument("--low-effort", action="store_true", help="只在本次真实对照中显式使用低推理强度")
+    parser.add_argument("--common-prompt", action="store_true", help="仅本次真实评审改用通用提示词与自由短评结构")
     parser.add_argument("--check", action="store_true", help="有题目或角色未交付时以非零状态退出")
     args = parser.parse_args(argv)
     if (args.live or args.mock) and not args.run:
@@ -96,6 +98,8 @@ def main(argv=None):
         parser.error("--max-calls 只用于真实采集")
     if not args.live and args.low_effort:
         parser.error("--low-effort 只用于真实采集")
+    if args.common_prompt and (not args.live or args.low_effort):
+        parser.error("--common-prompt 仅用于真实采集，不能与 --low-effort 同用")
     if args.check and not args.run:
         parser.error("--check 需要指定 --run")
     if args.compare and args.run:

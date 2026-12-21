@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="500" viewBox="0 0 1080 500" role="img" aria-labelledby="title desc">
 <title id="title">五款模型，谁能在 5 秒内交付两份意见？</title>
-<desc id="desc">双路评审 80 题中，Sol 有 67 题在 5 秒内完整交付，Luna 3 题，Mini 73 题，Qwen4 Max 78 题，DeepSeek Flash 52 题。</desc>
+<desc id="desc">双路评审 80 题中，GPT-6.2 Sol 有 67 题在 5 秒内完整交付，GPT-6 Luna 3 题，GPT-5.4 Mini 73 题，Qwen4 Max 78 题，DeepSeek V4.1 Flash 1214 52 题。</desc>
 <g font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif" style="font-variant-numeric:tabular-nums">
 <rect x="0" y="0" width="1080" height="500" rx="22" fill="#f6f6fc"/>
 <rect x="30" y="29" width="7" height="32" rx="4" fill="#7043bc"/>
@@ -50,7 +50,7 @@
 <text x="912" y="366" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">1.81</text>
 <text x="1033" y="366" font-size="21" fill="#1c203a" font-weight="630" text-anchor="end">2.58</text>
 <rect x="20" y="391" width="1040" height="54" rx="10" fill="#ffffff"/>
-<text x="33" y="426" font-size="21" fill="#1c203a" font-weight="650" text-anchor="start">DeepSeek Flash</text>
+<text x="33" y="412" font-size="19" fill="#1c203a" font-weight="650">DeepSeek V4.1<tspan x="33" dy="22">Flash 1214</tspan></text>
 <text x="310" y="426" font-size="21" fill="#2366b8" font-weight="650" text-anchor="end">41/44</text>
 <text x="450" y="426" font-size="21" fill="#7043bc" font-weight="650" text-anchor="end">52/80</text>
 <rect x="518" y="412" width="200" height="13" rx="4" fill="#e6efef"/>

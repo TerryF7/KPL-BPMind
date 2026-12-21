@@ -45,7 +45,7 @@
 <text x="358.3" y="414" font-size="18" fill="#7043bc" font-weight="630" text-anchor="start">1.81</text>
 <text x="942" y="414" font-size="19" fill="#7043bc" font-weight="670" text-anchor="middle">78/80</text>
 <rect x="20" y="433" width="1040.00" height="66" rx="10" fill="#fff"/>
-<text x="37" y="469" font-size="21" fill="#1c203a" font-weight="660" text-anchor="start">DeepSeek Flash</text>
+<text x="37" y="461" font-size="20" fill="#1c203a" font-weight="660">DeepSeek V4.1<tspan x="37" dy="23">Flash 1214</tspan></text>
 <rect x="258" y="447" width="87.10" height="10" rx="6" fill="#2366c4"/>
 <text x="355.1" y="459" font-size="18" fill="#2366c4" font-weight="630" text-anchor="start">1.74</text>
 <text x="942" y="459" font-size="19" fill="#2366c4" font-weight="670" text-anchor="middle">58/80</text>
