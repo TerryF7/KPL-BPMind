@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 960 620" role="img" aria-labelledby="title desc">
+  <title id="title">赛前实力与阵容如何影响胜率</title>
+  <desc id="desc">用时间衰减的 Bradley–Terry 模型校准赛前概率。未锁阵时按历史策略模拟后续禁选，已锁阵时直接提取特征。赛前对数胜算加阵容增量，逐条转为概率后取期望。</desc>
+  <defs>
+    <linearGradient id="banner" x2="1" y2=".3">
+      <stop stop-color="#1c1e42"/>
+      <stop offset=".65" stop-color="#38256c"/>
+      <stop offset="1" stop-color="#2b1e51"/>
+    </linearGradient>
+    <linearGradient id="lane">
+      <stop stop-color="#64dcff"/>
+      <stop offset=".5" stop-color="#b4a0ff"/>
+      <stop offset="1" stop-color="#ff82a4"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto">
+      <path d="M0 0 10 5 0 10 2 5Z" fill="#7667ab"/>
+    </marker>
+    <path id="data" d="M3 6a9 3.5 0 1 0 18 0a9 3.5 0 1 0-18 0 M3 6v12a9 3.5 0 0 0 18 0V6 M3 12a9 3.5 0 0 0 18 0"/>
+    <path id="panel" d="M3 4h18v14H3z M8 21h8 M12 18v3 M3 8h18 M9 8v10"/>
+    <path id="time" d="M22 12a10 10 0 1 1 0-.01M12 6v6l4 2"/>
+    <path id="trend" d="M3 3v18h18M6 15l5-6 4 3 6-8m-5 0h5v5"/>
+    <path id="sim" d="M3 5h5l8 14h5m-3-3 3 3-3 3M3 19h5l2-4M14 9l2-4h5m-3-3 3 3-3 3"/>
+    <path id="chart" d="M4 20V10h3v10zM11 20V4h3v16zM18 20v-7h3v7z"/>
+    <path id="plus" d="M22 12a10 10 0 1 1 0-.01M7 12h10M12 7v10"/>
+  </defs>
+  <rect width="960" height="620" rx="22" fill="#f6f6fc"/>
+  <path d="M0 76V22Q0 0 22 0H938Q960 0 960 22V76Z" fill="url(#banner)"/>
+  <g transform="translate(820 38)" stroke-linejoin="round" fill="none">
+    <path d="M-159 0 -93-38M-159 0 -93 38M-212 0 -146-38M-212 0 -146 38M-106 0 -40-38M-106 0 -40 38M106 0 40-38M106 0 40 38M-212 0H140M-66-38 66 38M-66 38 66-38" stroke="#c6bbff" opacity=".24"/>
+    <path d="M-86 0 0-31 86 0 0 31Z M-86 0H86" stroke="url(#lane)" stroke-width="2.5"/>
+    <path d="M-9 0 0-9 9 0 0 9Z" fill="#d3c7ff" stroke="#fff"/>
+    <g fill="#68dfff"><circle cx="-86" r="6"/><circle cx="-38" cy="-14" r="4"/><circle cx="-24" cy="22" r="4"/></g>
+    <g fill="#ff88a8"><circle cx="86" r="6"/><circle cx="38" cy="14" r="4"/><circle cx="24" cy="-22" r="4"/></g>
+  </g>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+    <text x="32" y="49" font-size="29" font-weight="700" fill="#fff">赛前实力与阵容如何影响胜率</text>
+    <g transform="translate(30 104)">
+      <rect x="0" y="0" width="342" height="86" rx="15" fill="#e8f3ff" stroke="#b2d2f5" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#data"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#1763b7" text-anchor="start">历史赛果</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">区分阵营与战队</text>
+    </g>
+    <g transform="translate(398 104)">
+      <rect x="0" y="0" width="532" height="86" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#panel"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#7140ad" text-anchor="start">当前局面</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">已确认的禁选动作与跨局消耗</text>
+    </g>
+    <path d="M201 190V243" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 246)">
+      <rect x="0" y="0" width="342" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#e8f3ff"/>
+      <g transform="translate(26 31)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#time"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">Bradley–Terry 模型</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">历史赛果的权重随时间衰减</text>
+    </g>
+    <path d="M201 332V385" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 388)">
+      <rect x="0" y="0" width="342" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#e8f3ff"/>
+      <g transform="translate(26 31)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#trend"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">校准赛前概率</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">转为赛前对数胜算</text>
+    </g>
+    <path d="M563 190V243" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="613" y="225" font-size="18" font-weight="600" fill="#7140ad" text-anchor="middle">未锁阵</text>
+    <g transform="translate(398 246)">
+      <rect x="0" y="0" width="332" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#sim"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">模拟后续禁选</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">按历史策略补全阵容</text>
+    </g>
+    <path d="M563 332V385" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="650" y="366" font-size="18" font-weight="600" fill="#7140ad" text-anchor="middle">每条完整轨迹</text>
+    <path d="M836 190V385" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="877" y="295" font-size="18" font-weight="600" fill="#7140ad" text-anchor="middle">已锁阵</text>
+    <g transform="translate(398 388)">
+      <rect x="0" y="0" width="532" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#chart"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">估计阵容增量</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">结合英雄长期表现和近期 BP 热度</text>
+    </g>
+    <path d="M201 474V507" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M542 474V507" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 510)">
+      <rect x="0" y="0" width="596" height="86" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#plus"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#7140ad" text-anchor="start">赛前对数胜算 ＋ 阵容增量</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">先将每条轨迹的得分转为概率，再取期望</text>
+    </g>
+    <path d="M626 553H681" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(684 510)">
+      <rect x="0" y="0" width="246" height="86" rx="15" fill="#e8f3ff" stroke="#b2d2f5" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#trend"/></g>
+      <text x="74" y="51" font-size="24" font-weight="650" fill="#1763b7" text-anchor="start">蓝方胜率</text>
+    </g>
+  </g>
+</svg>

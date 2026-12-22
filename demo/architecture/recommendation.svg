@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="612" viewBox="0 0 960 612" role="img" aria-labelledby="title desc">
+  <title id="title">本手推荐如何筛选和排序</title>
+  <desc id="desc">已确认的禁选与合法池决定分路和空位，同时考虑双方全局消耗和先选权。历史统计提供选禁偏好、搭配和对手信息。按阶段排序单人或双选方案，核验模型返回的英雄与分路。</desc>
+  <defs>
+    <linearGradient id="banner" x2="1" y2=".3">
+      <stop stop-color="#1c1e42"/>
+      <stop offset=".65" stop-color="#38256c"/>
+      <stop offset="1" stop-color="#2b1e51"/>
+    </linearGradient>
+    <linearGradient id="lane">
+      <stop stop-color="#64dcff"/>
+      <stop offset=".5" stop-color="#b4a0ff"/>
+      <stop offset="1" stop-color="#ff82a4"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto">
+      <path d="M0 0 10 5 0 10 2 5Z" fill="#7667ab"/>
+    </marker>
+    <path id="panel" d="M3 4h18v14H3z M8 21h8 M12 18v3 M3 8h18 M9 8v10"/>
+    <path id="data" d="M3 6a9 3.5 0 1 0 18 0a9 3.5 0 1 0-18 0 M3 6v12a9 3.5 0 0 0 18 0V6 M3 12a9 3.5 0 0 0 18 0"/>
+    <path id="group" d="M11 7a4 4 0 1 0 0 .01 M2 20v-2a6 5 0 0 1 12 0v2z M15 3a4 4 0 0 1 0 8 M17 13q5 1 5 7h-5"/>
+    <path id="branch" d="M12 3v6m0 0H5v11m7-11h7v11M2 17l3 3 3-3m8 0 3 3 3-3"/>
+    <path id="chart" d="M4 20V10h3v10zM11 20V4h3v16zM18 20v-7h3v7z"/>
+    <path id="compare" d="M3 7h18l-4-4M21 17H3l4 4"/>
+    <path id="rank" d="M4 4v16m-3-3 3 3 3-3M10 5h12M10 12h9M10 19h6"/>
+    <path id="check" d="M12 2l9 3v6q0 7-9 11Q3 18 3 11V5z M8 12l3 3 5-6"/>
+  </defs>
+  <rect width="960" height="612" rx="22" fill="#f6f6fc"/>
+  <path d="M0 76V22Q0 0 22 0H938Q960 0 960 22V76Z" fill="url(#banner)"/>
+  <g transform="translate(820 38)" stroke-linejoin="round" fill="none">
+    <path d="M-159 0 -93-38M-159 0 -93 38M-212 0 -146-38M-212 0 -146 38M-106 0 -40-38M-106 0 -40 38M106 0 40-38M106 0 40 38M-212 0H140M-66-38 66 38M-66 38 66-38" stroke="#c6bbff" opacity=".24"/>
+    <path d="M-86 0 0-31 86 0 0 31Z M-86 0H86" stroke="url(#lane)" stroke-width="2.5"/>
+    <path d="M-9 0 0-9 9 0 0 9Z" fill="#d3c7ff" stroke="#fff"/>
+    <g fill="#68dfff"><circle cx="-86" r="6"/><circle cx="-38" cy="-14" r="4"/><circle cx="-24" cy="22" r="4"/></g>
+    <g fill="#ff88a8"><circle cx="86" r="6"/><circle cx="38" cy="14" r="4"/><circle cx="24" cy="-22" r="4"/></g>
+  </g>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+    <text x="32" y="49" font-size="29" font-weight="700" fill="#fff">本手推荐如何筛选和排序</text>
+    <g transform="translate(30 104)">
+      <rect x="0" y="0" width="438" height="86" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#panel"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#7140ad" text-anchor="start">已确认禁选与本手合法池</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">按当前手次核对双方可选英雄</text>
+    </g>
+    <g transform="translate(492 104)">
+      <rect x="0" y="0" width="438" height="86" rx="15" fill="#e8f3ff" stroke="#b2d2f5" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#data"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#1763b7" text-anchor="start">近期普通局</text>
+      <text x="74" y="66" font-size="17" font-weight="450" fill="#46516c" text-anchor="start">默认取近 90 天，样本不足时扩大时间窗</text>
+    </g>
+    <path d="M249 190V223" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M711 190V223" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="30" y="226" width="438" height="164" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+    <path d="M52 308h394" stroke="#dfe2ee" stroke-width="1.5"/>
+    <g transform="translate(56 255)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#group"/></g>
+    <text x="102" y="262" font-size="21" font-weight="650" fill="#7140ad" text-anchor="start">阵容空位</text>
+    <text x="102" y="289" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">核对可行分路与待补位置</text>
+    <g transform="translate(56 337)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#branch"/></g>
+    <text x="102" y="344" font-size="21" font-weight="650" fill="#7140ad" text-anchor="start">选人顺序</text>
+    <text x="102" y="371" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">考虑双方全局消耗与先选权</text>
+    <rect x="492" y="226" width="438" height="164" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+    <path d="M514 308h394" stroke="#dfe2ee" stroke-width="1.5"/>
+    <g transform="translate(518 255)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#chart"/></g>
+    <text x="564" y="262" font-size="21" font-weight="650" fill="#1763b7" text-anchor="start">选禁偏好</text>
+    <text x="564" y="289" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">BP 率、出场次数、同轮机会与选择</text>
+    <g transform="translate(518 337)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#compare"/></g>
+    <text x="564" y="344" font-size="21" font-weight="650" fill="#1763b7" text-anchor="start">搭配与交手</text>
+    <text x="564" y="371" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">同队共现、后选交手与战队使用记录</text>
+    <path d="M249 390V405q0 9 9 9H702q9 0 9-9V390" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M480 414V435" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(180 438)">
+      <rect x="0" y="0" width="600" height="54" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <text x="300" y="35" font-size="22" font-weight="650" fill="#7140ad" text-anchor="middle">按当前阶段排序可行方案</text>
+    </g>
+    <path d="M234 492V523" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 526)">
+      <rect x="0" y="0" width="408" height="62" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="31" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 19)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#rank"/></g>
+      <text x="74" y="39" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">单人备选或整组双选</text>
+    </g>
+    <path d="M438 557H487" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(490 526)">
+      <rect x="0" y="0" width="440" height="62" rx="15" fill="#e3f6ed" stroke="#a5dbbf" stroke-width="1.5"/>
+      <circle cx="38" cy="31" r="22" fill="#fff"/>
+      <g transform="translate(26 19)" stroke="#16704f" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#check"/></g>
+      <text x="74" y="39" font-size="22" font-weight="650" fill="#16704f" text-anchor="start">校验模型返回的英雄与分路</text>
+    </g>
+  </g>
+</svg>

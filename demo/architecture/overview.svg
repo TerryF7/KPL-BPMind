@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="610" viewBox="0 0 960 610" role="img" aria-labelledby="title desc">
+  <title id="title">从已确认的局面到三类决策支持</title>
+  <desc id="desc">React 模拟台根据已确认动作和跨局消耗确定合法池与分路，只读赛事库提供决策前可用的历史。问答和推荐核验事实与引用，胜率独立预测，最终由用户决策。</desc>
+  <defs>
+    <linearGradient id="banner" x2="1" y2=".3">
+      <stop stop-color="#1c1e42"/>
+      <stop offset=".65" stop-color="#38256c"/>
+      <stop offset="1" stop-color="#2b1e51"/>
+    </linearGradient>
+    <linearGradient id="lane">
+      <stop stop-color="#64dcff"/>
+      <stop offset=".5" stop-color="#b4a0ff"/>
+      <stop offset="1" stop-color="#ff82a4"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto">
+      <path d="M0 0 10 5 0 10 2 5Z" fill="#7667ab"/>
+    </marker>
+    <path id="panel" d="M3 4h18v14H3z M8 21h8 M12 18v3 M3 8h18 M9 8v10"/>
+    <path id="data" d="M3 6a9 3.5 0 1 0 18 0a9 3.5 0 1 0-18 0 M3 6v12a9 3.5 0 0 0 18 0V6 M3 12a9 3.5 0 0 0 18 0"/>
+    <path id="bubble" d="M3 5q0-2 2-2h14q2 0 2 2v11q0 2-2 2H9l-6 4z M7 9h10M7 13h6"/>
+    <path id="list" d="M9 5h12M9 12h12M9 19h12M2 5l1.5 1.5 3-3 M2 12l1.5 1.5 3-3 M2 19l1.5 1.5 3-3"/>
+    <path id="trend" d="M3 3v18h18M6 15l5-6 4 3 6-8m-5 0h5v5"/>
+  </defs>
+  <rect width="960" height="610" rx="22" fill="#f6f6fc"/>
+  <path d="M0 76V22Q0 0 22 0H938Q960 0 960 22V76Z" fill="url(#banner)"/>
+  <g transform="translate(820 38)" stroke-linejoin="round" fill="none">
+    <path d="M-159 0 -93-38M-159 0 -93 38M-212 0 -146-38M-212 0 -146 38M-106 0 -40-38M-106 0 -40 38M106 0 40-38M106 0 40 38M-212 0H140M-66-38 66 38M-66 38 66-38" stroke="#c6bbff" opacity=".24"/>
+    <path d="M-86 0 0-31 86 0 0 31Z M-86 0H86" stroke="url(#lane)" stroke-width="2.5"/>
+    <path d="M-9 0 0-9 9 0 0 9Z" fill="#d3c7ff" stroke="#fff"/>
+    <g fill="#68dfff"><circle cx="-86" r="6"/><circle cx="-38" cy="-14" r="4"/><circle cx="-24" cy="22" r="4"/></g>
+    <g fill="#ff88a8"><circle cx="86" r="6"/><circle cx="38" cy="14" r="4"/><circle cx="24" cy="-22" r="4"/></g>
+  </g>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+    <text x="32" y="49" font-size="29" font-weight="700" fill="#fff">从已确认的局面到三类决策支持</text>
+    <g transform="translate(30 104)">
+      <rect x="0" y="0" width="438" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#panel"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">React 模拟台</text>
+      <text x="74" y="66" font-size="17" font-weight="450" fill="#46516c" text-anchor="start">用已确认动作和跨局消耗核对合法池与分路</text>
+    </g>
+    <g transform="translate(492 104)">
+      <rect x="0" y="0" width="438" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#e8f3ff"/>
+      <g transform="translate(26 31)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#data"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">只读赛事库</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">仅使用决策前可见的历史数据</text>
+    </g>
+    <path d="M249 190V205q0 9 9 9H702q9 0 9-9V190" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M480 214V235" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(208 238)">
+      <rect x="0" y="0" width="544" height="60" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <text x="272" y="38" font-size="22" font-weight="650" fill="#7140ad" text-anchor="middle">按任务提供局面与证据</text>
+    </g>
+    <path d="M480 298V324" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M172 347V333q0-9 9-9H779q9 0 9 9V347" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M172 333V347" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M480 324V347" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M788 333V347" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 350)">
+      <rect x="0" y="0" width="284" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#bubble"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">赛事问答</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">规划问题，调用工具</text>
+    </g>
+    <g transform="translate(338 350)">
+      <rect x="0" y="0" width="284" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#list"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">本手推荐</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">候选排序与逐手评审</text>
+    </g>
+    <g transform="translate(646 350)">
+      <rect x="0" y="0" width="284" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#e8f3ff"/>
+      <g transform="translate(26 31)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#trend"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">胜率预测</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">独立计算蓝方胜率</text>
+    </g>
+    <path d="M172 436V465" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M480 436V465" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 468)">
+      <rect x="0" y="0" width="592" height="50" rx="15" fill="#e3f6ed" stroke="#a5dbbf" stroke-width="1.5"/>
+      <text x="296" y="33" font-size="20" font-weight="650" fill="#16704f" text-anchor="middle">核验事实与引用</text>
+    </g>
+    <path d="M326 518V547" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M788 436V547" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 550)">
+      <rect x="0" y="0" width="900" height="44" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <text x="450" y="30" font-size="21" font-weight="650" fill="#7140ad" text-anchor="middle">展示结果，由用户决定禁选</text>
+    </g>
+  </g>
+</svg>

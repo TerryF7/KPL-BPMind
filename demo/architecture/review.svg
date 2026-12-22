@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="594" viewBox="0 0 960 594" role="img" aria-labelledby="title desc">
+  <title id="title">逐手评审如何处理不同意见</title>
+  <desc id="desc">根据用户设置和局面，单路一次生成两个视角，双路并行评估阵容与对手。分别校验候选和引用，按通过数量展示完整意见、部分意见或本地候选。</desc>
+  <defs>
+    <linearGradient id="banner" x2="1" y2=".3">
+      <stop stop-color="#1c1e42"/>
+      <stop offset=".65" stop-color="#38256c"/>
+      <stop offset="1" stop-color="#2b1e51"/>
+    </linearGradient>
+    <linearGradient id="lane">
+      <stop stop-color="#64dcff"/>
+      <stop offset=".5" stop-color="#b4a0ff"/>
+      <stop offset="1" stop-color="#ff82a4"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto">
+      <path d="M0 0 10 5 0 10 2 5Z" fill="#7667ab"/>
+    </marker>
+    <path id="branch" d="M12 3v6m0 0H5v11m7-11h7v11M2 17l3 3 3-3m8 0 3 3 3-3"/>
+    <path id="dual" d="M12 2v20 M3 6h5v12H3zM16 6h5v12h-5z"/>
+    <path id="group" d="M11 7a4 4 0 1 0 0 .01 M2 20v-2a6 5 0 0 1 12 0v2z M15 3a4 4 0 0 1 0 8 M17 13q5 1 5 7h-5"/>
+    <path id="target" d="M22 12A10 10 0 1 1 12 2M17 12a5 5 0 1 1-5-5M12 12l9-9m-4 0v4h4"/>
+    <path id="ok" d="M22 12a10 10 0 1 1 0-.01M7 12l3.5 3.5 6-7"/>
+    <path id="eye" d="M2 12Q12-4 22 12Q12 28 2 12z M15 12a3 3 0 1 0 0 .01"/>
+    <path id="retry" d="M3 11a9 9 0 0 1 16-5l2 3M21 4v5h-5M21 13a9 9 0 0 1-16 5l-2-3M3 20v-5h5"/>
+  </defs>
+  <rect width="960" height="594" rx="22" fill="#f6f6fc"/>
+  <path d="M0 76V22Q0 0 22 0H938Q960 0 960 22V76Z" fill="url(#banner)"/>
+  <g transform="translate(820 38)" stroke-linejoin="round" fill="none">
+    <path d="M-159 0 -93-38M-159 0 -93 38M-212 0 -146-38M-212 0 -146 38M-106 0 -40-38M-106 0 -40 38M106 0 40-38M106 0 40 38M-212 0H140M-66-38 66 38M-66 38 66-38" stroke="#c6bbff" opacity=".24"/>
+    <path d="M-86 0 0-31 86 0 0 31Z M-86 0H86" stroke="url(#lane)" stroke-width="2.5"/>
+    <path d="M-9 0 0-9 9 0 0 9Z" fill="#d3c7ff" stroke="#fff"/>
+    <g fill="#68dfff"><circle cx="-86" r="6"/><circle cx="-38" cy="-14" r="4"/><circle cx="-24" cy="22" r="4"/></g>
+    <g fill="#ff88a8"><circle cx="86" r="6"/><circle cx="38" cy="14" r="4"/><circle cx="24" cy="-22" r="4"/></g>
+  </g>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+    <text x="32" y="49" font-size="29" font-weight="700" fill="#fff">逐手评审如何处理不同意见</text>
+    <g transform="translate(147 104)">
+      <rect x="0" y="0" width="666" height="86" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#branch"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#7140ad" text-anchor="start">本地候选与证据</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">根据用户设置与当前局面选择评审方式</text>
+    </g>
+    <path d="M480 190V216" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M172 239V225q0-9 9-9H625q9 0 9 9V239" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M172 225V239" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M634 225V239" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 242)">
+      <rect x="0" y="0" width="284" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#dual"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">单路评审</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">一次请求给出两个视角</text>
+    </g>
+    <rect x="338" y="242" width="592" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+    <g transform="translate(364 273)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#group"/></g>
+    <text x="410" y="279" font-size="22" font-weight="650" fill="#1759a4" text-anchor="start">阵容视角</text>
+    <text x="410" y="308" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">补位与搭配</text>
+    <g transform="translate(741 273)" stroke="#b52d49" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#target"/></g>
+    <text x="787" y="279" font-size="22" font-weight="650" fill="#af2942" text-anchor="start">对手视角</text>
+    <text x="787" y="308" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">争抢与末选</text>
+    <rect x="570" y="267" width="128" height="36" rx="18" fill="#f1eafb" stroke="none" stroke-width="1.5"/>
+    <text x="634" y="291" font-size="18" font-weight="600" fill="#7140ad" text-anchor="middle">双路并行</text>
+    <path d="M172 328V344q0 9 9 9H625q9 0 9-9V328" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M480 353V375" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(210 378)">
+      <rect x="0" y="0" width="540" height="56" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <text x="270" y="36" font-size="22" font-weight="650" fill="#7140ad" text-anchor="middle">分别校验两个视角的候选和引用</text>
+    </g>
+    <path d="M480 434V459" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M172 481V468q0-9 9-9H779q9 0 9 9V481" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M172 468V481" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M480 459V481" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M788 468V481" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 484)">
+      <rect x="0" y="0" width="284" height="86" rx="15" fill="#e3f6ed" stroke="#a5dbbf" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#16704f" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#ok"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#16704f" text-anchor="start">两份有效</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">展示共识或保留分歧</text>
+    </g>
+    <g transform="translate(338 484)">
+      <rect x="0" y="0" width="284" height="86" rx="15" fill="#e8f3ff" stroke="#b2d2f5" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#eye"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#1763b7" text-anchor="start">一份有效</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">仅展示有效意见</text>
+    </g>
+    <g transform="translate(646 484)">
+      <rect x="0" y="0" width="284" height="86" rx="15" fill="#fff1d8" stroke="#efce96" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#935508" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#retry"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#935508" text-anchor="start">均未通过</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">回退到本地候选</text>
+    </g>
+  </g>
+</svg>

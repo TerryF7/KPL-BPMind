@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="564" viewBox="0 0 960 564" role="img" aria-labelledby="title desc">
+  <title id="title">从本手合法池到候选名单</title>
+  <desc id="desc">按英雄 ID 对齐当年比赛分路。明确的名单请求直接使用筛选结果，调用工具时核对模型引用的调用编号和英雄 ID。当年未出场的合法备选单独列出。</desc>
+  <defs>
+    <linearGradient id="banner" x2="1" y2=".3">
+      <stop stop-color="#1c1e42"/>
+      <stop offset=".65" stop-color="#38256c"/>
+      <stop offset="1" stop-color="#2b1e51"/>
+    </linearGradient>
+    <linearGradient id="lane">
+      <stop stop-color="#64dcff"/>
+      <stop offset=".5" stop-color="#b4a0ff"/>
+      <stop offset="1" stop-color="#ff82a4"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto">
+      <path d="M0 0 10 5 0 10 2 5Z" fill="#7667ab"/>
+    </marker>
+    <path id="list" d="M9 5h12M9 12h12M9 19h12M2 5l1.5 1.5 3-3 M2 12l1.5 1.5 3-3 M2 19l1.5 1.5 3-3"/>
+    <path id="find" d="M18 10a8 8 0 1 1 0-.01M16 16l6 6"/>
+    <path id="filter" d="M2 4h20l-8 9v6l-4 2v-8z"/>
+    <path id="group" d="M11 7a4 4 0 1 0 0 .01 M2 20v-2a6 5 0 0 1 12 0v2z M15 3a4 4 0 0 1 0 8 M17 13q5 1 5 7h-5"/>
+    <path id="tool" d="M14 3a6 6 0 0 0-4 8l-7 7a2 2 0 0 0 3 3l7-7a6 6 0 0 0 8-7l-4 4-4-4 4-4z"/>
+  </defs>
+  <rect width="960" height="564" rx="22" fill="#f6f6fc"/>
+  <path d="M0 76V22Q0 0 22 0H938Q960 0 960 22V76Z" fill="url(#banner)"/>
+  <g transform="translate(820 38)" stroke-linejoin="round" fill="none">
+    <path d="M-159 0 -93-38M-159 0 -93 38M-212 0 -146-38M-212 0 -146 38M-106 0 -40-38M-106 0 -40 38M106 0 40-38M106 0 40 38M-212 0H140M-66-38 66 38M-66 38 66-38" stroke="#c6bbff" opacity=".24"/>
+    <path d="M-86 0 0-31 86 0 0 31Z M-86 0H86" stroke="url(#lane)" stroke-width="2.5"/>
+    <path d="M-9 0 0-9 9 0 0 9Z" fill="#d3c7ff" stroke="#fff"/>
+    <g fill="#68dfff"><circle cx="-86" r="6"/><circle cx="-38" cy="-14" r="4"/><circle cx="-24" cy="22" r="4"/></g>
+    <g fill="#ff88a8"><circle cx="86" r="6"/><circle cx="38" cy="14" r="4"/><circle cx="24" cy="-22" r="4"/></g>
+  </g>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+    <text x="32" y="49" font-size="29" font-weight="700" fill="#fff">从本手合法池到候选名单</text>
+    <g transform="translate(30 104)">
+      <rect x="0" y="0" width="276" height="66" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <circle cx="38" cy="33" r="22" fill="#fff"/>
+      <g transform="translate(26 21)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#list"/></g>
+      <text x="74" y="41" font-size="22" font-weight="650" fill="#7140ad" text-anchor="start">本手合法池</text>
+    </g>
+    <path d="M306 137H357" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(360 104)">
+      <rect x="0" y="0" width="570" height="66" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="33" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 21)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#find"/></g>
+      <text x="74" y="41" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">按英雄 ID 对齐当年的比赛分路</text>
+    </g>
+    <path d="M645 170V196" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M324 219V205q0-9 9-9H779q9 0 9 9V219" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M324 205V219" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M788 205V219" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 222)">
+      <rect x="0" y="0" width="588" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#filter"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">有出场记录</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">保留全部分路，或按指定分路筛选</text>
+    </g>
+    <g transform="translate(646 222)">
+      <rect x="0" y="0" width="284" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#eef1fa"/>
+      <g transform="translate(26 31)" stroke="#475575" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#group"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">当年未出场</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">保留合法备选</text>
+    </g>
+    <path d="M324 308V336" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M172 361V345q0-9 9-9H469q9 0 9 9V361" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M172 345V361" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M478 345V361" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 364)">
+      <rect x="0" y="0" width="284" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#e8f3ff"/>
+      <g transform="translate(26 31)" stroke="#1763b7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#list"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">明确名单</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">直接读取筛选结果</text>
+    </g>
+    <g transform="translate(338 364)">
+      <rect x="0" y="0" width="280" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#tool"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">模型引用候选</text>
+      <text x="74" y="66" font-size="17" font-weight="450" fill="#46516c" text-anchor="start">核对调用编号与英雄 ID</text>
+    </g>
+    <path d="M172 450V485" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M478 450V485" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M788 308V485" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 488)">
+      <rect x="0" y="0" width="900" height="54" rx="15" fill="#e3f6ed" stroke="#a5dbbf" stroke-width="1.5"/>
+      <text x="450" y="35" font-size="21" font-weight="650" fill="#16704f" text-anchor="middle">从工具结果生成名单，未出场的合法备选单独列出</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="582" viewBox="0 0 960 582" role="img" aria-labelledby="title desc">
+  <title id="title">跨届一抢率查询与超时处理</title>
+  <desc id="desc">普通局英雄池合并分路后取前三名，查询两届赛事，最多并发三项。临时故障剩余时间内重试一次。按英雄与届次汇总，仅在两届都有有效分母时计算差值。</desc>
+  <defs>
+    <linearGradient id="banner" x2="1" y2=".3">
+      <stop stop-color="#1c1e42"/>
+      <stop offset=".65" stop-color="#38256c"/>
+      <stop offset="1" stop-color="#2b1e51"/>
+    </linearGradient>
+    <linearGradient id="lane">
+      <stop stop-color="#64dcff"/>
+      <stop offset=".5" stop-color="#b4a0ff"/>
+      <stop offset="1" stop-color="#ff82a4"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto">
+      <path d="M0 0 10 5 0 10 2 5Z" fill="#7667ab"/>
+    </marker>
+    <path id="rank" d="M4 4v16m-3-3 3 3 3-3M10 5h12M10 12h9M10 19h6"/>
+    <path id="time" d="M22 12a10 10 0 1 1 0-.01M12 6v6l4 2"/>
+    <path id="retry" d="M3 11a9 9 0 0 1 16-5l2 3M21 4v5h-5M21 13a9 9 0 0 1-16 5l-2-3M3 20v-5h5"/>
+    <path id="ok" d="M22 12a10 10 0 1 1 0-.01M7 12l3.5 3.5 6-7"/>
+    <path id="missing" d="M22 12a10 10 0 1 1 0-.01M7 12h10"/>
+  </defs>
+  <rect width="960" height="582" rx="22" fill="#f6f6fc"/>
+  <path d="M0 76V22Q0 0 22 0H938Q960 0 960 22V76Z" fill="url(#banner)"/>
+  <g transform="translate(820 38)" stroke-linejoin="round" fill="none">
+    <path d="M-159 0 -93-38M-159 0 -93 38M-212 0 -146-38M-212 0 -146 38M-106 0 -40-38M-106 0 -40 38M106 0 40-38M106 0 40 38M-212 0H140M-66-38 66 38M-66 38 66-38" stroke="#c6bbff" opacity=".24"/>
+    <path d="M-86 0 0-31 86 0 0 31Z M-86 0H86" stroke="url(#lane)" stroke-width="2.5"/>
+    <path d="M-9 0 0-9 9 0 0 9Z" fill="#d3c7ff" stroke="#fff"/>
+    <g fill="#68dfff"><circle cx="-86" r="6"/><circle cx="-38" cy="-14" r="4"/><circle cx="-24" cy="22" r="4"/></g>
+    <g fill="#ff88a8"><circle cx="86" r="6"/><circle cx="38" cy="14" r="4"/><circle cx="24" cy="-22" r="4"/></g>
+  </g>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+    <text x="32" y="49" font-size="29" font-weight="700" fill="#fff">跨届一抢率查询与超时处理</text>
+    <g transform="translate(30 104)">
+      <rect x="0" y="0" width="388" height="86" rx="15" fill="#fff" stroke="#d7daea" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#f1eafb"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#rank"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#201f3b" text-anchor="start">普通局英雄池</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">合并分路后取前三名英雄</text>
+    </g>
+    <path d="M418 147H475" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(478 104)">
+      <rect x="0" y="0" width="452" height="86" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#7140ad" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#time"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#7140ad" text-anchor="start">3 名英雄 × 2 届赛事</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">最多并发 3 项，整个查询图限时 8 秒</text>
+    </g>
+    <path d="M704 190V253" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="778" y="228" font-size="18" font-weight="600" fill="#935508" text-anchor="middle">临时读取故障</text>
+    <g transform="translate(478 256)">
+      <rect x="0" y="0" width="452" height="86" rx="15" fill="#fff1d8" stroke="#efce96" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#935508" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#retry"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#935508" text-anchor="start">剩余时间内重试一次</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">沿用原参数，单次限时 2 秒</text>
+    </g>
+    <path d="M540 190V208q0 12-12 12H236q-12 0-12 12V389" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="344" y="211" font-size="18" font-weight="600" fill="#16704f" text-anchor="middle">首次成功</text>
+    <path d="M478 299H334q-10 0-10 10V389" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="398" y="288" font-size="18" font-weight="600" fill="#16704f" text-anchor="middle">重试成功</text>
+    <path d="M704 342V389" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="753" y="373" font-size="18" font-weight="600" fill="#b52d49" text-anchor="middle">仍失败</text>
+    <g transform="translate(30 392)">
+      <rect x="0" y="0" width="388" height="86" rx="15" fill="#e3f6ed" stroke="#a5dbbf" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#16704f" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#ok"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#16704f" text-anchor="start">保留有效数据</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">记录一抢次数与可选机会</text>
+    </g>
+    <g transform="translate(478 392)">
+      <rect x="0" y="0" width="452" height="86" rx="15" fill="#fdecf1" stroke="#f5c2ce" stroke-width="1.5"/>
+      <circle cx="38" cy="43" r="22" fill="#fff"/>
+      <g transform="translate(26 31)" stroke="#b52d49" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><use href="#missing"/></g>
+      <text x="74" y="38" font-size="22" font-weight="650" fill="#b52d49" text-anchor="start">标记缺失项</text>
+      <text x="74" y="66" font-size="18" font-weight="450" fill="#46516c" text-anchor="start">保留其他结果，缺失的次数不填零</text>
+    </g>
+    <path d="M224 478V507" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M704 478V507" fill="none" stroke="#7667ab" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <g transform="translate(30 510)">
+      <rect x="0" y="0" width="900" height="52" rx="15" fill="#f1eafb" stroke="#cbb7e9" stroke-width="1.5"/>
+      <text x="450" y="34" font-size="21" font-weight="650" fill="#7140ad" text-anchor="middle">按英雄与届次汇总，两届分母都有效时才计算差值</text>
+    </g>
+  </g>
+</svg>
